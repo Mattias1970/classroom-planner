@@ -4,6 +4,8 @@
  *  1. Berör flytten pass som har varit frågas om de får skrivas om.
  *  2. Får ett prov, en diagnos eller ett annat fast kort nytt datum på köpet visas vilka — och läraren säger ja
  *     eller nej. Inget ändras utan svar, och allt går att ångra med ↩.
+ *
+ * Del 266: har läraren slagit på ”Redigera lektioner som har varit” är fråga 1 redan besvarad.
  */
 import type { FlyttadeKort, Struktur } from '@planner/kernel';
 
@@ -19,12 +21,13 @@ export function dagOchDatum(datum: string | null): string {
  * Gör flytten med frågorna ovan. `forsok(tillat)` räknar ut flytten (kastar "har varit" när genomförda pass
  * berörs och `tillat` är false); `kor` genomför den så att den går att ångra.
  */
-export function flyttaMedFragor(forsok: (tillatGenomford: boolean) => FlyttadeKort, namn: string, kor: (fn: () => Struktur, m: string) => void): void {
+export function flyttaMedFragor(forsok: (tillatGenomford: boolean) => FlyttadeKort, namn: string, kor: (fn: () => Struktur, m: string) => void,
+  val: { /** Läraren har redan valt att redigera lektioner som har varit — då ställs inte frågan en gång till. */ varitGodkant?: boolean; /** Läggs sist i meddelandet. */ tillagg?: (s: Struktur) => string } = {}): void {
   let r: FlyttadeKort;
   try { r = forsok(false); }
   catch (e) {
     if (!/har varit/.test((e as Error).message)) { kor(() => { throw e; }, ''); return; }
-    if (!window.confirm(`Flytta ${namn}?\n\n⚠ Det berör pass som har varit — passen skrivs om, även genomförda. Det går att ångra med ↩ Ångra.`)) return;
+    if (val.varitGodkant !== true && !window.confirm(`Flytta ${namn}?\n\n⚠ Det berör pass som har varit — passen skrivs om, även genomförda. Det går att ångra med ↩ Ångra.`)) return;
     try { r = forsok(true); } catch (e2) { kor(() => { throw e2; }, ''); return; }
   }
   if (r.fran === null) return;   // låg redan där
@@ -33,5 +36,5 @@ export function flyttaMedFragor(forsok: (tillatGenomford: boolean) => FlyttadeKo
     if (!window.confirm(`Flytten ändrar också datum på:\n\n${lista}\n\nOK = flytta. Avbryt = låt allt ligga som det är.`)) return;
   }
   const s = r.s;
-  kor(() => s, `${namn} flyttad — ${r.andrade} ${r.andrade === 1 ? 'lektion har' : 'lektioner har'} fått nytt pass.`);
+  kor(() => s, `${namn} flyttad — ${r.andrade} ${r.andrade === 1 ? 'lektion har' : 'lektioner har'} fått nytt pass.${val.tillagg?.(s) ?? ''}`);
 }

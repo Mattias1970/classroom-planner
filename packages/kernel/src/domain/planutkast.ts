@@ -1092,14 +1092,27 @@ export interface TillagdLektion {
  * krävs `tillatGenomford` — passen skrivs då om därifrån.
  */
 function laggInEfter(s: Struktur, amneId: string, efterNyckel: string, nycklar: string[], egna: UtkastKort[], idag?: string, tillatGenomford = false): TillagdLektion {
-  const plan = (amnesPlanFor(s, amneId, idag, false)?.a ?? []).filter((r) => r.datum !== null && r.nyckel !== undefined && !arPass(r.nyckel) && !arLab(r.nyckel));
+  const plan = friaDaterade(s, amneId, idag);
   const i = plan.findIndex((r) => r.nyckel === efterNyckel);
   if (i === -1) throw new Error('Lektionen finns inte i planeringen.');
-  const nasta = plan[i + 1];
-  const fran = nasta?.datum ?? plan[i].datum!;
-  if (idag !== undefined && fran < idag && !tillatGenomford) throw new Error('Passet efter lektionen har varit — bekräfta att genomförda lektioner får skrivas om.');
+  return laggInVid(s, amneId, plan, i + 1, nycklar, egna, idag, tillatGenomford, 'Passet efter lektionen har varit — bekräfta att genomförda lektioner får skrivas om.', `Efter ${efterNyckel}`);
+}
+
+/** Planens daterade rader som går att flytta (inte laborationer eller passlektioner). */
+function friaDaterade(s: Struktur, amneId: string, idag?: string): PlaneradLektion[] {
+  return (amnesPlanFor(s, amneId, idag, false)?.a ?? []).filter((r) => r.datum !== null && r.nyckel !== undefined && !arPass(r.nyckel) && !arLab(r.nyckel));
+}
+
+/**
+ * Lägger in nycklarna på passet där `plan[j]` ligger (j = plan.length: sist). Raden som låg där och allt efter
+ * flyttas ett pass senare; fasta kort ligger kvar på sina datum.
+ */
+function laggInVid(s: Struktur, amneId: string, plan: PlaneradLektion[], j: number, nycklar: string[], egna: UtkastKort[], idag: string | undefined, tillatGenomford: boolean, felVarit: string, namn: string): TillagdLektion {
+  const nasta = plan[j];
+  const fran = nasta?.datum ?? plan[j - 1].datum!;
+  if (idag !== undefined && fran < idag && !tillatGenomford) throw new Error(felVarit);
   const dag = idag !== undefined && fran < idag ? undefined : idag;
-  const u0 = utkastFranPlan(s, amneId, fran, dag, `Efter ${efterNyckel} ${fran}`);
+  const u0 = utkastFranPlan(s, amneId, fran, dag, `${namn} ${fran}`);
   const fasta = fastaKortFran(s, amneId, fran, dag);
   const fastaNycklar = new Set(fasta.values());
   const nya = new Set(nycklar);
@@ -1124,6 +1137,23 @@ export function laggTillLektionEfter(s: Struktur, amneId: string, efterNyckel: s
   const id = nyttId('eg');
   const egen: UtkastKort = { id, rubrik: kort.rubrik.trim(), typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}) };
   return laggInEfter(s, amneId, efterNyckel, [`u:${id}`], [egen], idag, tillatGenomford);
+}
+
+/**
+ * Del 266 · Lägger in ett moment (en egen lektion) **på passet där lektionen `paNyckel` ligger**: den lektionen
+ * och allt efter flyttas ett pass senare, fasta kort ligger kvar på sina datum. Det är så en lektion som har
+ * varit rättas när passet blev något annat än planerat — då hamnar de kommande lektionerna rätt. Har passet
+ * varit krävs `tillatGenomford`.
+ */
+export function laggTillLektionPa(s: Struktur, amneId: string, paNyckel: string, kort: { rubrik: string; typ: Exclude<UtkastKort['typ'], 'lab'>; beskrivning?: string }, idag?: string, tillatGenomford = false): TillagdLektion {
+  hittaAmne(s, amneId);
+  if (kort.rubrik.trim() === '') throw new Error('Ge momentet en rubrik.');
+  const plan = friaDaterade(s, amneId, idag);
+  const i = plan.findIndex((r) => r.nyckel === paNyckel);
+  if (i === -1) throw new Error('Lektionen finns inte i planeringen.');
+  const id = nyttId('eg');
+  const egen: UtkastKort = { id, rubrik: kort.rubrik.trim(), typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}) };
+  return laggInVid(s, amneId, plan, i, [`u:${id}`], [egen], idag, tillatGenomford, 'Passet har varit — bekräfta att genomförda lektioner får skrivas om.', `På ${paNyckel}`);
 }
 
 /**

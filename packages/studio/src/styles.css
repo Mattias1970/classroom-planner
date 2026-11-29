@@ -1504,3 +1504,14 @@ th[title], td[title] { cursor: help; }
 
 /* Del 259 · en egen rad som inte syns i planeringen (inlagd planering styr) */
 .egenrad-osynlig { color: #9A5B00; font-size: 12px; font-weight: 600; margin: 0 8px; white-space: nowrap; }
+
+/* Del 266 · Redigera lektioner som har varit */
+table.plan tr.varit-red > td:first-child { box-shadow: inset 4px 0 0 #c98a2b; }
+table.plan tr.varit-red { background: #fffaf0; }
+table.plan tr.rad-andring-rad > td { background: #fdf6e6; border-left: 4px solid #c98a2b; padding: 10px 14px; cursor: default; }
+.rad-andring { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.rad-andring > b { flex-basis: 100%; }
+.rad-andring > small { flex-basis: 100%; }
+.rad-andring-plats { border: 0; padding: 0; margin: 0; flex-basis: 100%; display: grid; gap: 3px; }
+.rad-andring-plats label { font-weight: normal; }
+table.plan .rad-knapp { white-space: nowrap; padding: 3px 8px; }

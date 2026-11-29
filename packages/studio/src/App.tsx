@@ -16,7 +16,7 @@ import {
   slaIhopPlaneringsmall, tolkaPlaneringsmall,
   handelserPerDatum, kalenderHandelser, klassFarg, noBudget, noFonster, noOverBudget, sattLektionsplan,
   doldaOmraden, sattOmradeDolt, visaAllaOmraden, LEKTIONSOMRADEN, type LektionsOmrade,
-  foljbaraAmnen, foljPlanering, kapitelBorjar, laddaKapitel, taBortLektion, taBortLektioner, laggTillLektionEfter, laggTillSchemaPeriod, taBortSchemaPeriod, skoldagarMellan, SKOLDAG_START, SKOLDAG_SLUT, sattAntalLektionerIPlan, sattLektionerPerDelkapitelIPlan, kapitelSlutFor, avslutaKapitelEfter, aterstallKapitel, borttagnaDelkapitel, kapitelAterstallningFor, laggTillSchemaAktivitet, taBortSchemaAktivitet,
+  foljbaraAmnen, foljPlanering, kapitelBorjar, laddaKapitel, taBortLektion, taBortLektioner, laggTillLektionEfter, laggTillLektionPa, flyttaKortTill, laggTillSchemaPeriod, taBortSchemaPeriod, skoldagarMellan, SKOLDAG_START, SKOLDAG_SLUT, sattAntalLektionerIPlan, sattLektionerPerDelkapitelIPlan, kapitelSlutFor, avslutaKapitelEfter, aterstallKapitel, borttagnaDelkapitel, kapitelAterstallningFor, laggTillSchemaAktivitet, taBortSchemaAktivitet,
   kapitelKort, manadsRutor, skolarManader, veckaRutor, viktigaDatum, bamTidslinje, begreppForLektion, bokBegrepp,
   tavelTidslinje, standardBamDelar, bamAvvikelse, exitStartFor, type BamDel, lektionensBam, bamGruppFor, bamMallarFor, tillMin,
   bokFromValfriImport, bokSidregister, bokSidregisterCsv, elevSchema, exitStart, giltigtPass,
@@ -62,6 +62,8 @@ import { ProvlappPanel } from './Provlapp.js';
 import { PedagogiskPlaneringKnapp } from './PedagogiskPlaneringKnapp.js';
 import { BamRedigering } from './BamRedigering.js';
 import { BamMallar } from './BamMallar.js';
+import { RadAndring, type NyttMoment } from './RadAndring.js';
+import { dagOchDatum, flyttaMedFragor } from './flytt.js';
 import { PlaneringsTavla } from './PlaneringsTavla.js';
 import { Kortrad } from './Kortrad.js';
 import { arkiveraFiler, tagVantandeFiler, uppladdningsText, useVantandeFiler } from './resultatarkiv.js';
@@ -3109,6 +3111,9 @@ function GruppPlanering(props: {
   const halvklassAmne = planB !== undefined;
   const kanAndra = s !== undefined && amneId !== undefined && kor !== undefined && amne !== undefined && idag !== undefined;
   const genomford = (r: PlaneradLektion) => idag !== undefined && r.datum !== null && r.datum < idag;
+  // Del 266: läraren väljer själv att redigera lektioner som har varit — då ställs inte frågan vid varje ändring
+  const [redigeraVarit, setRedigeraVarit] = useState(false);
+  const [radForm, setRadForm] = useState<{ nyckel: string; typ: 'moment' | 'senare' } | null>(null);
   const bokRad = (r: PlaneradLektion) => r.nyckel !== undefined && !r.nyckel.startsWith('lab:') && !r.nyckel.startsWith('pass:');
   // Antal lektioner per delkapitel just nu (utan borttag) och hur många av dem som är genomförda
   const antalNu = useMemo(() => {
@@ -3151,20 +3156,21 @@ function GruppPlanering(props: {
     const namn = lektionsNamn(r.lektion, hamtaLektionsplan(s, amneId, i));
     const harVarit = genomford(r);
     if (kod === 'bort') { taBortRad(r, i); return; }
+    if (kod === 'moment' || kod === 'senare') { setRadForm({ nyckel, typ: kod }); return; }
     if (kod === 'ny') {
       const rubrik = window.prompt(`Rubrik på lektionen som läggs in efter lektion ${i + 1} (${namn}):`, 'Övning');
       if (rubrik === null || rubrik.trim() === '') return;
       const typ = /\bprov\b|kapiteltest|slutprov/i.test(rubrik) ? 'prov' as const : /diagnos/i.test(rubrik) ? 'diagnos' as const : /övning|repetition|träna/i.test(rubrik) ? 'ovning' as const : 'lektion' as const;
       const nasta = plan.slice(i + 1).find((x) => x.datum !== null && bokRad(x));
       const passHarVarit = (nasta?.datum ?? r.datum ?? '') < idag;
-      if (passHarVarit && !window.confirm(`Passet efter lektion ${i + 1} har varit (${nasta?.datum ?? r.datum}).\n\nLägga in "${rubrik.trim()}" där ändå? Passen därifrån skrivs om — lektionerna efter flyttas ett pass senare, även genomförda. Det går att ångra med ↩ Ångra.`)) return;
+      if (passHarVarit && !redigeraVarit && !window.confirm(`Passet efter lektion ${i + 1} har varit (${nasta?.datum ?? r.datum}).\n\nLägga in "${rubrik.trim()}" där ändå? Passen därifrån skrivs om — lektionerna efter flyttas ett pass senare, även genomförda. Det går att ångra med ↩ Ångra.`)) return;
       try {
         const n = laggTillLektionEfter(lasStruktur(), amneId, nyckel, { rubrik: rubrik.trim(), typ }, idag, passHarVarit);
         kor(() => n.s, `"${rubrik.trim()}" inlagd efter lektion ${i + 1}${n.datum !== null ? ` (${n.datum})` : ''} — ${n.senarelagda} lektioner flyttade ett pass senare${n.fasta > 0 ? `, ${n.fasta} fasta kort ligger kvar` : ''}.`);
       } catch (e) { kor(() => { throw e; }, ''); }
       return;
     }
-    if (harVarit) {
+    if (harVarit && !redigeraVarit) {
       // Del 188: bara innehållet på det här passet ändras — inget annat flyttas
       const vad = kod === 'egen' ? 'en egen lektion' : kod === 'aterstall' ? 'bokens lektion igen' : (() => { const [, k, id] = kod.split(':'); return bokensLektioner.find((x) => x.kapitel === Number(k) && x.lektion.id === Number(id))?.lektion.avsnitt ?? 'en annan lektion'; })();
       if (!window.confirm(`Lektion ${i + 1} (${namn}, ${r.datum}) har varit.\n\nÄndra vad som gjordes på passet till ${vad}?\n\nBara det här passet ändras — inga andra lektioner flyttas. Det går att ångra med ↩ Ångra.`)) return;
@@ -3181,6 +3187,37 @@ function GruppPlanering(props: {
       if (ur === undefined) return;
       kor(() => sattLektionsVal(lasStruktur(), amneId, nyckel, { ersatt: { kapitel: ur.kapitel, lektionId: ur.lektion.id } }, idag), `Lektion ${i + 1} ersatt med ${ur.lektion.avsnitt}.`);
     }
+  };
+  /** Del 266 · Sist i meddelandet efter en ändring bland lektioner som har varit: vad nästa lektion nu är. */
+  const nastaLektionText = (ny: Struktur): string => {
+    if (!kanAndra) return '';
+    const n = (amnesPlanFor(ny, amneId, idag, false)?.a ?? []).find((x) => x.datum !== null && x.datum >= idag);
+    return n === undefined ? '' : ` Nästa lektion ${dagOchDatum(n.datum)}: ${n.lektion.avsnitt}.`;
+  };
+  /** Del 266 · Ett moment läggs in på lektionens pass (lektionen och allt efter flyttas ett pass senare) eller efter lektionen. */
+  const laggMoment = (r: PlaneradLektion, m: NyttMoment) => {
+    if (!kanAndra || r.nyckel === undefined) return;
+    const nyckel = r.nyckel;
+    const lagg = (tillat: boolean) => (m.plats === 'pa' ? laggTillLektionPa : laggTillLektionEfter)(lasStruktur(), amneId, nyckel, { rubrik: m.rubrik, typ: m.typ }, idag, tillat);
+    try {
+      let n;
+      try { n = lagg(false); }
+      catch (e) {
+        if (!/har varit/.test((e as Error).message)) throw e;
+        // Lektioner som har varit ändras bara på lärarens val: läget ”Redigera lektioner som har varit”, eller ett ja här
+        if (!redigeraVarit && !window.confirm(`Lägga in ”${m.rubrik}” ${m.plats === 'pa' ? `på passet ${dagOchDatum(r.datum)}` : `efter ${r.lektion.avsnitt}`}?\n\n⚠ Passet har varit — lektionerna därifrån flyttas ett pass senare, också de som har varit. Gör det när planeringen ska visa vad som faktiskt hände. Det går att ångra med ↩.`)) return;
+        n = lagg(true);
+      }
+      const ny = n.s;
+      kor(() => ny, `”${m.rubrik}” inlagd ${dagOchDatum(n.datum)} — ${n.senarelagda} ${n.senarelagda === 1 ? 'lektion' : 'lektioner'} flyttade ett pass senare${n.fasta > 0 ? `, ${n.fasta} fasta kort ligger kvar` : ''}.${nastaLektionText(ny)}`);
+      setRadForm(null);
+    } catch (e) { kor(() => { throw e; }, ''); }
+  };
+  /** Del 266 · Lektionen flyttas till efter en senare lektion; lektionerna däremellan flyttas ett pass tidigare. */
+  const flyttaSenare = (r: PlaneradLektion, efterNyckel: string) => {
+    if (!kanAndra || r.nyckel === undefined) return;
+    const nyckel = r.nyckel;
+    flyttaMedFragor((t) => flyttaKortTill(lasStruktur(), amneId, [nyckel], efterNyckel, idag, t), r.lektion.avsnitt, (fn, m2) => { kor(fn, m2); setRadForm(null); }, { varitGodkant: redigeraVarit, tillagg: nastaLektionText });
   };
   /**
    * En klass — en planering: Grupp A:s och B:s rader slås ihop per (datum, tid).
@@ -3239,12 +3276,20 @@ function GruppPlanering(props: {
           <button className={`btn sm ${valjLage ? 'warn' : 'sec'}`} aria-pressed={valjLage} onClick={() => { setValjLage(!valjLage); setValda(new Set()); }}>
             {valjLage ? '✕ Avbryt val' : '☑ Välj flera att ta bort'}
           </button>
+          {!valjLage && plan.some(genomford) && (
+            <button className={`btn sm ${redigeraVarit ? '' : 'sec'}`} aria-pressed={redigeraVarit} title="Rätta lektioner som har varit så att planeringen visar vad som faktiskt hände — då hamnar de kommande lektionerna rätt"
+              onClick={() => { setRedigeraVarit(!redigeraVarit); setRadForm(null); }}>
+              {redigeraVarit ? '✓ Redigerar lektioner som har varit — klar' : '✏ Redigera lektioner som har varit'}
+            </button>
+          )}
           {valjLage
             ? (<>
                 <button className="btn sm" disabled={valda.size === 0} onClick={taBortValda}>🗑 Ta bort {valda.size} vald{valda.size === 1 ? '' : 'a'}</button>
                 <small className="muted">Klicka på raderna (eller bocka i rutan längst till vänster) — även genomförda lektioner. De följande flyttas tidigare; prov, diagnoser och laborationer ligger kvar.</small>
               </>)
-            : <small className="muted">På varje rad: 🗑 tar bort lektionen, ➕ lägger in en ny efter den, ✏ byter innehåll. Gäller även genomförda lektioner — då får du en varning först. Allt går att ångra.</small>}
+            : redigeraVarit
+              ? <small role="note" aria-label="Redigerar lektioner som har varit"><b>Lektioner som har varit går nu att redigera utan fler frågor.</b> <b>➕ Moment</b> lägger in det som gjordes på passet — lektionen och allt efter flyttas ett pass senare. <b>⏩ Senare</b> flyttar lektionen till en senare plats. ✏ byter innehåll och 🗑 tar bort. Lektionskorten följer sina lektioner, och varje ändring går att ångra med ↩.</small>
+              : <small className="muted">På varje rad: 🗑 tar bort lektionen, ➕ lägger in en ny efter den, ✏ byter innehåll, lägger till moment och flyttar till senare. Gäller även genomförda lektioner — då får du en varning först, eller slå på ✏ Redigera lektioner som har varit. Allt går att ångra.</small>}
         </div>
       )}
       {kanAndra && <KapitelBorjar plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
@@ -3258,8 +3303,10 @@ function GruppPlanering(props: {
           const grupp = bokRad(r) ? gruppNyckel(r) : null;
           const iBoken = grupp !== null && amne !== undefined && !r.nyckel!.startsWith('er:') && r.lektion.typ !== 'exam' && !ersatt ? antalIBoken(bok, amne, grupp) : null;
           const minst = grupp !== null && iBoken !== null ? Math.max(iBoken, genomfordaIGrupp(grupp)) : 0;
+          const formOppen = radForm !== null && r.nyckel !== undefined && radForm.nyckel === r.nyckel;
           return (
-          <tr key={radNr} ref={radNr === aktuellRad ? aktuellRef : undefined} data-aktuell-rad={radNr === aktuellRad ? 'ja' : undefined} className={`${r.datum === null ? 'saknas' : ''} ${valdRad === radNr || (valjLage && r.nyckel !== undefined && valda.has(r.nyckel)) ? 'vald' : ''} ${klar ? 'klar' : ''} ${ersatt ? 'ersatt' : ''} ${idag !== undefined && i === aktuellLektionsIndex(plan, idag) ? 'aktuell' : ''}`}
+          <Fragment key={radNr}>
+          <tr ref={radNr === aktuellRad ? aktuellRef : undefined} data-aktuell-rad={radNr === aktuellRad ? 'ja' : undefined} className={`${redigeraVarit && genomford(r) ? 'varit-red' : ''} ${r.datum === null ? 'saknas' : ''} ${valdRad === radNr || (valjLage && r.nyckel !== undefined && valda.has(r.nyckel)) ? 'vald' : ''} ${klar ? 'klar' : ''} ${ersatt ? 'ersatt' : ''} ${idag !== undefined && i === aktuellLektionsIndex(plan, idag) ? 'aktuell' : ''}`}
             onClick={() => { if (valjLage) { if (bokRad(r)) setValda((v) => { const n = new Set(v); if (n.has(r.nyckel!)) n.delete(r.nyckel!); else n.add(r.nyckel!); return n; }); } else setValdRad(valdRad === radNr ? null : radNr); }} title={valjLage ? 'Välj / avmarkera' : 'Öppna lektionskort'}>
             {valjLage ? (
               <td onClick={(e) => e.stopPropagation()}>
@@ -3303,12 +3350,18 @@ function GruppPlanering(props: {
                   ? <small className="muted" title="Laborationer och passlektioner ändras under 🧪 Laborationer">🧪</small>
                   : (
                     <span className="rad" style={{ gap: 4, alignItems: 'center', flexWrap: 'nowrap' }}>
-                      {genomford(r) && <small className="muted">genomförd</small>}
+                      {genomford(r) && !redigeraVarit && <small className="muted">genomförd</small>}
+                      {redigeraVarit && genomford(r) && <>
+                        <button className="btn sm rad-knapp" aria-label={`Lägg till moment på lektion ${i + 1}`} title="Lägg in det som gjordes på passet — lektionen och allt efter flyttas ett pass senare" onClick={() => setRadForm(formOppen && radForm!.typ === 'moment' ? null : { nyckel: r.nyckel!, typ: 'moment' })}>➕ Moment</button>
+                        <button className="btn sec sm rad-knapp" aria-label={`Flytta lektion ${i + 1} till senare`} title="Flytta lektionen till en senare plats — lektionerna däremellan flyttas ett pass tidigare" onClick={() => setRadForm(formOppen && radForm!.typ === 'senare' ? null : { nyckel: r.nyckel!, typ: 'senare' })}>⏩ Senare</button>
+                      </>}
                       <button className="icon-btn" aria-label={`Ta bort lektion ${r.lektion.avsnitt} ${r.datum ?? ''}`} title={genomford(r) ? 'Ta bort lektionen fast den har varit — de följande flyttas ett pass tidigare (du får en varning, ↩ Ångra finns)' : 'Ta bort lektionen — de följande flyttas ett pass tidigare, egna prov och diagnoser ligger kvar (↩ Ångra finns)'} onClick={() => taBortRad(r, i)}>🗑</button>
-                      <button className="icon-btn" aria-label={`Lägg till lektion efter ${i + 1}`} title="Lägg in en ny lektion (övning, prov, diagnos …) efter den här — de följande flyttas ett pass senare" onClick={() => atgard(r, i, 'ny')}>➕</button>
+                      {!(redigeraVarit && genomford(r)) && <button className="icon-btn" aria-label={`Lägg till lektion efter ${i + 1}`} title="Lägg in en ny lektion (övning, prov, diagnos …) efter den här — de följande flyttas ett pass senare" onClick={() => atgard(r, i, 'ny')}>➕</button>}
                       <select aria-label={genomford(r) ? `Ändra genomförd lektion ${i + 1}` : `Åtgärd lektion ${i + 1}`} value="" onChange={(e) => atgard(r, i, e.target.value)} title={genomford(r) ? 'Ändra vad som gjordes på passet — inga andra lektioner flyttas' : 'Ersätt eller ta bort lektionen'}>
                         <option value="">✏</option>
+                        <option value="moment">➕ Lägg till moment på det här passet…</option>
                         <option value="ny">➕ Lägg till lektion efter denna…</option>
+                        <option value="senare">⏩ Flytta till senare…</option>
                         <option value="egen">✏ Ersätt med egen lektion (t.ex. Övning)…</option>
                         {ersatt && <option value="aterstall">↺ Bokens lektion igen</option>}
                         <option value="bort">🗑 Ta bort lektionen</option>
@@ -3321,6 +3374,14 @@ function GruppPlanering(props: {
               </td>
             )}
           </tr>
+          {formOppen && (
+            <tr className="rad-andring-rad no-print"><td colSpan={20}>
+              <RadAndring key={`${radForm!.nyckel}|${radForm!.typ}`} typ={radForm!.typ} lektion={r.lektion.avsnitt} pass={dagOchDatum(r.datum)} harVarit={genomford(r)}
+                senare={plan.slice(i + 1).filter((x) => x.datum !== null && bokRad(x)).slice(0, 60).map((x) => ({ nyckel: x.nyckel!, text: `${dagOchDatum(x.datum)} · ${x.lektion.avsnitt}${x.lektion.del > 1 ? ` (del ${x.lektion.del})` : ''}` }))}
+                onMoment={(m) => laggMoment(r, m)} onFlytta={(efter) => flyttaSenare(r, efter)} onStang={() => setRadForm(null)} />
+            </td></tr>
+          )}
+          </Fragment>
           );
         })}</tbody>
       </table>
