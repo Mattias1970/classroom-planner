@@ -8,7 +8,7 @@
  * det läggs in följer lektionsplanerna (filmer, begrepp, BAM, anteckningar) sina
  * lektioner via andraPlanering. Pass före startdatum ändras aldrig.
  */
-import { delkapitelKod } from './bok.js';
+import { bokLektioner, delkapitelKod } from './bok.js';
 import { isoVecka, laggTillAktivitet, skoldagarMellan, taBortAktivitet } from './skolar.js';
 import {
   amnesOffset, amnesPlanFor, andraPlanering, gruppNyckel, hamtaLektionsplan, harLaborationsstandard,
@@ -1091,11 +1091,11 @@ export interface TillagdLektion {
  * flyttas ett pass senare, fasta kort ligger kvar på sina datum. Ligger passet efter raden i det förflutna
  * krävs `tillatGenomford` — passen skrivs då om därifrån.
  */
-function laggInEfter(s: Struktur, amneId: string, efterNyckel: string, nycklar: string[], egna: UtkastKort[], idag?: string, tillatGenomford = false): TillagdLektion {
+function laggInEfter(s: Struktur, amneId: string, efterNyckel: string, nycklar: string[], egna: UtkastKort[], idag?: string, tillatGenomford = false, detaljer?: Record<string, LektionsDetaljer>): TillagdLektion {
   const plan = friaDaterade(s, amneId, idag);
   const i = plan.findIndex((r) => r.nyckel === efterNyckel);
   if (i === -1) throw new Error('Lektionen finns inte i planeringen.');
-  return laggInVid(s, amneId, plan, i + 1, nycklar, egna, idag, tillatGenomford, 'Passet efter lektionen har varit — bekräfta att genomförda lektioner får skrivas om.', `Efter ${efterNyckel}`);
+  return laggInVid(s, amneId, plan, i + 1, nycklar, egna, idag, tillatGenomford, 'Passet efter lektionen har varit — bekräfta att genomförda lektioner får skrivas om.', `Efter ${efterNyckel}`, detaljer);
 }
 
 /** Planens daterade rader som går att flytta (inte laborationer eller passlektioner). */
@@ -1107,7 +1107,7 @@ function friaDaterade(s: Struktur, amneId: string, idag?: string): PlaneradLekti
  * Lägger in nycklarna på passet där `plan[j]` ligger (j = plan.length: sist). Raden som låg där och allt efter
  * flyttas ett pass senare; fasta kort ligger kvar på sina datum.
  */
-function laggInVid(s: Struktur, amneId: string, plan: PlaneradLektion[], j: number, nycklar: string[], egna: UtkastKort[], idag: string | undefined, tillatGenomford: boolean, felVarit: string, namn: string): TillagdLektion {
+function laggInVid(s: Struktur, amneId: string, plan: PlaneradLektion[], j: number, nycklar: string[], egna: UtkastKort[], idag: string | undefined, tillatGenomford: boolean, felVarit: string, namn: string, detaljer?: Record<string, LektionsDetaljer>): TillagdLektion {
   const nasta = plan[j];
   const fran = nasta?.datum ?? plan[j - 1].datum!;
   if (idag !== undefined && fran < idag && !tillatGenomford) throw new Error(felVarit);
@@ -1119,7 +1119,7 @@ function laggInVid(s: Struktur, amneId: string, plan: PlaneradLektion[], j: numb
   const fria = u0.teori.filter((n) => !fastaNycklar.has(n) && !nya.has(n));
   const ko = nasta === undefined ? [...fria, ...nycklar] : [...nycklar, ...fria];
   const teori = laggUtTeori(s, amneId, fran, ko, fasta, dag);
-  const u: PlanFranUtkast = { ...u0, teori, egna: [...u0.egna, ...egna.filter((k) => !u0.egna.some((x) => x.id === k.id))] };
+  const u: PlanFranUtkast = { ...u0, teori, egna: [...u0.egna, ...egna.filter((k) => !u0.egna.some((x) => x.id === k.id))], ...(detaljer !== undefined && Object.keys(detaljer).length > 0 ? { detaljer: { ...(u0.detaljer ?? {}), ...detaljer } } : {}) };
   const ut = tillampaUtkast(s, amneId, u, dag);
   const efter = amnesPlanFor(ut, amneId, idag, false)?.a ?? [];
   return { s: ut, nyckel: nycklar[0] ?? '', datum: efter.find((r) => r.nyckel === nycklar[0])?.datum ?? null, senarelagda: nasta === undefined ? 0 : fria.length, fasta: fasta.size };
@@ -1154,6 +1154,88 @@ export function laggTillLektionPa(s: Struktur, amneId: string, paNyckel: string,
   const id = nyttId('eg');
   const egen: UtkastKort = { id, rubrik: kort.rubrik.trim(), typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}) };
   return laggInVid(s, amneId, plan, i, [`u:${id}`], [egen], idag, tillatGenomford, 'Passet har varit — bekräfta att genomförda lektioner får skrivas om.', `På ${paNyckel}`);
+}
+
+// ── Del 267 · Kopiera en lektion och klistra in den som en ny del ───────────────
+
+/** En kopierad lektion: innehållet som det såg ut när den kopierades (en ögonblicksbild, inte en länk). */
+export interface LektionsKopia {
+  /** Boken lektionen kommer ur — kopian får bokens innehåll bara i ämnen med samma bok. */
+  bokId: string | null;
+  kapitel: number;
+  /** Bokens lektions-id; null för egna lektioner (de kopieras med rubrik och beskrivning). */
+  lektionId: number | null;
+  rubrik: string;
+  /** Delen som kopierades. */
+  del: number;
+  typ: Exclude<UtkastKort['typ'], 'lab'>;
+  beskrivning?: string;
+  /** Lektionskortet (genomgång, filmer, BAM …) — följer med kopian. */
+  detaljer?: LektionsDetaljer;
+}
+
+const TYP_UR_LEKTION: Record<string, Exclude<UtkastKort['typ'], 'lab'>> = { exam: 'prov', test: 'diagnos', repetition: 'ovning' };
+
+/** Kopierar lektionen `nyckel` ur ämnets planering: bokens lektion (eller den egna rubriken) och lektionskortet. Ändrar ingenting. */
+export function kopieraLektion(s: Struktur, amneId: string, nyckel: string, idag?: string): LektionsKopia {
+  const a = hittaAmne(s, amneId);
+  const plan = amnesPlanFor(s, amneId, idag, false)?.a ?? [];
+  const i = plan.findIndex((r) => r.nyckel === nyckel);
+  if (i === -1) throw new Error('Lektionen finns inte i planeringen.');
+  const r = plan[i];
+  if (arLab(nyckel) || arPass(nyckel)) throw new Error('Laborationer och schemalagda aktiviteter kopieras inte här.');
+  const bok = s.bocker.find((b) => b.id === a.bokId);
+  const iBoken = bok !== undefined && r.lektion.id > 0 && !nyckel.startsWith('er:') && bokLektioner(bok).some((x) => x.kapitel === r.kapitel && x.lektion.id === r.lektion.id && x.lektion.avsnitt === r.lektion.avsnitt);
+  const lp = hamtaLektionsplan(s, amneId, i);
+  let detaljer: LektionsDetaljer | undefined;
+  if (lp !== null) {
+    const { id: _i, amneId: _a, lektionsIndex: _l, klar: _k, ...rest } = lp; void _i; void _a; void _l; void _k;
+    if (Object.keys(rest).length > 0) detaljer = rest;
+  }
+  return {
+    bokId: a.bokId ?? null, kapitel: r.kapitel, lektionId: iBoken ? r.lektion.id : null, rubrik: r.lektion.avsnitt, del: r.lektion.del,
+    typ: TYP_UR_LEKTION[r.lektion.typ] ?? 'lektion',
+    ...(!iBoken && r.lektion.genomgang !== '—' && r.lektion.genomgang !== '' ? { beskrivning: r.lektion.genomgang } : {}),
+    ...(detaljer !== undefined ? { detaljer } : {}),
+  };
+}
+
+export interface InklistradLektion extends TillagdLektion {
+  rubrik: string;
+  /** Delnumret kopian fick (null = en egen lektion utan del). */
+  del: number | null;
+  /** Lektionskortet följde med. */
+  medKort: boolean;
+}
+
+/** Delnumret en kopia får i ämnets planering: ett mer än den högsta delen av samma avsnitt (null = ingen bokkopia här). */
+export function nastaDelFor(s: Struktur, amneId: string, kopia: LektionsKopia, idag?: string): number | null {
+  const a = hittaAmne(s, amneId);
+  const bok = s.bocker.find((b) => b.id === a.bokId);
+  if (kopia.lektionId === null || bok === undefined || kopia.bokId !== bok.id || !bokLektioner(bok).some((x) => x.kapitel === kopia.kapitel && x.lektion.id === kopia.lektionId)) return null;
+  const delar = (amnesPlanFor(s, amneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kopia.kapitel && r.lektion.avsnitt === kopia.rubrik).map((r) => r.lektion.del);
+  return delar.length === 0 ? kopia.del : Math.max(...delar) + 1;
+}
+
+/**
+ * Klistrar in en kopierad lektion direkt efter lektionen `efterNyckel`: det som låg efter flyttas ett pass
+ * senare, fasta kort ligger kvar på sina datum. I ett ämne med samma bok blir kopian **nästa del** av
+ * avsnittet (del 3, del 4 …) med bokens innehåll; annars en egen lektion med samma rubrik. Lektionskortet
+ * följer med. Ligger passet efter raden i det förflutna krävs `tillatGenomford`.
+ */
+export function klistraInLektion(s: Struktur, amneId: string, efterNyckel: string, kopia: LektionsKopia, idag?: string, tillatGenomford = false): InklistradLektion {
+  hittaAmne(s, amneId);
+  if (kopia.rubrik.trim() === '') throw new Error('Kopian saknar rubrik.');
+  const del = nastaDelFor(s, amneId, kopia, idag);
+  const id = nyttId('eg');
+  const egen: UtkastKort = {
+    id, rubrik: kopia.rubrik.trim(), typ: kopia.typ,
+    ...(del === null && kopia.beskrivning !== undefined && kopia.beskrivning.trim() !== '' ? { beskrivning: kopia.beskrivning.trim() } : {}),
+    ...(del !== null ? { kopia: { kapitel: kopia.kapitel, lektionId: kopia.lektionId!, del } } : {}),
+  };
+  const nyckel = `u:${id}`;
+  const r = laggInEfter(s, amneId, efterNyckel, [nyckel], [egen], idag, tillatGenomford, kopia.detaljer !== undefined ? { [nyckel]: kopia.detaljer } : undefined);
+  return { ...r, rubrik: egen.rubrik, del, medKort: kopia.detaljer !== undefined };
 }
 
 /**

@@ -63,7 +63,7 @@ describe('Del 262 · Lektionsplan öppnas på aktuell lektion', () => {
     const host = starta('2026-11-17');
     const rad = aktuell(host)!;
     expect(datum(rad)).toBe('2026-11-17');
-    expect(rad.querySelector('.lekt-avsnitt')!.textContent).toBe('3.1 Omkrets och area');
+    expect(rad.querySelector('.lekt-avsnitt')!.textContent).toBe('3.1 Omkrets och area · del 1');
     expect(rad.querySelector('.lekt-nr')!.textContent).toBe('6');
     expect(datum(rad.previousElementSibling)).toBe('2026-11-16');         // det som varit ligger ovanför
     expect(host.querySelectorAll('table.plan tr[data-aktuell-rad]')).toHaveLength(1);

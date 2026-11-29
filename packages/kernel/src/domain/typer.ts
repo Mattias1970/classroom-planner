@@ -172,6 +172,11 @@ export interface UtkastKort {
   typ: 'lektion' | 'prov' | 'diagnos' | 'ovning' | 'annat' | 'lab';
   /** Kort beskrivning — blir lektionens genomgångstext. */
   beskrivning?: string;
+  /**
+   * Del 267 · Kortet är en kopia av en lektion ur boken och visas som en egen del av den (del 3, del 4 …):
+   * bokens innehåll (uppgifter, sidor, begrepp …) följer med, bara delnumret är kortets eget.
+   */
+  kopia?: { kapitel: number; lektionId: number; del: number };
 }
 
 /** Del 158 · Lektionskortets delar i ett utkast — samma fält som en lektionsplan. */

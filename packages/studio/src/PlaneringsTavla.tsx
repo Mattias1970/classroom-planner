@@ -138,7 +138,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
         {nasta && <span className="pt-tag nasta">▶ nästa lektion</span>}
         {k.passTyp === 'lab' && <span className="pt-tag">halvklass</span>}
         {k.kod !== null && <span className="pt-kod" style={{ background: kapFarg(k.kapitel) }}>{k.kod}</span>}
-        <div className="pt-rubrik">{k.egen !== null && k.egen.typ !== 'lab' ? '✎ ' : ''}{k.rubrik}</div>
+        <div className="pt-rubrik">{k.egen !== null && k.egen.typ !== 'lab' ? (k.egen.kopia !== undefined ? '⧉ ' : '✎ ') : ''}{k.rubrik}{k.egen?.kopia !== undefined ? ` · del ${k.egen.kopia.del}` : ''}</div>
         {arProv && <div className="pt-provflagga">📅 provdatum</div>}
         <div className="pt-knappar">
           {valt !== null && k.ko !== null && <button className="btn sm" aria-label={`Lägg ${valt.rubrik} här`} onClick={() => { lagg(valt, k.ko!, k.koIndex!); setValt(null); }}>⤵ Hit</button>}

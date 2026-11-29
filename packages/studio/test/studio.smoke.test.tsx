@@ -2925,7 +2925,7 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
       { id: 3, type: 'exam', avsnitt: 'Prov kap 1', del: 1 },
     ] },
   });
-  const avsnitten = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => tr.querySelector('td.lekt-avsnitt')?.textContent ?? '');
+  const avsnitten = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => (tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, ''));
   const nummer = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => tr.querySelector('td.lekt-nr')?.textContent ?? '');
 
   it('lektionsnummer, ämnesinställning 1–4, eget antal per delkapitel, ersätt, ta bort — genomförda lektioner låses och planerna följer lektionen', async () => {
@@ -3450,7 +3450,7 @@ describe('Del 149: kurser (delkapitel) flyttas fram och tillbaka', () => {
       { id: 5, type: 'exam', avsnitt: 'Prov kap 1', del: 1 },
     ] },
   });
-  const avsnitten = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => tr.querySelector('td.lekt-avsnitt')?.textContent ?? '');
+  const avsnitten = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => (tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, ''));
 
   it('▲/▼ i lektionsplanen byter plats på hela kursen; kalendern visar samma följd och har pilar på kursens första lektion', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -3579,7 +3579,7 @@ describe('Del 185: ladda ett kapitel från ett pass och ta bort en lektion med �
       '2': [{ id: 1, type: 'regular', avsnitt: '2.1 Andelen', del: 1 }, { id: 2, type: 'regular', avsnitt: '2.2 Delen', del: 1 }],
     },
   });
-  const avsnitten = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => tr.querySelector('td.lekt-avsnitt')?.textContent ?? '');
+  const avsnitten = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => (tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, ''));
 
   it('förhandsvisning, inläggning från valt datum och borttag med 🗑 — genomförda rader har 🗑 med varning (Del 198)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -3637,7 +3637,7 @@ describe('Del 187: schemabrytande aktivitet mellan två klockslag', () => {
     bok: { id: 'bok-187', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '1': { name: 'Tal', col: '#2f5aa8' } } },
     lektioner: { '1': [{ id: 1, type: 'regular', avsnitt: '1.1 Tal', del: 1 }, { id: 2, type: 'regular', avsnitt: '1.2 Potenser', del: 1 }, { id: 3, type: 'regular', avsnitt: '1.3 Bråk', del: 1 }] },
   });
-  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${tr.querySelector('td.lekt-avsnitt')?.textContent ?? ''}`);
+  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${(tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, '')}`);
 
   it('aktiviteten tar passet, lektionerna flyttas till nästa pass; borttag återställer', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -3684,7 +3684,7 @@ describe('Del 204: tid som försvinner från schemat (Struktur → skolår) — 
     bok: { id: 'bok-204', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '1': { name: 'Tal', col: '#2f5aa8' } } },
     lektioner: { '1': [1, 2, 3, 4].map((id) => ({ id, type: 'regular', avsnitt: `1.${id} Del`, del: 1 })) },
   });
-  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${tr.querySelector('td.lekt-avsnitt')?.textContent ?? ''}`);
+  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${(tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, '')}`);
 
   it('en period över två veckor tar alla pass; resten av dagen bara eftermiddagspass; borttag i ett svep', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -3753,7 +3753,7 @@ describe('Del 188: redigera genomförda lektioner — låsta tills läraren lås
     bok: { id: 'bok-188', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '1': { name: 'Tal', col: '#2f5aa8' } } },
     lektioner: { '1': [{ id: 1, type: 'regular', avsnitt: '1.1 Tal', del: 1 }, { id: 2, type: 'regular', avsnitt: '1.2 Potenser', del: 1 }, { id: 3, type: 'regular', avsnitt: '1.3 Bråk', del: 1 }] },
   });
-  const rader = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${tr.querySelector('td.lekt-avsnitt')?.textContent ?? ''}`);
+  const rader = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${(tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, '')}`);
 
   it('genomförda rader har samma meny — ändringar bekräftas och gäller bara det passet (Del 200: inget lås)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -3913,7 +3913,7 @@ describe('Del 205: 📅 Läsåret i Översikt — lov bakåt i tiden, tid som f�
     bok: { id: 'bok-205', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '1': { name: 'Tal', col: '#2f5aa8' } } },
     lektioner: { '1': [1, 2, 3, 4].map((id) => ({ id, type: 'regular', avsnitt: `1.${id} Del`, del: 1 })) },
   });
-  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${tr.querySelector('td.lekt-avsnitt')?.textContent ?? ''}`);
+  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${(tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, '')}`);
   const nav = (host: HTMLElement, t: string) => [...host.querySelectorAll<HTMLButtonElement>('.v3-nav')].find((b) => b.textContent?.trim() === t)!;
 
   it('lov som intervall bakåt i tiden bekräftas och räknar om genomförda lektioner; perioden bakåt tillåts; dagen kan tas bort', async () => {
@@ -3993,7 +3993,7 @@ describe('Del 205b: Del av dag i Läsåret — utvecklingssamtal 13–17 tar eft
     bok: { id: 'bok-205b', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '1': { name: 'Tal', col: '#2f5aa8' } } },
     lektioner: { '1': [1, 2, 3, 4].map((id) => ({ id, type: 'regular', avsnitt: `1.${id} Del`, del: 1 })) },
   });
-  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${tr.querySelector('td.lekt-avsnitt')?.textContent ?? ''}`);
+  const datum = (host: HTMLElement) => [...host.querySelectorAll('table.plan tbody tr')].map((tr) => `${tr.querySelectorAll('td')[2]?.textContent ?? ''} ${(tr.querySelector('td.lekt-avsnitt')?.textContent ?? '').replace(/ · del \d+/, '')}`);
   const nav = (host: HTMLElement, t: string) => [...host.querySelectorAll<HTMLButtonElement>('.v3-nav')].find((b) => b.textContent?.trim() === t)!;
 
   it('ons 9:00 och ons 14:00; utvecklingssamtal ons 26/8 13–17 → bara eftermiddagspasset flyttas', async () => {

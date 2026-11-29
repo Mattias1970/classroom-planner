@@ -55,7 +55,7 @@ const tryck = async (el: Element | null | undefined) => { await act(async () => 
 const knapp = (txt: string, i: Element = host) => [...i.querySelectorAll('button')].find((b) => b.textContent?.includes(txt)) as HTMLButtonElement | undefined;
 const q = (sel: string) => host.querySelector(sel);
 /** Planens rader som 'datum avsnitt'. */
-const rader = () => [...host.querySelectorAll('table.plan tbody tr')].filter((r) => !r.classList.contains('rad-andring-rad')).map((r) => `${r.querySelectorAll('td')[2].textContent!.slice(5)} ${r.querySelector('.lekt-avsnitt')!.textContent}`);
+const rader = () => [...host.querySelectorAll('table.plan tbody tr')].filter((r) => !r.classList.contains('rad-andring-rad')).map((r) => `${r.querySelectorAll('td')[2].textContent!.slice(5)} ${r.querySelector('.lekt-avsnitt')!.textContent!.replace(/ · del \d+/, '')}`);
 const FORE = ['11-09 3.1 Omkrets och area', '11-10 3.1 Omkrets och area', '11-11 3.2 Cirkelns area', '11-13 3.2 Cirkelns area', '11-16 3.3 Volym', '11-17 Blandade uppgifter'];
 const status = () => [...host.querySelectorAll('p.status, [role="status"]')].map((x) => x.textContent).join(' | ');
 

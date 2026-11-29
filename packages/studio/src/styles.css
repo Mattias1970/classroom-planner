@@ -1515,3 +1515,8 @@ table.plan tr.rad-andring-rad > td { background: #fdf6e6; border-left: 4px solid
 .rad-andring-plats { border: 0; padding: 0; margin: 0; flex-basis: 100%; display: grid; gap: 3px; }
 .rad-andring-plats label { font-weight: normal; }
 table.plan .rad-knapp { white-space: nowrap; padding: 3px 8px; }
+
+/* Del 267 · Kopiera och klistra in en lektion */
+.urklipp { position: sticky; top: var(--urklipp-top, 64px); z-index: 5; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 8px 0; padding: 8px 12px; background: #eef5ff; border: 1px solid #9bbcf0; border-left: 5px solid #2f6fd0; border-radius: 8px; }
+table.plan tr.kopierad > td { background: #e6f0ff; }
+table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }

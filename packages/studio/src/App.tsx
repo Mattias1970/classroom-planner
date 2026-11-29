@@ -16,7 +16,7 @@ import {
   slaIhopPlaneringsmall, tolkaPlaneringsmall,
   handelserPerDatum, kalenderHandelser, klassFarg, noBudget, noFonster, noOverBudget, sattLektionsplan,
   doldaOmraden, sattOmradeDolt, visaAllaOmraden, LEKTIONSOMRADEN, type LektionsOmrade,
-  foljbaraAmnen, foljPlanering, kapitelBorjar, laddaKapitel, taBortLektion, taBortLektioner, laggTillLektionEfter, laggTillLektionPa, flyttaKortTill, laggTillSchemaPeriod, taBortSchemaPeriod, skoldagarMellan, SKOLDAG_START, SKOLDAG_SLUT, sattAntalLektionerIPlan, sattLektionerPerDelkapitelIPlan, kapitelSlutFor, avslutaKapitelEfter, aterstallKapitel, borttagnaDelkapitel, kapitelAterstallningFor, laggTillSchemaAktivitet, taBortSchemaAktivitet,
+  foljbaraAmnen, foljPlanering, kapitelBorjar, laddaKapitel, taBortLektion, taBortLektioner, laggTillLektionEfter, laggTillLektionPa, flyttaKortTill, kopieraLektion, klistraInLektion, nastaDelFor, laggTillSchemaPeriod, taBortSchemaPeriod, skoldagarMellan, SKOLDAG_START, SKOLDAG_SLUT, sattAntalLektionerIPlan, sattLektionerPerDelkapitelIPlan, kapitelSlutFor, avslutaKapitelEfter, aterstallKapitel, borttagnaDelkapitel, kapitelAterstallningFor, laggTillSchemaAktivitet, taBortSchemaAktivitet,
   kapitelKort, manadsRutor, skolarManader, veckaRutor, viktigaDatum, bamTidslinje, begreppForLektion, bokBegrepp,
   tavelTidslinje, standardBamDelar, bamAvvikelse, exitStartFor, type BamDel, lektionensBam, bamGruppFor, bamMallarFor, tillMin,
   bokFromValfriImport, bokSidregister, bokSidregisterCsv, elevSchema, exitStart, giltigtPass,
@@ -64,6 +64,7 @@ import { BamRedigering } from './BamRedigering.js';
 import { BamMallar } from './BamMallar.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
 import { dagOchDatum, flyttaMedFragor } from './flytt.js';
+import { lasUrklipp, sattUrklipp, tangentenGallerText, type Urklipp } from './urklipp.js';
 import { PlaneringsTavla } from './PlaneringsTavla.js';
 import { Kortrad } from './Kortrad.js';
 import { arkiveraFiler, tagVantandeFiler, uppladdningsText, useVantandeFiler } from './resultatarkiv.js';
@@ -3114,6 +3115,9 @@ function GruppPlanering(props: {
   // Del 266: läraren väljer själv att redigera lektioner som har varit — då ställs inte frågan vid varje ändring
   const [redigeraVarit, setRedigeraVarit] = useState(false);
   const [radForm, setRadForm] = useState<{ nyckel: string; typ: 'moment' | 'senare' } | null>(null);
+  // Del 267: en kopierad lektion ligger i urklippet tills läraren tömmer det — den kan klistras in flera gånger
+  const [urklipp, setUrklippState] = useState<Urklipp | null>(() => lasUrklipp());
+  const setUrklipp = (u: Urklipp | null) => { sattUrklipp(u); setUrklippState(u); };
   const bokRad = (r: PlaneradLektion) => r.nyckel !== undefined && !r.nyckel.startsWith('lab:') && !r.nyckel.startsWith('pass:');
   // Antal lektioner per delkapitel just nu (utan borttag) och hur många av dem som är genomförda
   const antalNu = useMemo(() => {
@@ -3122,6 +3126,12 @@ function GruppPlanering(props: {
     for (const r of planeringsRader(bok, { ...amne, lektionsVal: undefined })) { const g = gruppNyckel(r); ut.set(g, (ut.get(g) ?? 0) + 1); }
     return ut;
   }, [bok, amne]);
+  // Del 267: ett avsnitt på flera lektioner visar vilken del raden är (del 1, del 2, del 3 …)
+  const flerDelar = useMemo(() => {
+    const ut = new Map<string, number>();
+    for (const r of plan) if (bokRad(r)) { const n = `${r.kapitel}|${r.lektion.avsnitt}`; ut.set(n, (ut.get(n) ?? 0) + 1); }
+    return ut;
+  }, [plan]); // eslint-disable-line react-hooks/exhaustive-deps
   const genomfordaIGrupp = (g: string) => plan.filter((r) => bokRad(r) && gruppNyckel(r) === g && genomford(r)).length;
   const bokensLektioner = useMemo(() => bokLektioner(bok), [bok]);
   const taBortRad = (r: PlaneradLektion, i: number) => {
@@ -3157,6 +3167,8 @@ function GruppPlanering(props: {
     const harVarit = genomford(r);
     if (kod === 'bort') { taBortRad(r, i); return; }
     if (kod === 'moment' || kod === 'senare') { setRadForm({ nyckel, typ: kod }); return; }
+    if (kod === 'kopiera') { kopieraRad(r); return; }
+    if (kod === 'nydel') { const u = kopieraRad(r, true); if (u !== null) klistraInEfter(r, u); return; }
     if (kod === 'ny') {
       const rubrik = window.prompt(`Rubrik på lektionen som läggs in efter lektion ${i + 1} (${namn}):`, 'Övning');
       if (rubrik === null || rubrik.trim() === '') return;
@@ -3187,6 +3199,32 @@ function GruppPlanering(props: {
       if (ur === undefined) return;
       kor(() => sattLektionsVal(lasStruktur(), amneId, nyckel, { ersatt: { kapitel: ur.kapitel, lektionId: ur.lektion.id } }, idag), `Lektion ${i + 1} ersatt med ${ur.lektion.avsnitt}.`);
     }
+  };
+  /** Del 267 · Kopierar radens lektion (bokens innehåll och lektionskortet) till urklippet. Ändrar ingenting i planeringen. */
+  const kopieraRad = (r: PlaneradLektion, tyst = false): Urklipp | null => {
+    if (!kanAndra || r.nyckel === undefined || !bokRad(r)) return null;
+    try {
+      const u: Urklipp = { kopia: kopieraLektion(lasStruktur(), amneId, r.nyckel, idag), amneId, nyckel: r.nyckel };
+      if (!tyst) setUrklipp(u);
+      return u;
+    } catch (e) { kor(() => { throw e; }, ''); return null; }
+  };
+  /** Del 267 · Klistrar in den kopierade lektionen direkt efter raden: den blir nästa del, och det som låg efter flyttas ett pass senare. */
+  const klistraInEfter = (r: PlaneradLektion, u: Urklipp | null = urklipp) => {
+    if (!kanAndra || r.nyckel === undefined || u === null || !bokRad(r)) return;
+    const nyckel = r.nyckel;
+    const klistra = (tillat: boolean) => klistraInLektion(lasStruktur(), amneId, nyckel, u.kopia, idag, tillat);
+    try {
+      let n;
+      try { n = klistra(false); }
+      catch (e) {
+        if (!/har varit/.test((e as Error).message)) throw e;
+        if (!redigeraVarit && !window.confirm(`Klistra in ”${u.kopia.rubrik}” efter ${r.lektion.avsnitt} (${dagOchDatum(r.datum)})?\n\n⚠ Passet efter har varit — lektionerna därifrån flyttas ett pass senare, också de som har varit. Det går att ångra med ↩.`)) return;
+        n = klistra(true);
+      }
+      const ny = n.s;
+      kor(() => ny, `📥 ${n.rubrik}${n.del !== null ? ` · del ${n.del}` : ''} inlagd ${dagOchDatum(n.datum)}${n.medKort ? ' med lektionskortet' : ''} — ${n.senarelagda} ${n.senarelagda === 1 ? 'lektion' : 'lektioner'} flyttade ett pass senare. Klistra in igen för en del till.`);
+    } catch (e) { kor(() => { throw e; }, ''); }
   };
   /** Del 266 · Sist i meddelandet efter en ändring bland lektioner som har varit: vad nästa lektion nu är. */
   const nastaLektionText = (ny: Struktur): string => {
@@ -3263,6 +3301,21 @@ function GruppPlanering(props: {
     if (topprad !== null) el.style.scrollMarginTop = `${Math.ceil(topprad.getBoundingClientRect().height) + 3}px`;
     el.scrollIntoView({ block: 'start' });
   }, [amneId, harRader, oppnad]);
+  // Del 267 · Ctrl+C kopierar den markerade raden, Ctrl+V klistrar in efter den — men aldrig när läraren skriver eller har markerat text
+  const tangent = useRef<(e: KeyboardEvent) => void>(() => {});
+  tangent.current = (e) => {
+    if (!kanAndra || valjLage || !(e.ctrlKey || e.metaKey) || e.altKey || valdRad === null || tangentenGallerText(e)) return;
+    const r = rader[valdRad]?.r;
+    if (r === undefined || !bokRad(r)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'c') { if (kopieraRad(r) !== null) e.preventDefault(); }
+    else if (k === 'v' && urklipp !== null) { e.preventDefault(); klistraInEfter(r); }
+  };
+  useEffect(() => {
+    const lyssna = (e: KeyboardEvent) => tangent.current(e);
+    document.addEventListener('keydown', lyssna);
+    return () => document.removeEventListener('keydown', lyssna);
+  }, []);
   if (plan.length === 0) return null;
   return (
     <>
@@ -3289,9 +3342,19 @@ function GruppPlanering(props: {
               </>)
             : redigeraVarit
               ? <small role="note" aria-label="Redigerar lektioner som har varit"><b>Lektioner som har varit går nu att redigera utan fler frågor.</b> <b>➕ Moment</b> lägger in det som gjordes på passet — lektionen och allt efter flyttas ett pass senare. <b>⏩ Senare</b> flyttar lektionen till en senare plats. ✏ byter innehåll och 🗑 tar bort. Lektionskorten följer sina lektioner, och varje ändring går att ångra med ↩.</small>
-              : <small className="muted">På varje rad: 🗑 tar bort lektionen, ➕ lägger in en ny efter den, ✏ byter innehåll, lägger till moment och flyttar till senare. Gäller även genomförda lektioner — då får du en varning först, eller slå på ✏ Redigera lektioner som har varit. Allt går att ångra.</small>}
+              : <small className="muted">På varje rad: 🗑 tar bort lektionen, ➕ lägger in en ny efter den, 📋 kopierar den (klistra in som del 3, del 4 …), ✏ byter innehåll, lägger till moment och flyttar till senare. Gäller även genomförda lektioner — då får du en varning först, eller slå på ✏ Redigera lektioner som har varit. Allt går att ångra.</small>}
         </div>
       )}
+      {kanAndra && urklipp !== null && !valjLage && (() => {
+        const del = (() => { try { return nastaDelFor(s!, amneId!, urklipp.kopia, idag); } catch { return null; } })();
+        return (
+          <div className="urklipp no-print" role="status" aria-label="Kopierad lektion">
+            <span>📋 <b>Kopierad: {urklipp.kopia.rubrik}{urklipp.kopia.lektionId !== null ? ` · del ${urklipp.kopia.del}` : ''}</b>{urklipp.kopia.detaljer !== undefined ? ' med lektionskortet' : ''}.{' '}
+              Klicka <b>📥 Klistra in</b> på raden som kopian ska ligga efter{del !== null ? <> — den blir <b>del {del}</b></> : <> — den blir en egen lektion med samma rubrik</>}. Lektionerna efter flyttas ett pass senare.</span>
+            <button className="btn sec sm" onClick={() => setUrklipp(null)} title="Töm urklippet — knapparna 📥 Klistra in försvinner">✕ Klar med kopian</button>
+          </div>
+        );
+      })()}
       {kanAndra && <KapitelBorjar plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
       {kanAndra && <KapitelSlut s={s!} bok={bok} plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
       <table className="tbl plan clickable">
@@ -3301,12 +3364,12 @@ function GruppPlanering(props: {
           const val: LektionsVal | undefined = r.nyckel !== undefined ? amne?.lektionsVal?.[r.nyckel] : undefined;
           const ersatt = val?.ersatt !== undefined;
           const grupp = bokRad(r) ? gruppNyckel(r) : null;
-          const iBoken = grupp !== null && amne !== undefined && !r.nyckel!.startsWith('er:') && r.lektion.typ !== 'exam' && !ersatt ? antalIBoken(bok, amne, grupp) : null;
+          const iBoken = grupp !== null && amne !== undefined && !r.nyckel!.startsWith('er:') && !r.nyckel!.startsWith('u:') && r.lektion.typ !== 'exam' && !ersatt ? antalIBoken(bok, amne, grupp) : null;
           const minst = grupp !== null && iBoken !== null ? Math.max(iBoken, genomfordaIGrupp(grupp)) : 0;
           const formOppen = radForm !== null && r.nyckel !== undefined && radForm.nyckel === r.nyckel;
           return (
           <Fragment key={radNr}>
-          <tr ref={radNr === aktuellRad ? aktuellRef : undefined} data-aktuell-rad={radNr === aktuellRad ? 'ja' : undefined} className={`${redigeraVarit && genomford(r) ? 'varit-red' : ''} ${r.datum === null ? 'saknas' : ''} ${valdRad === radNr || (valjLage && r.nyckel !== undefined && valda.has(r.nyckel)) ? 'vald' : ''} ${klar ? 'klar' : ''} ${ersatt ? 'ersatt' : ''} ${idag !== undefined && i === aktuellLektionsIndex(plan, idag) ? 'aktuell' : ''}`}
+          <tr ref={radNr === aktuellRad ? aktuellRef : undefined} data-aktuell-rad={radNr === aktuellRad ? 'ja' : undefined} className={`${urklipp !== null && urklipp.amneId === amneId && urklipp.nyckel === r.nyckel ? 'kopierad' : ''} ${redigeraVarit && genomford(r) ? 'varit-red' : ''} ${r.datum === null ? 'saknas' : ''} ${valdRad === radNr || (valjLage && r.nyckel !== undefined && valda.has(r.nyckel)) ? 'vald' : ''} ${klar ? 'klar' : ''} ${ersatt ? 'ersatt' : ''} ${idag !== undefined && i === aktuellLektionsIndex(plan, idag) ? 'aktuell' : ''}`}
             onClick={() => { if (valjLage) { if (bokRad(r)) setValda((v) => { const n = new Set(v); if (n.has(r.nyckel!)) n.delete(r.nyckel!); else n.add(r.nyckel!); return n; }); } else setValdRad(valdRad === radNr ? null : radNr); }} title={valjLage ? 'Välj / avmarkera' : 'Öppna lektionskort'}>
             {valjLage ? (
               <td onClick={(e) => e.stopPropagation()}>
@@ -3330,7 +3393,7 @@ function GruppPlanering(props: {
             <td>{r.vecka ?? ''}</td>
             <td>{r.start !== null ? `${r.start}–${r.slutTid}` : ''}</td>
             {halvklassAmne && <td><span className={`omf-chip ${klassTyp === 'Helklass' ? 'omf-hel' : 'omf-halv'}`}>{klassTyp}</span></td>}
-            <td>{r.kapitel}</td><td className="lekt-avsnitt">{r.lektion.avsnitt}{ersatt && <small className="muted"> · ersatt</small>}</td>
+            <td>{r.kapitel}</td><td className="lekt-avsnitt">{r.lektion.avsnitt}{(flerDelar.get(`${r.kapitel}|${r.lektion.avsnitt}`) ?? 0) > 1 && <small className="muted lekt-del"> · del {r.lektion.del}</small>}{ersatt && <small className="muted"> · ersatt</small>}</td>
             {bokHarNivaer(bok) && <><td>{r.lektion.niva1}</td><td>{r.lektion.niva2}</td><td>{r.lektion.niva3}</td></>}
             {kanAndra && (
               <td onClick={(e) => e.stopPropagation()}>
@@ -3355,10 +3418,14 @@ function GruppPlanering(props: {
                         <button className="btn sm rad-knapp" aria-label={`Lägg till moment på lektion ${i + 1}`} title="Lägg in det som gjordes på passet — lektionen och allt efter flyttas ett pass senare" onClick={() => setRadForm(formOppen && radForm!.typ === 'moment' ? null : { nyckel: r.nyckel!, typ: 'moment' })}>➕ Moment</button>
                         <button className="btn sec sm rad-knapp" aria-label={`Flytta lektion ${i + 1} till senare`} title="Flytta lektionen till en senare plats — lektionerna däremellan flyttas ett pass tidigare" onClick={() => setRadForm(formOppen && radForm!.typ === 'senare' ? null : { nyckel: r.nyckel!, typ: 'senare' })}>⏩ Senare</button>
                       </>}
+                      {urklipp !== null && <button className="btn sm rad-knapp" aria-label={`Klistra in efter lektion ${i + 1}`} title={`Klistra in ${urklipp.kopia.rubrik} efter den här lektionen — de följande flyttas ett pass senare (Ctrl+V när raden är markerad)`} onClick={() => klistraInEfter(r)}>📥 Klistra in</button>}
+                      <button className="icon-btn" aria-label={`Kopiera lektion ${i + 1}`} title="Kopiera lektionen med sitt lektionskort — klistra sedan in den som del 3, del 4 … (Ctrl+C när raden är markerad)" onClick={() => kopieraRad(r)}>📋</button>
                       <button className="icon-btn" aria-label={`Ta bort lektion ${r.lektion.avsnitt} ${r.datum ?? ''}`} title={genomford(r) ? 'Ta bort lektionen fast den har varit — de följande flyttas ett pass tidigare (du får en varning, ↩ Ångra finns)' : 'Ta bort lektionen — de följande flyttas ett pass tidigare, egna prov och diagnoser ligger kvar (↩ Ångra finns)'} onClick={() => taBortRad(r, i)}>🗑</button>
                       {!(redigeraVarit && genomford(r)) && <button className="icon-btn" aria-label={`Lägg till lektion efter ${i + 1}`} title="Lägg in en ny lektion (övning, prov, diagnos …) efter den här — de följande flyttas ett pass senare" onClick={() => atgard(r, i, 'ny')}>➕</button>}
                       <select aria-label={genomford(r) ? `Ändra genomförd lektion ${i + 1}` : `Åtgärd lektion ${i + 1}`} value="" onChange={(e) => atgard(r, i, e.target.value)} title={genomford(r) ? 'Ändra vad som gjordes på passet — inga andra lektioner flyttas' : 'Ersätt eller ta bort lektionen'}>
                         <option value="">✏</option>
+                        <option value="nydel">⧉ Gör en del till (kopia direkt efter)</option>
+                        <option value="kopiera">📋 Kopiera lektionen</option>
                         <option value="moment">➕ Lägg till moment på det här passet…</option>
                         <option value="ny">➕ Lägg till lektion efter denna…</option>
                         <option value="senare">⏩ Flytta till senare…</option>
