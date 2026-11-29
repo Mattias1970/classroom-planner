@@ -18,7 +18,7 @@ import {
   doldaOmraden, sattOmradeDolt, visaAllaOmraden, LEKTIONSOMRADEN, type LektionsOmrade,
   foljbaraAmnen, foljPlanering, kapitelBorjar, laddaKapitel, taBortLektion, taBortLektioner, laggTillLektionEfter, laggTillSchemaPeriod, taBortSchemaPeriod, skoldagarMellan, SKOLDAG_START, SKOLDAG_SLUT, sattAntalLektionerIPlan, sattLektionerPerDelkapitelIPlan, kapitelSlutFor, avslutaKapitelEfter, aterstallKapitel, borttagnaDelkapitel, kapitelAterstallningFor, laggTillSchemaAktivitet, taBortSchemaAktivitet,
   kapitelKort, manadsRutor, skolarManader, veckaRutor, viktigaDatum, bamTidslinje, begreppForLektion, bokBegrepp,
-  tavelTidslinje, standardBamDelar, bamAvvikelse, exitStartFor, type BamDel,
+  tavelTidslinje, standardBamDelar, bamAvvikelse, exitStartFor, type BamDel, lektionensBam, bamGruppFor, bamMallarFor, tillMin,
   bokFromValfriImport, bokSidregister, bokSidregisterCsv, elevSchema, exitStart, giltigtPass,
   kalendariumFromIcs, laggTillAmne, laggTillElev, laggTillKlass, laggTillLarare,
   laggTillSkolar, laggTillTjanst, larareSchema, normaliseraDagar, nyttId, parseKalendarium,
@@ -61,6 +61,7 @@ import { Elevkort } from './Elevkort.js';
 import { ProvlappPanel } from './Provlapp.js';
 import { PedagogiskPlaneringKnapp } from './PedagogiskPlaneringKnapp.js';
 import { BamRedigering } from './BamRedigering.js';
+import { BamMallar } from './BamMallar.js';
 import { PlaneringsTavla } from './PlaneringsTavla.js';
 import { Kortrad } from './Kortrad.js';
 import { arkiveraFiler, tagVantandeFiler, uppladdningsText, useVantandeFiler } from './resultatarkiv.js';
@@ -1625,7 +1626,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       kor(() => sattPlanFrystTill(lasStruktur(), a.id, idag), `${a.namn}: genomförd planering till och med igår är låst; laborationerna gäller från ${idag}.`);
     }
   }, [a?.id, a?.planFrystTill, a?.laborationsstandard, harPlanering]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp'>('planering');
+  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'bam'>('planering');
   // Del 262 · räknar klicken på fliken Lektionsplan: varje öppning går till aktuell lektion, också när fliken redan är öppen
   const [planOppnad, setPlanOppnad] = useState(0);
   // Om planen krymper (t.ex. laboration borttagen) får detaljindex inte peka utanför
@@ -1642,7 +1643,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
   const noSyskon = a.noGrupp !== undefined ? s.amnen.filter((x) => x.noGrupp === a.noGrupp).sort((x, y) => (x.noOrder ?? 0) - (y.noOrder ?? 0)) : [];
   const rum = socrativeRum(a.namn, klass.namn);
   return (
-    <div className="card">
+    <div className={`card${flik === 'tavla' ? ' card-bred' : ''}`}>
       <h2>📖 {klass.namn} · {a.namn}{halv ? <span className="pillm">halvklass A/B</span> : null}{a.noGrupp !== undefined ? <span className="pillm">NO+Tk block {(a.noOrder ?? 0) + 1}/4</span> : null}</h2>
       {bok && harPlanering && plan.length > 0 && <KapitelHeader bok={bok} plan={plan} s={s} amneId={a.id} visad={flik === 'detalj' ? plan[detaljIdx] : undefined} />}
       <p className="muted">Socrative-rum: <b>{rum}</b>{halv ? ' (delas av Grupp A och B)' : ''} — läxförhör och exit tickets.
@@ -1670,6 +1671,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
         ))}
         {halv && <button className={`flik ${flik === 'laborationer' ? 'act' : ''}`} onClick={() => setFlik('laborationer')} disabled={!bok} title={menyBeskrivning('laborationer', !bok ? 'Koppla en bok först' : undefined)}>🧪 Laborationer</button>}
         <button className={`flik ${flik === 'provlapp' ? 'act' : ''}`} onClick={() => setFlik('provlapp')} disabled={!bok} title={menyBeskrivning('provlapp', !bok ? 'Koppla en bok först' : undefined)}>📄 Provlapp</button>
+        <button className={`flik ${flik === 'bam' ? 'act' : ''}`} onClick={() => setFlik('bam')} title={menyBeskrivning('bam')}>⏱ BAM</button>
         <button className={`flik ${flik === 'installningar' ? 'act' : ''}`} onClick={() => setFlik('installningar')} title={menyBeskrivning('installningar')}>🗓 Schema</button>
         <button className={`flik ${flik === 'arsoversikt' ? 'act' : ''}`} onClick={() => setFlik('arsoversikt')} title={menyBeskrivning('arsoversikt')}>📊 Årsöversikt</button>
         <span className="spacer" />
@@ -1732,6 +1734,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       {flik === 'arsoversikt' && !bok && <p className="muted">Koppla en bok för att se årsöversikten.</p>}
       {flik === 'kortrad' && bok && <Kortrad s={s} amneId={a.id} bok={bok} plan={plan} idag={idag} kor={kor} oppnaLektion={oppnaLektion} />}
       {flik === 'tavla' && bok && <PlaneringsTavla s={s} amneId={a.id} bok={bok} kor={kor} idag={idag} />}
+      {flik === 'bam' && <BamMallar s={s} amnesNamn={a.namn} idag={idag} kor={kor} />}
       {flik === 'detalj' && bok && <DetaljFlik s={s} amneId={a.id} plan={plan} bok={bok} amnesNamn={a.namn} kor={kor} idx={detaljIdx} setIdx={setDetaljIdx} meddela={(m) => kor(() => lasStruktur(), m)} />}
       {flik === 'detalj' && !bok && <p className="muted">Koppla en bok till ämnet för att använda detaljplaneringen.</p>}
       {bok && flik === 'oversikt' && <OversiktFlik plan={plan} bok={bok} oppnaLektion={oppnaLektion} />}
@@ -2067,14 +2070,19 @@ function DetaljFlik({ s, amneId, plan, bok, amnesNamn, kor, idx, setIdx, meddela
   const bas = () => hamtaLektionsplan(lasStruktur(), amneId, i) ?? { id: `lp-${amneId}-${i}`, amneId, lektionsIndex: i };
   const satt = (falt: keyof LektionsPlan, v: string) =>
     kor(() => sattLektionsplan(lasStruktur(), { ...bas(), [falt]: v }), '');
-  const exitTid = rad.start !== null && rad.slutTid !== null ? exitStartFor(rad.lektion, rad.start, rad.slutTid, lp?.bam) : null;
+  // Del 265: lektionens BAM — egna delar (lp.bam), annars ämnesgruppens mall som gäller på lektionens datum, annars standard
+  const lb = lektionensBam(s, amnesNamn, rad.datum, rad.lektion.typ, lp?.bam);
+  const exitTid = rad.start !== null && rad.slutTid !== null ? exitStartFor(rad.lektion, rad.start, rad.slutTid, lb.delar) : null;
   const harLax = har(rad.lektion.socStart);
   // Del 143: tavlans delar — lärarens egna (lp.bam) eller standard-BAM ur passets längd
-  const tavla = rad.start !== null && rad.slutTid !== null ? tavelTidslinje(rad.lektion, rad.start, rad.slutTid, lp?.bam) : [];
-  const bamAvvik = rad.start !== null && rad.slutTid !== null && lp?.bam !== undefined ? bamAvvikelse(rad.start, rad.slutTid, lp.bam) : 0;
+  const tavla = rad.start !== null && rad.slutTid !== null ? tavelTidslinje(rad.lektion, rad.start, rad.slutTid, lb.delar) : [];
+  const bamAvvik = rad.start !== null && rad.slutTid !== null && lb.delar !== undefined ? bamAvvikelse(rad.start, rad.slutTid, lb.delar) : 0;
+  const passMinuter = rad.start !== null && rad.slutTid !== null ? Math.max(0, tillMin(rad.slutTid) - tillMin(rad.start)) : undefined;
+  const bamGrupp = bamGruppFor(amnesNamn);
   const sattBam = (bam: BamDel[] | undefined, m: string) => kor(() => { const b = bas(); const { bam: _bort, ...rest } = b; return sattLektionsplan(lasStruktur(), bam === undefined ? rest as LektionsPlan : { ...b, bam }); }, m);
   // Förifyllning i redigeringen: standard-BAM, men utan läxförhör när lektionen saknar ett — de minuterna går till genomgången
   const bamStandard = ((): BamDel[] => {
+    if (lb.mall !== null) return lb.mall.delar.map((d) => ({ ...d }));        // Del 265: mallen som gäller är utgångspunkten
     const std = rad.start !== null && rad.slutTid !== null ? standardBamDelar(rad.lektion, rad.start, rad.slutTid) : [];
     if (harLax) return std;
     const lax = std.find((d) => /läxförhör/i.test(d.namn));
@@ -2154,11 +2162,13 @@ function DetaljFlik({ s, amneId, plan, bok, amnesNamn, kor, idx, setIdx, meddela
           <b>{rad.start !== null ? `${rad.start} – ${rad.slutTid}` : '—'}</b>&nbsp;<span className="muted-ljus">{dagN}{rad.vecka !== null ? ` · v.${rad.vecka}` : ''}</span></div>
         {rad.start !== null && (
           <div className="ls-tider">
-            {tavla.filter((x) => harLax || !/läxförhör/i.test(x.namn) || lp?.bam !== undefined).map((x, xi) => (
+            {tavla.filter((x) => harLax || !/läxförhör/i.test(x.namn) || lb.delar !== undefined).map((x, xi) => (
               <div key={xi} className="ls-tid"><span className="ls-tid-t">{x.start}–{x.slut}</span><b>{x.ikon} {x.namn}</b><span className="muted small">{x.text ?? tavelText(x.namn)}{x.text === undefined && tavelText(x.namn) === '' ? `${x.minuter} min` : ''}</span></div>
             ))}
             {bamAvvik !== 0 && <p className="status warn small">⚠ Delarna {bamAvvik > 0 ? `är ${bamAvvik} minuter längre än passet` : `lämnar ${-bamAvvik} minuter över`} ({rad.start}–{rad.slutTid}).</p>}
-            <BamRedigering bam={lp?.bam} standard={bamStandard} onSpara={sattBam} />
+            <BamRedigering bam={lp?.bam} standard={bamStandard} onSpara={sattBam} passMinuter={passMinuter}
+              mallar={bamGrupp !== null ? bamMallarFor(s, bamGrupp) : undefined}
+              foljer={lb.mall !== null ? `mallen ”${lb.mall.namn}” (gäller från ${lb.mallFran})` : undefined} />
           </div>
         )}
         <SocrativeRumPanel s={s} rum={rum} kor={kor} />
@@ -3446,7 +3456,8 @@ function Lektionskort(props: {
   const slut = rad.slutTid ?? '09:10';
   const N = bok.nivaer;
   const har = (v: string) => v !== '—' && v !== '';
-  const lpBam = s !== undefined && amneId !== undefined && lektionsIndex !== undefined ? hamtaLektionsplan(s, amneId, lektionsIndex)?.bam : undefined;
+  const egenBam = s !== undefined && amneId !== undefined && lektionsIndex !== undefined ? hamtaLektionsplan(s, amneId, lektionsIndex)?.bam : undefined;
+  const lpBam = s !== undefined ? lektionensBam(s, amnesNamn, rad.datum, l.typ, egenBam).delar : egenBam;   // Del 265: mallen som gäller
   const seg = tavelTidslinje(l, start, slut, lpBam);
   const exit = exitStartFor(l, start, slut, lpBam);
   const begrepp = begreppForLektion(bok, rad.kapitel, l);

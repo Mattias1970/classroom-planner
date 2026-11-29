@@ -16,6 +16,7 @@ export const PLANERINGSMENY = {
   magma: 'Magma: övningar och test i Magma per lektion. Länken visas på lektionskortet.',
   anteckningar: 'Anteckningar: egna noteringar om klassen per lektion — vad som hände och vad som behöver följas upp.',
   laborationer: 'Laborationer: listan över laborationer som läggs ut i ordning på halvklasspassen. Lägg till, ändra och byt ordning.',
+  bam: 'BAM: lektionens delar i ordning. Här finns listan av BAM-mallar för matematik eller NO-ämnena, och här ställer du in vilken mall som gäller framöver från ett datum. Mallarna kan också laddas på en enskild lektion.',
   provlapp: 'Provlapp: ett blad per prov i planeringen med vad provet omfattar. Kan laddas ner som Word.',
   installningar: 'Schema: ämnets lektionstider i veckan, halvklass och laborationer, perioden i NO-blocket och hur många lektioner varje delkapitel får.',
   arsoversikt: 'Årsöversikt: hela läsåret på en sida — ett kort per kapitel med veckor, och viktiga datum som prov.',

@@ -414,11 +414,16 @@ export function amnetsUtkast(s: Struktur, amneId: string): PlanUtkast[] {
  * ett tidigare inlagt utkasts lektioner), lektionsplanerna följer sina lektioner och
  * utkastets kortdelar (BAM, genomgång …) förs över till lektionsplanerna.
  */
-export function tillampaUtkast(s: Struktur, amneId: string, utkast: PlanFranUtkast, idag?: string): Struktur {
+export function tillampaUtkast(s: Struktur, amneId: string, utkast: PlanFranUtkast, idag?: string, tillatGenomford = false): Struktur {
   const a = hittaAmne(s, amneId);
   if (utkast.namn.trim() === '') throw new Error('Ge planeringen ett namn.');
   if (!DATUM.test(utkast.fran)) throw new Error('Ange ett startdatum (ÅÅÅÅ-MM-DD).');
-  if (idag !== undefined && utkast.fran < idag) throw new Error('Startdatum ligger före idag — genomförda lektioner ändras aldrig. Välj idag eller senare.');
+  if (idag !== undefined && utkast.fran < idag) {
+    if (!tillatGenomford) throw new Error('Startdatum ligger före idag — genomförda lektioner ändras aldrig. Välj idag eller senare.');
+    // Del 265 · lärarens uttryckliga val: passen skrivs om från startdatumet, också de som har varit —
+    // som när en genomförd lektion tas bort eller flyttas (då får hjälpfunktionerna inget "idag")
+    return tillampaUtkast(s, amneId, utkast, undefined);
+  }
   if (a.bokId === undefined || !s.bocker.some((b) => b.id === a.bokId)) throw new Error('Ämnet saknar bok.');
   let u = rensaUtkast(s, amneId, utkast, idag);
   // Ett tidigare inlagt utkast som börjar före: behåll dess pass fram till det nya startdatumet
@@ -450,6 +455,90 @@ export function tillampaUtkast(s: Struktur, amneId: string, utkast: PlanFranUtka
     if (i === -1) continue;
     const bas: LektionsPlan = hamtaLektionsplan(ut, amneId, i) ?? { id: `lp-${amneId}-${i}`, amneId, lektionsIndex: i };
     ut = sattLektionsplan(ut, { ...bas, ...d });
+  }
+  return ut;
+}
+
+// ── Del 265 · Öppna ett kapitel från dess första lektion ──────────────────────────────
+
+/** Ett kapitel som ligger i ämnets planering: när det börjar och slutar, och hur mycket som har varit. */
+export interface PlanKapitel {
+  nr: number;
+  namn: string;
+  farg: string;
+  /** Datumet för kapitlets första lektion i planeringen. */
+  forsta: string;
+  sista: string;
+  /** Antal lektioner med datum i kapitlet (laborationer oräknade). */
+  lektioner: number;
+  /** Hur många av dem som har varit (före idag). */
+  varit: number;
+}
+
+/** Kapitlen i den ordning de ligger i planeringen, med datum — underlaget för "Öppna kapitel". */
+export function kapitelIPlan(s: Struktur, amneId: string, idag?: string): PlanKapitel[] {
+  const a = hittaAmne(s, amneId);
+  const bok = s.bocker.find((b) => b.id === a.bokId);
+  const plan = amnesPlanFor(s, amneId, idag, false);
+  if (bok === undefined || plan === null) return [];
+  const ut: PlanKapitel[] = [];
+  for (const r of plan.a) {
+    // Bokens egna lektioner avgör var kapitlet ligger — egna kort och laborationer följer med i utkastet
+    if (r.datum === null || r.nyckel === undefined || arLab(r.nyckel) || arPass(r.nyckel) || r.nyckel.startsWith('u:') || r.nyckel.startsWith('er:')) continue;
+    let k = ut.find((x) => x.nr === r.kapitel);
+    if (k === undefined) {
+      const bk = bok.kapitel.find((x) => x.nr === r.kapitel);
+      if (bk === undefined) continue;
+      k = { nr: r.kapitel, namn: bk.namn, farg: bk.farg, forsta: r.datum, sista: r.datum, lektioner: 0, varit: 0 };
+      ut.push(k);
+    }
+    if (r.datum < k.forsta) k.forsta = r.datum;
+    if (r.datum > k.sista) k.sista = r.datum;
+    k.lektioner += 1;
+    if (idag !== undefined && r.datum < idag) k.varit += 1;
+  }
+  return ut.sort((x, y) => x.forsta.localeCompare(y.forsta));
+}
+
+/**
+ * Ett utkast som är ämnets nuvarande planering från kapitlets första lektion och framåt — också när
+ * kapitlet redan har börjat. Då visas lektionerna som har varit, och de kan ändras så att de följande
+ * hamnar rätt; ändringen läggs in först när läraren bekräftar (tillampaUtkast med tillatGenomford).
+ */
+export function utkastForKapitel(s: Struktur, amneId: string, kapitel: number, idag?: string, namn?: string): PlanFranUtkast {
+  const k = kapitelIPlan(s, amneId, idag).find((x) => x.nr === kapitel);
+  if (k === undefined) throw new Error(`Kapitel ${kapitel} ligger inte i planeringen.`);
+  const dag = idag !== undefined && k.forsta < idag ? undefined : idag;
+  return utkastFranPlan(s, amneId, k.forsta, dag, namn ?? `Kapitel ${k.nr} · ${k.namn}`);
+}
+
+/** Ett pass som har varit och som får annat innehåll om utkastet läggs in. */
+export interface GenomfordAndring { datum: string; start: string; fore: string | null; efter: string | null }
+
+/**
+ * Passen som har varit (före idag) där utkastet lägger något annat än det som står i planeringen nu.
+ * Tom lista = det som har varit ändras inte, fast utkastet börjar tidigare.
+ */
+export function genomfordaAndringar(s: Struktur, amneId: string, utkast: PlanFranUtkast, idag: string): GenomfordAndring[] {
+  if (utkast.fran >= idag) return [];
+  const rader = amnesPlanFor(s, amneId, idag, false)?.a ?? [];
+  // Ett delkapitel på flera lektioner: skriv ut vilken del det är, annars ser raderna likadana ut
+  const antal = new Map<string, number>();
+  for (const r of rader) { const n = `${r.kapitel}|${r.lektion.avsnitt}`; antal.set(n, (antal.get(n) ?? 0) + 1); }
+  const namn = new Map<string, string>();
+  for (const r of rader) if (r.nyckel !== undefined) namn.set(r.nyckel, (antal.get(`${r.kapitel}|${r.lektion.avsnitt}`) ?? 0) > 1 ? `${r.lektion.avsnitt} · del ${r.lektion.del}` : r.lektion.avsnitt);
+  const nu = new Map<string, string>();
+  for (const r of rader) {
+    if (r.datum === null || r.datum < utkast.fran || r.datum >= idag || r.nyckel === undefined) continue;
+    nu.set(passNyckelFor(r.datum, r.start), r.nyckel);
+  }
+  const ut: GenomfordAndring[] = [];
+  for (const k of planeringstavla(s, amneId, utkast, undefined).kolumner) {
+    if (k.datum === null || k.datum >= idag) continue;
+    const fore = nu.get(passNyckelFor(k.datum, k.start)) ?? null;
+    const efter = k.tom || k.radNyckel === null ? null : k.radNyckel;
+    if (fore === efter) continue;
+    ut.push({ datum: k.datum, start: k.start ?? '', fore: fore === null ? null : namn.get(fore) ?? null, efter: efter === null ? null : namn.get(efter) ?? k.rubrik });
   }
   return ut;
 }

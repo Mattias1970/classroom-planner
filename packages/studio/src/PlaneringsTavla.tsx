@@ -10,12 +10,12 @@
  */
 import { Fragment, useMemo, useState, type DragEvent } from 'react';
 import {
-  amnetsUtkast, infogaIUtkast, kortDetaljer, laggProvPaDatum, nyttKortIUtkast, planeringstavla, sattKortDetaljer,
-  sparaUtkast, standardBamDelar, taBortUrUtkast, taBortUtkast, tabortInlagtUtkast, tillampaUtkast, uppdateraKortIUtkast,
+  amnetsUtkast, bamGruppFor, bamMallarFor, bamSammanfattning, genomfordaAndringar, infogaIUtkast, kapitelIPlan, kortDetaljer, laggProvPaDatum, lektionensBam, nyttKortIUtkast, planeringstavla, sattKortDetaljer,
+  sparaUtkast, standardBamDelar, taBortUrUtkast, taBortUtkast, tabortInlagtUtkast, tillampaUtkast, tillMin, uppdateraKortIUtkast, utkastForKapitel,
   utkastFranPlan, type Bok, type LektionsDetaljer, type PlanFranUtkast, type Struktur, type TavlaKort, type UtkastKo, type UtkastKort,
 } from '@planner/kernel';
 import { BamRedigering } from './BamRedigering.js';
-import { lasStruktur } from './store.js';
+import { lasInstallning, lasStruktur, sparaInstallning } from './store.js';
 
 type Val = { nyckel: string; rubrik: string } | { nytt: UtkastKort['typ']; rubrik: string };
 
@@ -46,10 +46,24 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
   const [valt, setValt] = useState<Val | null>(null);
   const [oppetKort, setOppetKort] = useState<string | null>(null);
   const [heltAr, setHeltAr] = useState(false);
+  // Del 265 · kapitlet som är öppnat (från dess första lektion), och hur tavlan ligger på skärmen
+  const [kapitelNr, setKapitelNr] = useState<number | null>(null);
+  const [rader, setRaderRaw] = useState<'flera' | 'en'>(() => lasInstallning<'flera' | 'en'>('cp.tavla.rader', 'flera'));
+  const setRader = (r: 'flera' | 'en') => { setRaderRaw(r); sparaInstallning('cp.tavla.rader', r); };
+  const [visaPalett, setVisaPalettRaw] = useState<boolean>(() => lasInstallning<boolean>('cp.tavla.palett', true));
+  const setVisaPalett = (v: boolean) => { setVisaPalettRaw(v); sparaInstallning('cp.tavla.palett', v); };
+  const kapitel = useMemo(() => { try { return kapitelIPlan(s, amneId, idag); } catch { return []; } }, [s, amneId, idag]);
 
+  // Börjar tavlan före idag (ett kapitel som redan har börjat) läggs passen ut från startdatumet — också de som
+  // har varit — precis som när en genomförd lektion flyttas. Inget skrivs in i planeringen förrän läraren bekräftar.
+  const dagFor = (fran: string) => (fran < idag ? undefined : idag);
   const tavla = useMemo(() => {
     if (utkast === null) return null;
-    try { return planeringstavla(s, amneId, utkast, idag); } catch (e) { return (e as Error).message; }
+    try { return planeringstavla(s, amneId, utkast, dagFor(utkast.fran)); } catch (e) { return (e as Error).message; }
+  }, [s, amneId, utkast, idag]); // eslint-disable-line react-hooks/exhaustive-deps
+  const andringar = useMemo(() => {
+    if (utkast === null || utkast.fran >= idag) return [];
+    try { return genomfordaAndringar(s, amneId, utkast, idag); } catch { return []; }
   }, [s, amneId, utkast, idag]);
 
   if (utkast === null) return <p className="muted">Planeringstavlan behöver ett skolår och en bok för ämnet.</p>;
@@ -59,7 +73,16 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
     try { setUtkast(fn()); setFel(''); setInfo(m); } catch (e) { setFel((e as Error).message); setInfo(''); }
   };
   const fran = utkast.fran;
+  const dag = dagFor(fran);
   const sparade = amnetsUtkast(s, amneId);
+  const oppnaKapitel = (nr: number | null) => {
+    setKapitelNr(nr);
+    if (nr === null) return;
+    const k = kapitel.find((x) => x.nr === nr);
+    andra(() => ({ ...utkastForKapitel(s, amneId, nr, idag), ...(utkast.provDatum !== undefined && k !== undefined && utkast.provDatum >= k.forsta ? { provDatum: utkast.provDatum } : {}) }),
+      k === undefined ? '' : `Kapitel ${k.nr} · ${k.namn} öppnat från första lektionen ${kortDatum(k.forsta)}${k.varit > 0 ? ` — ${k.varit} av ${k.lektioner} lektioner har varit` : ''}.`);
+    setSparatId(undefined); setOppetKort(null); setHeltAr(false);
+  };
 
   // ── Lägg ett valt/draget kort på en plats ──
   const lagg = (v: Val, ko: UtkastKo, index: number) => andra(() => {
@@ -91,14 +114,18 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
     if (sista !== undefined && sista.vecka === k.vecka) sista.kort.push(k); else veckor.push({ vecka: k.vecka!, kort: [k] });
   }
   const kapFarg = (nr: number | null) => bok.kapitel.find((x) => x.nr === nr)?.farg ?? '#5c6b7a';
+  const forstaKommande = fran < idag ? (tavla.kolumner.find((k) => k.datum !== null && k.datum >= idag) ?? null) : null;
   const alla = [...tavla.kolumner, ...tavla.rymsEj];
   const oppet = oppetKort === null ? null : alla.find((k) => k.radNyckel === oppetKort || k.nyckel === oppetKort) ?? null;
 
   const kortVy = (k: TavlaKort) => {
     const arProv = tavla.prov?.malDatum === k.datum && k.ko === 'teori' && tavla.kolumner.find((x) => x.ko === 'teori' && x.datum === k.datum) === k;
     const flyttbar = k.ko !== null && k.nyckel !== null;
+    const varit = k.datum !== null && k.datum < idag;
+    const nasta = k === forstaKommande;
     return (
-      <div className={`pt-kort ${k.tom ? 'tom' : ''} ${k.passTyp === 'lab' ? 'lab' : ''} ${k.lektionsTyp === 'exam' ? 'prov' : ''} ${arProv ? 'provdag' : ''}`}
+      <div className={`pt-kort ${k.tom ? 'tom' : ''} ${k.passTyp === 'lab' ? 'lab' : ''} ${k.lektionsTyp === 'exam' ? 'prov' : ''} ${arProv ? 'provdag' : ''} ${varit ? 'varit' : ''} ${nasta ? 'nasta' : ''}`}
+        data-varit={varit ? 'ja' : undefined}
         style={k.tom ? undefined : { borderTopColor: kapFarg(k.kapitel) }}
         draggable={flyttbar} onDragStart={flyttbar ? dra({ nyckel: k.nyckel!, rubrik: k.rubrik }) : undefined}
         onDragOver={(e) => { if (k.ko !== null) e.preventDefault(); }} onDrop={slapp(k)}
@@ -107,6 +134,8 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
           {k.datum !== null ? <><b>{veckodag(k.datum)} {kortDatum(k.datum)}</b> · {k.start}–{k.slut}</> : <b>ryms inte</b>}
           {k.b !== null && <div className="muted">B: {veckodag(k.b.datum)} {kortDatum(k.b.datum)} {k.b.start}</div>}
         </div>
+        {varit && <span className="pt-tag varit">✓ har varit</span>}
+        {nasta && <span className="pt-tag nasta">▶ nästa lektion</span>}
         {k.passTyp === 'lab' && <span className="pt-tag">halvklass</span>}
         {k.kod !== null && <span className="pt-kod" style={{ background: kapFarg(k.kapitel) }}>{k.kod}</span>}
         <div className="pt-rubrik">{k.egen !== null && k.egen.typ !== 'lab' ? '✎ ' : ''}{k.rubrik}</div>
@@ -128,16 +157,29 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
 
   return (
     <div className="pt">
+      <div className="pt-kapitelval rad" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <label><b>📖 Öppna kapitel</b> — från kapitlets första lektion och framåt<br />
+          <select aria-label="Öppna kapitel" value={kapitelNr ?? ''} onChange={(e) => oppnaKapitel(e.target.value === '' ? null : Number(e.target.value))}>
+            <option value="">— välj kapitel —</option>
+            {kapitel.map((k) => <option key={k.nr} value={k.nr}>Kapitel {k.nr} · {k.namn} — från {veckodag(k.forsta)} {kortDatum(k.forsta)} · {k.lektioner} lektioner{k.varit > 0 ? ` (${k.varit} har varit)` : ''}</option>)}
+          </select></label>
+        <span className="spacer" />
+        <div className="pt-vyval" role="group" aria-label="Tavlans utseende">
+          <button className={`btn sm ${rader === 'flera' ? '' : 'sec'}`} aria-pressed={rader === 'flera'} title="Veckorna bryts på flera rader — så många veckor som får plats syns" onClick={() => setRader('flera')}>▦ Flera veckor</button>
+          <button className={`btn sm ${rader === 'en' ? '' : 'sec'}`} aria-pressed={rader === 'en'} title="Alla veckor på en rad — rulla i sidled" onClick={() => setRader('en')}>↔ En rad</button>
+          <button className="btn sec sm" aria-pressed={!visaPalett} title="Visa eller dölj listan med kapitel och nya kort — utan den får fler veckor plats" onClick={() => setVisaPalett(!visaPalett)}>{visaPalett ? '◀ Dölj kapitellistan' : '▶ Visa kapitellistan'}</button>
+        </div>
+      </div>
       <div className="pt-huvud rad" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <label>Namn<br /><input aria-label="Planeringens namn" value={utkast.namn} placeholder="t.ex. Kapitel 2 med lab" onChange={(e) => andra(() => ({ ...utkast, namn: e.target.value }))} /></label>
         <label>Startdatum<br /><input aria-label="Startdatum" type="date" value={fran} onChange={(e) => { if (e.target.value !== '') andra(() => ({ ...utkast, fran: e.target.value })); }} /></label>
         <label>Provdatum<br /><input aria-label="Provdatum" type="date" value={utkast.provDatum ?? ''} onChange={(e) => andra(() => { const { provDatum: _p, ...rest } = utkast; void _p; return e.target.value === '' ? rest : { ...rest, provDatum: e.target.value }; })} /></label>
         <button className="btn sec" disabled={utkast.provDatum === undefined} onClick={() => andra(() => {
-          const r = laggProvPaDatum(s, amneId, utkast, idag);
+          const r = laggProvPaDatum(s, amneId, utkast, dag);
           setInfo(`Provet ligger ${r.utkast.provDatum}.${r.repetition > 0 ? ` ${r.repetition} repetitionspass lades till före provet.` : ''}${r.efterProv > 0 ? ` ${r.efterProv} lektioner ligger efter provet.` : ''}`);
           return r.utkast;
         })}>📌 Lägg provet på provdatum</button>
-        <button className="btn sec" title="Börja om från ämnets nuvarande planering från startdatum" onClick={() => andra(() => ({ ...utkastFranPlan(s, amneId, fran, idag, utkast.namn), ...(utkast.provDatum !== undefined ? { provDatum: utkast.provDatum } : {}) }), 'Utkastet följer nuvarande planering från startdatum.')}>↺ Från nuvarande planering</button>
+        <button className="btn sec" title="Börja om från ämnets nuvarande planering från startdatum" onClick={() => andra(() => ({ ...utkastFranPlan(s, amneId, fran, dag, utkast.namn), ...(utkast.provDatum !== undefined ? { provDatum: utkast.provDatum } : {}) }), 'Utkastet följer nuvarande planering från startdatum.')}>↺ Från nuvarande planering</button>
         <button className="btn sec" onClick={() => andra(() => ({ ...utkast, teori: [], labbar: [], egna: [] }), 'Tom tavla — dra in lektioner från kapitlen.')}>⌫ Töm</button>
       </div>
       <div className="rad" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
@@ -161,10 +203,16 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
         )}
         {sparatId !== undefined && <button className="btn sec sm" onClick={() => { if (window.confirm(`Ta bort den sparade planeringen ”${utkast.namn}”?`)) { kor(() => taBortUtkast(lasStruktur(), sparatId), 'Sparad planering borttagen.'); setSparatId(undefined); } }}>🗑 Ta bort sparad</button>}
         <span className="spacer" />
-        <button className="btn" disabled={utkast.namn.trim() === '' || fran < idag} title={fran < idag ? 'Startdatum ligger före idag' : utkast.namn.trim() === '' ? 'Ge planeringen ett namn först' : ''}
+        <button className="btn" disabled={utkast.namn.trim() === ''} title={utkast.namn.trim() === '' ? 'Ge planeringen ett namn först' : fran < idag ? 'Startdatum ligger före idag — appen frågar innan lektioner som har varit ändras' : ''}
           onClick={() => {
-            if (!window.confirm(`Ersätta ${amne.namn}s planering från ${fran} med ”${utkast.namn.trim()}”?\n\nLektioner före ${fran} ändras inte. Lektionskorten (filmer, begrepp, BAM …) följer sina lektioner.`)) return;
-            kor(() => tillampaUtkast(lasStruktur(), amneId, utkast, idag), `”${utkast.namn.trim()}” gäller nu från ${fran}.`);
+            // Del 265 · börjar utkastet före idag: det som har varit ändras bara på lärarens uttryckliga val
+            const varit = fran < idag
+              ? (andringar.length === 0
+                ? `\n\nUtkastet börjar före idag, men lektionerna som har varit (före ${idag}) står kvar som de är.`
+                : `\n\n⚠ ${andringar.length} ${andringar.length === 1 ? 'lektion som har varit får' : 'lektioner som har varit får'} annat innehåll:\n${andringar.slice(0, 8).map((x) => `• ${veckodag(x.datum)} ${kortDatum(x.datum)}: ${x.fore ?? 'tomt pass'} → ${x.efter ?? 'tomt pass'}`).join('\n')}${andringar.length > 8 ? `\n… och ${andringar.length - 8} till` : ''}\n\nDet skriver om genomförd planering — gör det bara när planeringen ska visa vad som faktiskt hände. Du kan ångra med ↩.`)
+              : `\n\nLektioner före ${fran} ändras inte.`;
+            if (!window.confirm(`Ersätta ${amne.namn}s planering från ${fran} med ”${utkast.namn.trim()}”?${varit}\n\nLektionskorten (filmer, begrepp, BAM …) följer sina lektioner.`)) return;
+            kor(() => tillampaUtkast(lasStruktur(), amneId, utkast, idag, fran < idag), `”${utkast.namn.trim()}” gäller nu från ${fran}.`);
             setInfo(`”${utkast.namn.trim()}” är inlagd i planeringen.`);
           }}>✅ Ersätt nuvarande planering från {fran}</button>
       </div>
@@ -175,10 +223,18 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
       )}
       {fel !== '' && <p className="status warn" role="alert">✗ {fel}</p>}
       {info !== '' && <p className="status">✓ {info}</p>}
+      {fran < idag && (
+        <p className="note" role="note" aria-label="Tavlan börjar före idag">
+          📖 Tavlan börjar {veckodag(fran)} {kortDatum(fran)}, före idag. Lektioner som har varit är gråade. Ändra dem så att tavlan visar vad som faktiskt hände — då hamnar de kommande lektionerna rätt.{' '}
+          {andringar.length === 0
+            ? <b>Just nu ändras inget som har varit.</b>
+            : <b>{andringar.length} {andringar.length === 1 ? 'lektion som har varit får' : 'lektioner som har varit får'} annat innehåll när utkastet läggs in — appen frågar först.</b>}
+        </p>
+      )}
       {tavla.varningar.map((v) => <p key={v} className="status warn">⚠ {v}</p>)}
 
-      <div className="pt-yta">
-        <aside className="pt-palett" aria-label="Kapitel och kort">
+      <div className={`pt-yta ${rader === 'flera' ? 'flera' : 'en'}`}>
+        {visaPalett && <aside className="pt-palett" aria-label="Kapitel och kort">
           <h4>Nya kort</h4>
           <div className="pt-nya">
             {NYA_KORT.map((n) => {
@@ -196,7 +252,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
             })}
           </>}
           {tavla.palett.map((kap) => (
-            <details key={kap.nr} open>
+            <details key={kap.nr} open={kapitelNr === null || kap.nr === kapitelNr}>
               <summary style={{ borderLeft: `4px solid ${kap.farg}` }}>Kapitel {kap.nr} · {kap.namn}</summary>
               {kap.grupper.map((g) => (
                 <div key={g.nyckel} className="pt-grupp">
@@ -214,11 +270,11 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
               ))}
             </details>
           ))}
-        </aside>
+        </aside>}
 
         <div className="pt-spar">
           {valt !== null && <p className="note">Valt: <b>{valt.rubrik}</b> — dra kortet till ett pass eller tryck <b>⤵ Hit</b> på passet. <button className="linkbtn" onClick={() => setValt(null)}>avbryt</button></p>}
-          <div className="pt-rad" role="list" aria-label="Lektionskort i ordning">
+          <div className={`pt-rad ${rader === 'flera' ? 'flera' : ''}`} role="list" aria-label="Lektionskort i ordning">
             {veckor.map((v, i) => (
               <div key={`${v.vecka}-${i}`} className={`pt-vecka ${i % 2 === 1 ? 'udda' : ''}`} role="listitem">
                 <div className="pt-veckanr">v. {v.vecka}</div>
@@ -239,7 +295,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
 
       {oppet !== null && oppet.radNyckel !== null && (
         <KortRedigering key={oppet.radNyckel} kort={oppet} bok={bok}
-          detaljer={kortDetaljer(s, amneId, utkast, oppet.radNyckel, idag)}
+          detaljer={kortDetaljer(s, amneId, utkast, oppet.radNyckel, dag)} s={s} amnesNamn={amne.namn}
           onKort={(patch) => andra(() => uppdateraKortIUtkast(utkast, oppet.egen!.id, patch))}
           onSpara={(d) => andra(() => sattKortDetaljer(utkast, oppet.radNyckel!, d), `Lektionskortet ${oppet.rubrik} är ändrat i utkastet — det sparas i planeringen när utkastet läggs in.`)}
           onStang={() => setOppetKort(null)} />
@@ -249,8 +305,8 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
 }
 
 /** Lektionskortet i utkastet: BAM och lektionens alla delar. */
-function KortRedigering({ kort, bok, detaljer, onKort, onSpara, onStang }: {
-  kort: TavlaKort; bok: Bok; detaljer: LektionsDetaljer;
+function KortRedigering({ kort, bok, detaljer, onKort, onSpara, onStang, s, amnesNamn }: {
+  kort: TavlaKort; bok: Bok; detaljer: LektionsDetaljer; s: Struktur; amnesNamn: string;
   onKort: (patch: Partial<Omit<UtkastKort, 'id'>>) => void; onSpara: (d: LektionsDetaljer) => void; onStang: () => void;
 }) {
   const [d, setD] = useState<LektionsDetaljer>(detaljer);
@@ -264,7 +320,13 @@ function KortRedigering({ kort, bok, detaljer, onKort, onSpara, onStang }: {
         : <input aria-label={etikett} value={(d[namn] as string | undefined) ?? ''} placeholder={tips} onChange={(e) => setD({ ...d, [namn]: e.target.value })} />}
     </label>
   );
-  const standard = kort.start !== null && kort.slut !== null ? standardBamDelar({ typ: kort.lektionsTyp ?? 'regular' }, kort.start, kort.slut) : [];
+  // Del 265 · BAM-mallen som gäller för lektionens datum är utgångspunkten; ämnesgruppens mallar kan laddas på kortet
+  const typ = kort.passTyp === 'lab' ? 'laboration' : (kort.lektionsTyp ?? 'regular');
+  const lb = lektionensBam(s, amnesNamn, kort.datum, typ, d.bam);
+  const standard = lb.mall !== null ? lb.mall.delar.map((x) => ({ ...x }))
+    : kort.start !== null && kort.slut !== null ? standardBamDelar({ typ: kort.lektionsTyp ?? 'regular' }, kort.start, kort.slut) : [];
+  const bamGrupp = bamGruppFor(amnesNamn);
+  const passMinuter = kort.start !== null && kort.slut !== null ? Math.max(0, tillMin(kort.slut) - tillMin(kort.start)) : undefined;
   return (
     <div className="card pt-redigering" aria-label="Lektionskort i utkastet">
       <div className="rad" style={{ gap: 8 }}>
@@ -283,8 +345,9 @@ function KortRedigering({ kort, bok, detaljer, onKort, onSpara, onStang }: {
           </label>
         </div>
       ) : <p className="muted small">Bokens lektionskort — bokens uppgifter, begrepp och filmer finns kvar. Det du fyller i här ersätter bara de fälten.</p>}
-      <BamRedigering bam={d.bam} standard={standard} onSpara={(bam) => { const { bam: _b, ...rest } = d; void _b; const ny = bam === undefined ? rest : { ...rest, bam }; setD(ny); onSpara({ ...ny, filmer: filmer.split('\n').map((x) => x.trim()).filter((x) => x !== '') }); }} />
-      {d.bam !== undefined && <p className="small">BAM: {d.bam.map((x) => `${x.ikon ?? '▪'} ${x.namn} ${x.minuter} min`).join(' · ')}</p>}
+      <BamRedigering bam={d.bam} standard={standard} passMinuter={passMinuter} mallar={bamGrupp !== null ? bamMallarFor(s, bamGrupp) : undefined}
+        foljer={lb.mall !== null ? `mallen ”${lb.mall.namn}” (gäller från ${lb.mallFran})` : undefined} onSpara={(bam) => { const { bam: _b, ...rest } = d; void _b; const ny = bam === undefined ? rest : { ...rest, bam }; setD(ny); onSpara({ ...ny, filmer: filmer.split('\n').map((x) => x.trim()).filter((x) => x !== '') }); }} />
+      {d.bam !== undefined && <p className="small">BAM: {bamSammanfattning(d.bam)}</p>}
       <div className="pt-faltgrid">
         {falt('vadGora', 'Vad ska vi göra')}
         {falt('laraOss', 'Vad ska vi lära oss')}

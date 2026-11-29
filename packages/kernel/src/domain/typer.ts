@@ -394,6 +394,32 @@ export interface BamDel {
   ikon?: string;
   /** Kort anteckning som visas på tavlan (rum, uppgifter …). */
   text?: string;
+  /** Del 265 · Den här delen tar tiden som blir över när de andra delarna fått sina minuter (högst en del). */
+  resten?: boolean;
+}
+
+/** Del 265 · Ämnesgruppen som delar BAM-mallar: all matematik, eller NO-ämnena (biologi, fysik, kemi, teknik). */
+export type BamGrupp = 'matematik' | 'no';
+
+/** Del 265 · En namngiven BAM — lektionens delar i ordning. Hör till en ämnesgrupp och kan laddas på en lektion. */
+export interface BamMall {
+  id: string;
+  namn: string;
+  grupp: BamGrupp;
+  delar: BamDel[];
+}
+
+/**
+ * Del 265 · Vilken BAM som gäller för ämnesgruppen från och med ett datum (alla klasser). Det senaste valet
+ * på eller före lektionens datum gäller. Laborationer (halvklass) kan ha en egen mall.
+ */
+export interface BamVal {
+  id: string;
+  grupp: BamGrupp;
+  /** Från och med (ÅÅÅÅ-MM-DD). */
+  fran: string;
+  mallId: string;
+  labMallId?: string;
 }
 
 export interface LektionsPlan {
@@ -460,6 +486,9 @@ export interface LektionsPlan {
 }
 
 export interface Struktur {
+  /** Del 265 · BAM-mallar per ämnesgrupp, och vilken som gäller från vilket datum. */
+  bamMallar?: BamMall[];
+  bamVal?: BamVal[];
   /** Rapportmallar för rapportdesignern — sparas också som rapportmallar/<id>.json i datarepot. */
   rapportmallar?: import('./rapportmall.js').Rapportmall[];
   /** QR-koder för Socrative-rum (rumsnamn → bild som data-URL). */
