@@ -43,8 +43,8 @@ describe('Del 265 · en lista för matematik och en för NO-ämnena', () => {
     let s = laggInBamForslag(tomStruktur(), 'matematik');
     s = laggInBamForslag(s, 'matematik');
     s = laggInBamForslag(s, 'no');
-    expect(bamMallarFor(s, 'matematik').map((m) => m.namn)).toEqual(['Matematik – genomgång och räkning', 'Matematik – räknelektion']);
-    expect(bamMallarFor(s, 'no').map((m) => m.namn)).toEqual(['NO – teorilektion', 'NO – laboration']);
+    expect(bamMallarFor(s, 'matematik').map((m) => m.namn)).toEqual(['Matematik – teorilektion', 'Matematik – räknelektion', 'Matematik – diagnos', 'Matematik – prov', 'Matematik – laboration']);
+    expect(bamMallarFor(s, 'no').map((m) => m.namn)).toEqual(['NO – teorilektion', 'NO – laboration', 'NO – diagnos', 'NO – prov']);
     for (const g of ['matematik', 'no'] as const) for (const f of forslagBamMallar(g)) expect(f.delar.filter((d) => d.resten === true)).toHaveLength(1);
     expect(bamSammanfattning(bamMallarFor(s, 'no')[1].delar)).toBe('📋 Instruktion 10 min · 🧪 Laboration resten · 💬 Sammanfattning 10 min');
   });
@@ -79,8 +79,8 @@ describe('Del 265 · vilken mall som gäller framöver', () => {
     s = sattBamVal(s, { grupp: 'matematik', fran: '2027-01-11', mallId: ma[1] });
     const namn = (datum: string) => { const b = lektionensBam(s, 'Matematik', datum, 'regular'); return `${b.kalla} ${b.mall?.namn ?? '–'} ${b.mallFran ?? '–'}`; };
     expect(namn('2026-11-27')).toBe('standard – –');
-    expect(namn('2026-11-30')).toBe('mall Matematik – genomgång och räkning 2026-11-30');
-    expect(namn('2027-01-08')).toBe('mall Matematik – genomgång och räkning 2026-11-30');
+    expect(namn('2026-11-30')).toBe('mall Matematik – teorilektion 2026-11-30');
+    expect(namn('2027-01-08')).toBe('mall Matematik – teorilektion 2026-11-30');
     expect(namn('2027-01-11')).toBe('mall Matematik – räknelektion 2027-01-11');
     expect(lektionensBam(s, 'Matematik', '2027-01-11', 'regular').delar).toEqual(bamMallarFor(s, 'matematik')[1].delar);
     // Valet gäller ämnesgruppen: NO-ämnena påverkas inte, och ämnen utan grupp följer standard
@@ -109,7 +109,7 @@ describe('Del 265 · vilken mall som gäller framöver', () => {
     const med = sattBamVal(s0, { grupp: 'no', fran: '2026-11-30', mallId: no[0], labMallId: no[1] });
     expect(lektionensBam(med, 'Biologi', '2026-12-01', 'laboration').mall?.namn).toBe('NO – laboration');
     expect(lektionensBam(med, 'Teknik', '2026-12-01', 'repetition').mall?.namn).toBe('NO – teorilektion');
-    expect(lektionensBam(med, 'Fysik', '2026-12-01', 'exam')).toEqual({ delar: undefined, kalla: 'standard', mall: null, mallFran: null });
+    expect(lektionensBam(med, 'Fysik', '2026-12-01', 'exam')).toEqual({ delar: undefined, kalla: 'standard', mall: null, mallFran: null, mallOmfang: null, typ: 'prov' });
   });
 
   it('lektionens egna delar går före mallen — men mallen som gäller går fortfarande att se', () => {
@@ -127,9 +127,9 @@ describe('Del 265 · vilken mall som gäller framöver', () => {
     expect(() => sattBamVal(s0, { grupp: 'matematik', fran: '30/11', mallId: ma[0] })).toThrow('Ange från vilket datum mallen ska gälla (ÅÅÅÅ-MM-DD).');
     expect(() => sattBamVal(s0, { grupp: 'matematik', fran: '2026-11-30', mallId: no[0] })).toThrow('Välj en mall ur ämnesgruppens lista.');
     expect(() => sattBamVal(s0, { grupp: 'no', fran: '2026-11-30', mallId: no[0], labMallId: ma[0] })).toThrow('Välj en laborationsmall ur ämnesgruppens lista.');
-    const s = sattBamVal(sattBamVal(s0, { grupp: 'no', fran: '2026-11-30', mallId: no[0], labMallId: no[1] }), { grupp: 'no', fran: '2027-01-11', mallId: no[1] });
+    const s = sattBamVal(sattBamVal(s0, { grupp: 'no', fran: '2026-11-30', mallId: no[0], labMallId: no[1] }), { grupp: 'no', fran: '2027-01-11', mallId: no[0], labMallId: no[1] });
     expect(() => taBortBamMall(s, no[1])).toThrow('Mallen är vald att gälla från 2026-11-30, 2027-01-11 — byt mall eller ta bort det valet först.');
-    expect(taBortBamMall(s, ma[1]).bamMallar).toHaveLength(3);
+    expect(taBortBamMall(s, ma[1]).bamMallar).toHaveLength(8);
   });
 
   it('en ändrad mall ändrar lektionerna som följer den', () => {
@@ -137,6 +137,6 @@ describe('Del 265 · vilken mall som gäller framöver', () => {
     let s = sattBamVal(s0, { grupp: 'matematik', fran: '2026-11-30', mallId: ma[0] });
     const mall = bamMallarFor(s, 'matematik')[0];
     s = sparaBamMall(s, { ...mall, delar: [{ namn: 'Uppstart', minuter: 5 }, ...mall.delar] }).s;
-    expect(lektionensBam(s, 'Matematik', '2026-12-01', 'regular').delar?.map((d) => d.namn)).toEqual(['Uppstart', 'Läxförhör', 'Genomgång', 'Arbete', 'Exit ticket']);
+    expect(lektionensBam(s, 'Matematik', '2026-12-01', 'regular').delar?.map((d) => d.namn)).toEqual(['Uppstart', 'Startuppgift', 'Läxförhör', 'Film', 'Genomgång', 'Arbete', 'Exit ticket', 'Avslutning']);
   });
 });

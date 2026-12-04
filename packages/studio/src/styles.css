@@ -1560,3 +1560,10 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .diagnos-tabell tr.diagnos-ny > td { background: #edf7ee; }
 .diagnos-tabell tr.diagnos-bort > td { background: #fdecea; }
 .diagnos-tabell tr.diagnos-finns > td:last-child { color: #2e6b34; }
+
+/* Del 271 · BAM per lektionstyp och kapitel */
+.bam-typ-rubrik { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #5c6b7a; }
+.bam-passar { color: #3d5a80; }
+.bam-lista li .btn { white-space: nowrap; }
+.bam-delkapitel { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+.bam-delkapitel label { font-weight: normal; }

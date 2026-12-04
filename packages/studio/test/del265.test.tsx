@@ -160,25 +160,25 @@ describe('Del 265 · fliken ⏱ BAM', () => {
   it('matematik: förslag läggs in, en mall väljs från ett datum och byts från ett senare', async () => {
     const t = fliken(bygg());
     expect(q('h3')!.textContent).toBe('⏱ BAM för Matematik');
-    expect(q('[aria-label="BAM som gäller"]')!.textContent).toContain('Gäller nu: standard-BAM');
+    expect(q('[aria-label="BAM som gäller"]')!.textContent).toContain('gäller nu: standard-BAM');
     expect(knapp('Gäller från datumet').disabled).toBe(true);          // inga mallar än
     await tryck(knapp('Lägg in förslag'));
-    expect(mallnamn()).toEqual(['Matematik – genomgång och räkning', 'Matematik – räknelektion']);
-    expect(q('.bam-lista li .muted')!.textContent).toBe('📱 Läxförhör 10 min · 🧑‍🏫 Genomgång 15 min · ✏️ Arbete resten · 🎫 Exit ticket 10 min');
-    expect(q('[aria-label="Mall för laborationer"]')).toBeNull();          // bara NO har laborationsmall
+    expect(mallnamn()).toEqual(['Matematik – teorilektion', 'Matematik – räknelektion', 'Matematik – diagnos', 'Matematik – prov', 'Matematik – laboration']);
+    expect(q('.bam-lista li .muted')!.textContent).toBe('🚀 Startuppgift 10 min · 📱 Läxförhör 10 min · 🎬 Film 10 min · 🧑‍🏫 Genomgång 15 min · ✏️ Arbete resten · 🎫 Exit ticket 10 min · 👋 Avslutning 5 min');
+    expect([...q('[aria-label="Mall för laborationer"]')!.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['appens standard', 'Matematik – laboration']);          // bara laborationsmallar går att välja för laborationer
     expect((q('[aria-label="BAM gäller från"]') as HTMLInputElement).value).toBe(IDAG);
 
     const fraga = vi.spyOn(window, 'confirm');
     await tryck(knapp('Gäller från datumet'));          // från idag: ingen fråga
     expect(fraga).not.toHaveBeenCalled();
-    expect(q('[aria-label="BAM som gäller"]')!.textContent).toContain('Gäller nu: Matematik – genomgång och räkning sedan tor 19 nov 2026');
+    expect(q('[aria-label="BAM som gäller"]')!.textContent).toContain('gäller nu: teorilektioner: Matematik – teorilektion sedan tor 19 nov 2026');
     expect(q('.bam-marke')!.textContent).toBe('gäller nu');
     await valj(q('[aria-label="Mall som ska gälla"]'), bamMallarFor(t.s(), 'matematik')[1].id);
     await skriv(q('[aria-label="BAM gäller från"]'), '2027-01-11');
     await tryck(knapp('Gäller från datumet'));
-    expect(valen()).toEqual(['tor 19 nov 2026 (gäller nu) | Matematik – genomgång och räkning', 'mån 11 jan 2027 (kommande) | Matematik – räknelektion']);
+    expect(valen()).toEqual(['tor 19 nov 2026 (gäller nu) | Matematik – teorilektion | standard | standard | standard', 'mån 11 jan 2027 (kommande) | Matematik – räknelektion | standard | standard | standard']);
     expect(t.medd[2]).toBe('”Matematik – räknelektion” gäller för matematik från 2027-01-11. Lektioner med egna delar ändras inte.');
-    expect(lektionensBam(t.s(), 'Matematik', '2026-12-01', 'regular').mall?.namn).toBe('Matematik – genomgång och räkning');
+    expect(lektionensBam(t.s(), 'Matematik', '2026-12-01', 'regular').mall?.namn).toBe('Matematik – teorilektion');
     expect(lektionensBam(t.s(), 'Matematik', '2027-01-12', 'regular').mall?.namn).toBe('Matematik – räknelektion');
 
     // En vald mall tas inte bort; ett val tas bort efter en fråga
@@ -186,7 +186,7 @@ describe('Del 265 · fliken ⏱ BAM', () => {
     expect(q('[role="alert"]')!.textContent).toBe('✗ Mallen är vald att gälla från 2027-01-11 — byt mall eller ta bort det valet först.');
     fraga.mockReturnValue(true);
     await tryck(q('button[aria-label="Ta bort valet från 2027-01-11"]'));
-    expect(valen()).toEqual(['tor 19 nov 2026 (gäller nu) | Matematik – genomgång och räkning']);
+    expect(valen()).toEqual(['tor 19 nov 2026 (gäller nu) | Matematik – teorilektion | standard | standard | standard']);
   });
 
   it('ett datum före idag: appen frågar innan lektioner som har varit får en annan BAM', async () => {
@@ -195,7 +195,7 @@ describe('Del 265 · fliken ⏱ BAM', () => {
     const fraga = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await tryck(knapp('Gäller från datumet'));
     expect(fraga.mock.calls[0][0]).toContain('mån 9 nov 2026 ligger före idag.');
-    expect(fraga.mock.calls[0][0]).toContain('Lektioner som har varit från det datumet visas då med ”Matematik – genomgång och räkning”');
+    expect(fraga.mock.calls[0][0]).toContain('Lektioner som har varit från det datumet visas då med ”Matematik – teorilektion”');
     expect(bamValFor(t.s(), 'matematik')).toEqual([]);
     fraga.mockReturnValue(true);
     await tryck(knapp('Gäller från datumet'));
@@ -230,11 +230,11 @@ describe('Del 265 · fliken ⏱ BAM', () => {
     const start = laggInBamForslag(laggInBamForslag(bygg('Kemi'), 'matematik'), 'no');
     const t = fliken(start, 'Kemi');
     expect(q('h3')!.textContent).toBe('⏱ BAM för NO-ämnen');
-    expect(mallnamn()).toEqual(['NO – teorilektion', 'NO – laboration']);          // matematikens mallar syns inte här
+    expect(mallnamn()).toEqual(['NO – teorilektion', 'NO – diagnos', 'NO – prov', 'NO – laboration']);          // matematikens mallar syns inte här; listan är ordnad per lektionstyp
     await valj(q('[aria-label="Mall för laborationer"]'), bamMallarFor(t.s(), 'no')[1].id);
     await tryck(knapp('Gäller från datumet'));
-    expect(valen()).toEqual(['tor 19 nov 2026 (gäller nu) | NO – teorilektion | NO – laboration']);
-    expect([...div.querySelectorAll('.bam-marke')].map((x) => x.textContent)).toEqual(['gäller nu', 'gäller nu för laborationer']);
+    expect(valen()).toEqual(['tor 19 nov 2026 (gäller nu) | NO – teorilektion | standard | standard | NO – laboration']);
+    expect([...div.querySelectorAll('.bam-lista li')].filter((li) => li.querySelector('.bam-marke') !== null).map((li) => li.querySelector('b')!.textContent)).toEqual(['NO – teorilektion', 'NO – laboration']);
     expect(lektionensBam(t.s(), 'Fysik', '2026-11-20', 'laboration').mall?.namn).toBe('NO – laboration');
     expect(lektionensBam(t.s(), 'Matematik', '2026-11-20', 'regular').kalla).toBe('standard');
 
@@ -258,8 +258,8 @@ describe('Del 265 · lektionens BAM', () => {
   it('en mall laddas på en enskild lektion och delen som tar resten räknas ur passets längd', async () => {
     const mallar = bamMallarFor(laggInBamForslag(tomStruktur(), 'matematik'), 'matematik');
     const sparat: Array<{ bam: BamDel[] | undefined; m: string }> = [];
-    act(() => rot!.render(<BamRedigering bam={undefined} standard={STANDARD} onSpara={(bam, m) => sparat.push({ bam, m })} mallar={mallar} passMinuter={70} foljer="mallen ”Matematik – genomgång och räkning” (gäller från 2026-11-30)" />));
-    expect(q('[aria-label="BAM som gäller"]')!.textContent).toBe('följer mallen ”Matematik – genomgång och räkning” (gäller från 2026-11-30)');
+    act(() => rot!.render(<BamRedigering bam={undefined} standard={STANDARD} onSpara={(bam, m) => sparat.push({ bam, m })} mallar={mallar} passMinuter={70} foljer="mallen ”Matematik – teorilektion” (gäller från 2026-11-30)" />));
+    expect(q('[aria-label="BAM som gäller"]')!.textContent).toBe('följer mallen ”Matematik – teorilektion” (gäller från 2026-11-30)');
     await tryck(knapp('Ändra BAM'));
     await valj(q('[aria-label="Ladda BAM-mall"]'), mallar[1].id);
     expect([...div.querySelectorAll('input[aria-label^="Namn del"]')].map((x) => (x as HTMLInputElement).value)).toEqual(['Läxförhör', 'Kort repetition', 'Arbete', 'Exit ticket']);
@@ -290,14 +290,16 @@ describe('Del 265 · lektionens BAM', () => {
     const flik = (text: string) => [...div.querySelectorAll('button.flik')].find((b) => b.textContent!.includes(text)) as HTMLButtonElement;
     await tryck(flik('BAM'));
     expect(q('[aria-label="BAM-mallar"] h3')!.textContent).toBe('⏱ BAM för Matematik');
-    expect(q('[aria-label="BAM som gäller"]')!.textContent).toContain('Gäller nu: Matematik – genomgång och räkning');
+    expect(q('[aria-label="BAM som gäller"]')!.textContent).toContain('gäller nu: teorilektioner: Matematik – teorilektion');
     // Lektionssidan för nästa lektion (fre 20/11, 12:50–13:40 — 50 minuter)
     await tryck(flik('Detaljplanering'));
     expect(q('.ls-tavla-bar')!.textContent).toContain('12:50 – 13:40');
     expect([...div.querySelectorAll('.ls-tider .ls-tid')].map((x) => `${x.querySelector('.ls-tid-t')!.textContent} ${x.querySelector('b')!.textContent}`)).toEqual([
-      '12:50–13:00 📱 Läxförhör', '13:00–13:15 🧑‍🏫 Genomgång', '13:15–13:30 ✏️ Arbete', '13:30–13:40 🎫 Exit ticket',
+      '12:50–13:00 🚀 Startuppgift', '13:00–13:10 📱 Läxförhör', '13:10–13:20 🎬 Film', '13:20–13:35 🧑‍🏫 Genomgång', '13:35–13:45 🎫 Exit ticket', '13:45–13:50 👋 Avslutning',
     ]);
-    expect(q('.ls-tider [aria-label="BAM som gäller"]')!.textContent).toBe(`följer mallen ”Matematik – genomgång och räkning” (gäller från ${IDAG})`);
+    // Del 271 · de sju avsnitten tar 60 minuter utan Arbete — på ett pass om 50 minuter säger sidan det
+    expect(q('.ls-tider .status.warn')!.textContent).toContain('är 10 minuter längre än passet');
+    expect(q('.ls-tider [aria-label="BAM som gäller"]')!.textContent).toBe(`följer mallen ”Matematik – teorilektion” (standardmall för teorilektioner från ${IDAG})`);
     // En mall laddas på just den lektionen — de andra lektionerna följer fortfarande valet
     await tryck(knapp('Ändra BAM', q('.ls-tider')!));
     await valj(q('.ls-tider [aria-label="Ladda BAM-mall"]'), bamMallarFor(lasStruktur(), 'matematik')[1].id);

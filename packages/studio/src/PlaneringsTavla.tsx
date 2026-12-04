@@ -10,7 +10,7 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
-  amnesPlanFor, amnetsUtkast, bamGruppFor, bamMallarFor, bamSammanfattning, genomfordaAndringar, infogaIUtkast, kapitelIPlan, kortDetaljer, laggProvPaDatum, lektionensBam, nyttKortIUtkast, planeringstavla, sattAntalIUtkast, sattKortDetaljer,
+  amnesPlanFor, amnetsUtkast, bamFoljerText, bamGruppFor, mallensTyp, bamMallarFor, bamSammanfattning, genomfordaAndringar, infogaIUtkast, kapitelIPlan, kortDetaljer, laggProvPaDatum, lektionensBam, nyttKortIUtkast, planeringstavla, sattAntalIUtkast, sattKortDetaljer,
   sparaUtkast, standardBamDelar, taBortUrUtkast, taBortUtkast, tabortInlagtUtkast, tillampaUtkast, tillMin, uppdateraKortIUtkast, utkastForKapitel,
   utkastFranPlan, type Bok, type LektionsDetaljer, type PlanFranUtkast, type Struktur, type TavlaKort, type UtkastKo, type UtkastKort,
 } from '@planner/kernel';
@@ -374,7 +374,7 @@ function KortRedigering({ kort, bok, detaljer, onKort, onSpara, onStang, s, amne
   );
   // Del 265 · BAM-mallen som gäller för lektionens datum är utgångspunkten; ämnesgruppens mallar kan laddas på kortet
   const typ = kort.passTyp === 'lab' ? 'laboration' : (kort.lektionsTyp ?? 'regular');
-  const lb = lektionensBam(s, amnesNamn, kort.datum, typ, d.bam);
+  const lb = lektionensBam(s, amnesNamn, kort.datum, typ, d.bam, kort.kapitel === null ? undefined : { bokId: bok.id, kapitel: kort.kapitel, avsnitt: kort.rubrik });
   const standard = lb.mall !== null ? lb.mall.delar.map((x) => ({ ...x }))
     : kort.start !== null && kort.slut !== null ? standardBamDelar({ typ: kort.lektionsTyp ?? 'regular' }, kort.start, kort.slut) : [];
   const bamGrupp = bamGruppFor(amnesNamn);
@@ -397,8 +397,8 @@ function KortRedigering({ kort, bok, detaljer, onKort, onSpara, onStang, s, amne
           </label>
         </div>
       ) : <p className="muted small">Bokens lektionskort — bokens uppgifter, begrepp och filmer finns kvar. Det du fyller i här ersätter bara de fälten.</p>}
-      <BamRedigering bam={d.bam} standard={standard} passMinuter={passMinuter} mallar={bamGrupp !== null ? bamMallarFor(s, bamGrupp) : undefined}
-        foljer={lb.mall !== null ? `mallen ”${lb.mall.namn}” (gäller från ${lb.mallFran})` : undefined} onSpara={(bam) => { const { bam: _b, ...rest } = d; void _b; const ny = bam === undefined ? rest : { ...rest, bam }; setD(ny); onSpara({ ...ny, filmer: filmer.split('\n').map((x) => x.trim()).filter((x) => x !== '') }); }} />
+      <BamRedigering bam={d.bam} standard={standard} passMinuter={passMinuter} mallar={bamGrupp !== null ? bamMallarFor(s, bamGrupp).filter((m) => mallensTyp(m) === lb.typ) : undefined}
+        foljer={bamFoljerText(lb)} onSpara={(bam) => { const { bam: _b, ...rest } = d; void _b; const ny = bam === undefined ? rest : { ...rest, bam }; setD(ny); onSpara({ ...ny, filmer: filmer.split('\n').map((x) => x.trim()).filter((x) => x !== '') }); }} />
       {d.bam !== undefined && <p className="small">BAM: {bamSammanfattning(d.bam)}</p>}
       <div className="pt-faltgrid">
         {falt('vadGora', 'Vad ska vi göra')}

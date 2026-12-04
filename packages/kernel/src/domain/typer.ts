@@ -419,6 +419,25 @@ export interface BamMall {
   namn: string;
   grupp: BamGrupp;
   delar: BamDel[];
+  /** Del 271 · Lektionstypen mallen är till för. En mall används aldrig på en annan typ av lektion. Saknas = teori. */
+  typ?: BamTyp;
+}
+
+/** Del 271 · Lektionstyperna som har egna BAM-mallar. */
+export type BamTyp = 'teori' | 'diagnos' | 'prov' | 'laboration';
+
+/**
+ * Del 271 · En mall som gäller ett helt kapitel eller vissa delkapitel i en bok — för lektionerna av mallens typ,
+ * i ämnesgruppens alla klasser som läser boken. Går före standardmallen som gäller från ett datum.
+ */
+export interface BamOmfang {
+  id: string;
+  grupp: BamGrupp;
+  bokId: string;
+  kapitel: number;
+  /** Delkapitlens koder ('3.1', '3.2'). Saknas = hela kapitlet. */
+  delkapitel?: string[];
+  mallId: string;
 }
 
 /**
@@ -432,6 +451,9 @@ export interface BamVal {
   fran: string;
   mallId: string;
   labMallId?: string;
+  /** Del 271 · Standardmall för diagnoser och för prov (saknas = appens standard för den typen). */
+  diagnosMallId?: string;
+  provMallId?: string;
 }
 
 export interface LektionsPlan {
@@ -501,6 +523,8 @@ export interface Struktur {
   /** Del 265 · BAM-mallar per ämnesgrupp, och vilken som gäller från vilket datum. */
   bamMallar?: BamMall[];
   bamVal?: BamVal[];
+  /** Del 271 · Mallar som gäller ett kapitel eller vissa delkapitel. */
+  bamOmfang?: BamOmfang[];
   /** Rapportmallar för rapportdesignern — sparas också som rapportmallar/<id>.json i datarepot. */
   rapportmallar?: import('./rapportmall.js').Rapportmall[];
   /** QR-koder för Socrative-rum (rumsnamn → bild som data-URL). */
