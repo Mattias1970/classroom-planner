@@ -5,6 +5,7 @@
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lektionsplanMedVerktyg } from './lektionsplan';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { amnesPlanFor, bokFromImport, laggTillAmne, laggTillEgenRad, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering, resetIdRaknare, sparaBok, tomStruktur, type Struktur } from '@planner/kernel';
@@ -63,6 +64,7 @@ function startaAmnessidan(): HTMLElement {
   const host = document.createElement('div'); document.body.appendChild(host);
   rot = createRoot(host);
   act(() => { rot!.render(<App />); });
+  lektionsplanMedVerktyg();
   return host;
 }
 const rutor = (host: HTMLElement) => [...host.querySelectorAll('[aria-label="Vägen till provet"] .v3-vagbox')] as HTMLElement[];
@@ -152,6 +154,7 @@ describe('Del 259 · en egen rad som inte syns pekas ut och kan läggas in', () 
     const host = document.createElement('div'); document.body.appendChild(host);
     rot = createRoot(host);
     act(() => { rot!.render(<App />); });
+  lektionsplanMedVerktyg();
     await act(async () => { (host.querySelector('[aria-label="Planera ämne"] [role="tab"]') as HTMLButtonElement).click(); });
     expect(datumFor('Prov kapitel 2')).toBeUndefined();
     const varning = host.querySelector('.egenrad-osynlig')!;

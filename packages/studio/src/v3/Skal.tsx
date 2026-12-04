@@ -14,7 +14,7 @@
  * kvar oförändrade som innehåll, så ingen funktion försvinner.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { amnetGallerKlass, resultatPeriod, type Struktur } from '@planner/kernel';
+import { amnetGallerKlass, resultatPeriod, sorteraKlasser, type Struktur } from '@planner/kernel';
 import { Ikon, amnesIkon } from './ikoner.js';
 
 export type V3Vy =
@@ -61,7 +61,8 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b, 'sv');
     });
 
-  const klasser = s.klasser;
+  // Del 280: klasserna står i bokstavsordning
+  const klasser = sorteraKlasser(s.klasser);
   // Del 250: perioden enligt planeringen och förhörens datum — visas i periodfältet när inget är skrivet
   const idag = new Date().toISOString().slice(0, 10);
   const helaPerioden = useMemo(() => (filter.klassId === '' ? null : resultatPeriod(s, filter.klassId, filter.amneId, idag)), [s, filter.klassId, filter.amneId, idag]);

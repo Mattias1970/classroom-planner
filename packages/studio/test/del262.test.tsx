@@ -5,6 +5,7 @@
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lektionsplanMedVerktyg } from './lektionsplan';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bokFromImport, laggTillAmne, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering, resetIdRaknare, sparaBok, tomStruktur, type Struktur } from '@planner/kernel';
@@ -52,6 +53,7 @@ function starta(idag: string): HTMLElement {
   const host = document.createElement('div'); document.body.appendChild(host);
   rot = createRoot(host);
   act(() => { rot!.render(<App />); });
+  lektionsplanMedVerktyg();
   return host;
 }
 const flik = (host: HTMLElement, text: string) => [...host.querySelectorAll('button.flik')].find((b) => b.textContent!.includes(text)) as HTMLButtonElement;

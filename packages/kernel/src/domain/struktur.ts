@@ -1461,3 +1461,40 @@ export function taBortEgenRad(s: Struktur, amneId: string, radId: string, idag?:
 export function antalIBoken(bok: Bok, val: PlanInstallning, grupp: string): number {
   return grundRader(bok, val).filter((r) => gruppNyckel(r) === grupp).length;
 }
+
+// ── Del 280 · Klasser i ordning, ämnet vid klassbyte och avklarade lektioner ─────────────────────────
+
+/** Klasserna i bokstavsordning (svensk ordning, siffror som tal: 7A, 8A, 8B, 10A). */
+export function sorteraKlasser<T extends { namn: string }>(klasser: readonly T[]): T[] {
+  return [...klasser].sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+}
+
+/**
+ * Ämnet som ska visas när läraren byter klass i Planering: samma ämne i den nya klassen (samma namn). Finns det
+ * inte där väljs klassens ämne med den närmast kommande lektionen — annars det som senast hade en lektion, och
+ * sist det första i bokstavsordning. null = klassen har inga ämnen.
+ */
+export function amneVidKlassbyte(s: Struktur, klassId: string, nuvarandeAmneId: string | undefined, idag: string): string | null {
+  const kandidater = s.amnen.filter((a) => a.klassId === klassId).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'));
+  if (kandidater.length === 0) return null;
+  const nu = s.amnen.find((a) => a.id === nuvarandeAmneId);
+  const samma = nu !== undefined ? kandidater.find((a) => a.namn === nu.namn) : undefined;
+  if (samma !== undefined) return samma.id;
+  let nasta: { id: string; datum: string } | null = null; let senast: { id: string; datum: string } | null = null;
+  for (const a of kandidater) {
+    const datum = (amnesPlanFor(s, a.id, idag)?.a ?? []).map((r) => r.datum).filter((d): d is string => d !== null);
+    const kommande = datum.filter((d) => d >= idag).sort()[0];
+    const varit = datum.filter((d) => d < idag).sort().pop();
+    if (kommande !== undefined && (nasta === null || kommande < nasta.datum)) nasta = { id: a.id, datum: kommande };
+    if (varit !== undefined && (senast === null || varit > senast.datum)) senast = { id: a.id, datum: varit };
+  }
+  return nasta?.id ?? senast?.id ?? kandidater[0].id;
+}
+
+/**
+ * Hur många av planens lektioner som är avklarade: de vars datum har passerat, och de läraren har bockat av som
+ * klara (också i förväg). Dagens lektion räknas inte förrän dagen är slut.
+ */
+export function avklaradeLektioner(s: Struktur, amneId: string, plan: readonly PlaneradLektion[], idag: string): number {
+  return plan.filter((r, i) => (r.datum !== null && r.datum < idag) || hamtaLektionsplan(s, amneId, i)?.klar === true).length;
+}

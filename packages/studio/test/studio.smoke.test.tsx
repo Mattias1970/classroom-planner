@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lektionsplanMedVerktyg } from './lektionsplan';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../src/App';
@@ -269,7 +270,8 @@ describe('Studio v2 — hela kedjan', () => {
     const plan = amnesPlanFor(lasStruktur(), lasStruktur().amnen[0].id, undefined, false)!.a;
     expect(teori(plan).slice(0, 2)).toEqual(['10.1 Former av kol', '7.1 Kolatomen']);   // 7.2 bortvald; laborationerna (halvklass) räknas inte
     expect(plan.some((r) => r.lektion.avsnitt === '7.2 Kolväten')).toBe(false);
-    // 🧩 Kursernas ordning visar kapitelpanelen med den nya följden
+    // 🧩 Kursernas ordning visar kapitelpanelen med den nya följden (Del 280: under 🧰 Planeringsverktyg)
+    lektionsplanMedVerktyg(host);
     expect(host.textContent).toContain('📚 Kapitlens ordning');
     // Del 230 · Ordningen i 👨‍👩‍👧 Pedagogisk planering ÄR planeringens ordning: flyttas kap 7 först där, följer lektionsplanen med
     act(() => { knapp(host, '👨‍👩‍👧 Pedagogisk planering').click(); });
@@ -627,7 +629,7 @@ describe('Kalenderutskrift och Planering-huvudfliken', () => {
   it('📋 Planering-fliken visar ämnena som ikonflikar (Del 138) och hela planeringsvyn', async () => {
     const host = render();
     await medPlanering2(host);
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     const flikar = [...host.querySelectorAll('[role="tablist"][aria-label="Planera ämne"] [role="tab"]')];
     expect(flikar.map((f) => f.textContent)).toEqual(['Matematik8B']);
     expect(flikar[0].getAttribute('aria-selected')).toBe('true');
@@ -640,7 +642,7 @@ describe('Kalenderutskrift och Planering-huvudfliken', () => {
   it('Del 138: 💾 Spara planering (nytt namn → ny version → ersätt) och 📂 Hämta öppnar en sparad version', async () => {
     const host = render();
     await medPlanering2(host);
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     const amneId = lasStruktur().amnen[0].id;
     expect(JSON.parse(localStorage.getItem('cp.planeringAmne') ?? '""')).toBe('');   // inget val gjort än
 
@@ -686,7 +688,7 @@ describe('Kalenderutskrift och Planering-huvudfliken', () => {
   it('egna rader: ett prov infogas i planeringen och bokens lektioner skjuts framåt', async () => {
     const host = render();
     await medPlanering2(host);
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     const fore = [...host.querySelectorAll('table.plan tbody tr')].length;
     valj(select(host, 'Radtyp'), 'prov');
     skriv(input(host, 'Radrubrik'), 'Prov i Tal');
@@ -789,6 +791,8 @@ describe('Tema, kapitelheader och avklarat-kryss', () => {
   });
 
   it('kapitelheadern visar aktuellt kapitel och kryssen räknas som avklarade', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-08-18T07:00:00Z'));
     const host = render();
     skapaSkolar(host, '2026/2027', '2026-08-17', '2027-06-11');
     await importeraBok(host);
@@ -809,7 +813,8 @@ describe('Tema, kapitelheader och avklarat-kryss', () => {
 
     const header = host.querySelector('.kap-header')!;
     expect(header.textContent).toContain('Kapitel 1');            // testbokens kapitel
-    expect(header.textContent).toContain('avklarade totalt');
+    // Del 280: avklarad = datumet har passerat eller avbockad — tisdag 18/8 har ingen lektion varit än
+    expect(header.textContent).toMatch(/0\/\d+ avklarade totalt/);
 
     // Kryssa första lektionen som klar → overlay sätts och headern räknar upp
     const kryss = host.querySelector('input[aria-label="Lektion 1 avklarad"]') as HTMLInputElement;
@@ -817,6 +822,7 @@ describe('Tema, kapitelheader och avklarat-kryss', () => {
     expect(lasStruktur().lektionsplaner.some((lp) => lp.klar === true)).toBe(true);
     expect(host.querySelector('.kap-header')!.textContent).toContain('1/');
     expect(host.querySelector('table.plan tbody tr')!.className).toContain('klar');
+    vi.useRealTimers();
   });
 });
 
@@ -851,6 +857,7 @@ describe('Veckoutskrift och versionerade planeringar', () => {
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
+    lektionsplanMedVerktyg(host);   // Del 280: knappen ligger under 🧰 Planeringsverktyg
     act(() => { knapp(host, '➕ Spara ny planeringsversion').click(); });
     act(() => { knapp(host, '✔ Spara ny planeringsversion').click(); });
 
@@ -1390,6 +1397,7 @@ describe('Del 161 · 🔁 Följ en annan klass planering', () => {
     act(() => { treeKnapp(host, '👥 8A').click(); });
     act(() => { treeKnapp(host, '📖 Biologi').click(); });
     act(() => { knapp(host, '📝 Lektionsplan').click(); });
+    lektionsplanMedVerktyg(host);   // Del 280: 🔁 Följ en annan klass ligger under 🧰 Planeringsverktyg
     valj(select(host, 'Planering att följa'), bId);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     act(() => { knapp(host, '🔁 Följ planeringen').click(); });
@@ -2948,7 +2956,7 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
 
     // Lektionsnummer i Lektionsplan
     expect(nummer(host)).toEqual(['1', '2', '3']);
@@ -3006,7 +3014,7 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
     vi.setSystemTime(new Date('2026-08-27T10:00:00Z'));
     act(() => { knapp(host, '📆 Kalender').click(); });
     expect(host.textContent).toContain('1.2 Potenser');   // veckovyn (24–30/8) visar samma plan
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(select(host, 'Åtgärd lektion 1')).toBeNull();
     expect(select(host, 'Ändra genomförd lektion 1')).not.toBeNull();   // Del 200: genomförda rader har samma meny (med bekräftelse)
     expect(select(host, 'Åtgärd lektion 3')).not.toBeNull();
@@ -3027,7 +3035,7 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
     // Ännu senare: 1.2 Del 1 och Del 2 är genomförda — delkapitlet kan aldrig få färre än två
     vi.setSystemTime(new Date('2026-09-03T10:00:00Z'));
     act(() => { knapp(host, '📆 Kalender').click(); });
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     // Del 133: dagens/nästa lektion är markerad i Lektionsplan och förvald i Detaljplanering (ons 9/9 = lektion 4)
     expect(host.querySelector('table.plan tbody tr.aktuell td.lekt-nr')!.textContent).toBe('4');
     act(() => { knapp(host, '🧭 Detaljplanering').click(); });
@@ -3477,7 +3485,7 @@ describe('Del 149: kurser (delkapitel) flyttas fram och tillbaka', () => {
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(avsnitten(host).slice(0, 4)).toEqual(['1.1 Tal', '1.1 Tal', '1.2 Potenser', '1.3 Bråk']);
     // Kurslistan: 1.3 Bråk tidigare → hamnar före 1.2 Potenser
     expect(host.textContent).toContain('Kursernas ordning');
@@ -3606,7 +3614,7 @@ describe('Del 185: ladda ett kapitel från ett pass och ta bort en lektion med �
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     // ons 19/8 1.1 (genomförd), 26/8 1.2, 2/9 Prov, 9/9 2.1, 16/9 2.2
     expect(avsnitten(host)).toEqual(['1.1 Tal', '1.2 Potenser', 'Prov kap 1', '2.1 Andelen', '2.2 Delen']);
     expect((host.querySelector('button[aria-label^="Ta bort lektion 1.1 Tal"]') as HTMLButtonElement).title).toContain('fast den har varit');
@@ -3664,7 +3672,7 @@ describe('Del 187: schemabrytande aktivitet mellan två klockslag', () => {
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Tal', '2026-08-26 1.2 Potenser', '2026-09-02 1.3 Bråk']);
 
     act(() => { knapp(host, '➕ Lägg till').click(); });
@@ -3711,7 +3719,7 @@ describe('Del 204: tid som försvinner från schemat (Struktur → skolår) — 
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-08-26 1.2 Del', '2026-09-02 1.3 Del', '2026-09-09 1.4 Del']);
 
     // Struktur → skolåret: prao 26/8–4/9, hela dagarna, bara 8A
@@ -3725,7 +3733,7 @@ describe('Del 204: tid som försvinner från schemat (Struktur → skolår) — 
     act(() => { knapp(host, 'Spara perioden').click(); });
     expect(host.textContent).toContain('Prao ons 26/8–fre 4/9 (hela dagen, alla klasser): 8 skoldagar · 8A Matematik 2 pass');
     expect(host.textContent).toContain('2026-08-26 – 2026-09-04');
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-09-09 1.2 Del', '2026-09-16 1.3 Del', '2026-09-23 1.4 Del']);
 
     // Ta bort perioden → som förut
@@ -3734,7 +3742,7 @@ describe('Del 204: tid som försvinner från schemat (Struktur → skolår) — 
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     act(() => { (host.querySelector('button[aria-label="Ta bort perioden Prao"]') as HTMLButtonElement).click(); });
     expect(host.textContent).toContain('Prao borttagen — 8 dagar');
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-08-26 1.2 Del', '2026-09-02 1.3 Del', '2026-09-09 1.4 Del']);
 
     // Resten av dagen från 12:00 (passet 9–10 ligger före) → inget berörs
@@ -3780,7 +3788,7 @@ describe('Del 188: redigera genomförda lektioner — låsta tills läraren lås
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     const fore = rader(host);
     expect(fore).toEqual(['2026-08-19 1.1 Tal', '2026-08-26 1.2 Potenser', '2026-09-02 1.3 Bråk']);
     expect(host.querySelector('select[aria-label="Ändra genomförd lektion 2"]')).not.toBeNull();
@@ -3827,7 +3835,7 @@ describe('Del 188: redigera genomförda lektioner — låsta tills läraren lås
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(rader(host)).toEqual(['2026-08-19 1.1 Tal', '2026-08-26 1.2 Potenser', '2026-09-02 1.3 Bråk']);
     // 🗑 finns på den genomförda raden utan 🔓; avbryt ändrar inget, OK tar bort och de följande flyttas tidigare
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
@@ -3870,7 +3878,7 @@ describe('Del 188: redigera genomförda lektioner — låsta tills läraren lås
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { knapp(host, '📋 Planering').click(); });
+    act(() => { knapp(host, '📋 Planering').click(); }); lektionsplanMedVerktyg(host);
     valj(select(host, 'Sista delkapitlet'), '1.1');
     expect(host.querySelector('.kapitel-slut')?.textContent).toContain('Tar bort 1.2, 1.3 (2 lektioner)');
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -3942,7 +3950,7 @@ describe('Del 205: 📅 Läsåret i Översikt — lov bakåt i tiden, tid som f�
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { nav(host, 'Planering').click(); });
+    act(() => { nav(host, 'Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-08-26 1.2 Del', '2026-09-02 1.3 Del', '2026-09-09 1.4 Del']);
 
     // Översikt → 📅 Läsåret: temadagar 19–20/8 (har varit) → bekräftas → lektionerna flyttas
@@ -3963,7 +3971,7 @@ describe('Del 205: 📅 Läsåret i Översikt — lov bakåt i tiden, tid som f�
     confirm.mockReturnValue(true);
     act(() => { knapp(host, 'Spara dagarna').click(); });
     expect(host.textContent).toContain('Temadag / heldag Uppstartsdagar 2026-08-19 – 2026-08-20 tillagd (bakåt i tiden — lektionerna är omräknade)');
-    act(() => { nav(host, 'Planering').click(); });
+    act(() => { nav(host, 'Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-26 1.1 Del', '2026-09-02 1.2 Del', '2026-09-09 1.3 Del', '2026-09-16 1.4 Del']);
 
     // Tid som försvinner bakåt i tiden går också (ingen min på datumet, bekräftelse)
@@ -3975,7 +3983,7 @@ describe('Del 205: 📅 Läsåret i Översikt — lov bakåt i tiden, tid som f�
     skriv(input(host, 'Perioden till datum'), '2026-08-26');
     act(() => { knapp(host, 'Spara perioden').click(); });
     expect(host.textContent).toContain('Prao ons 26/8 (hela dagen, alla klasser): 1 skoldagar · 8A Matematik 1 pass');
-    act(() => { nav(host, 'Planering').click(); });
+    act(() => { nav(host, 'Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-09-02 1.1 Del', '2026-09-09 1.2 Del', '2026-09-16 1.3 Del', '2026-09-23 1.4 Del']);
 
     // Ta bort dagarna som varit (visas under "dagar som varit") → tillbaka
@@ -3985,7 +3993,7 @@ describe('Del 205: 📅 Läsåret i Översikt — lov bakåt i tiden, tid som f�
     expect(host.textContent).toContain('Uppstartsdagar borttagen — 2 dagar är skoldagar igen');
     act(() => { (host.querySelector('button[aria-label="Ta bort perioden Prao"]') as HTMLButtonElement).click(); });
     expect(host.textContent).toContain('Prao borttagen — 1 dagar');
-    act(() => { nav(host, 'Planering').click(); });
+    act(() => { nav(host, 'Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-08-26 1.2 Del', '2026-09-02 1.3 Del', '2026-09-09 1.4 Del']);
     confirm.mockRestore();
     vi.useRealTimers();
@@ -4026,7 +4034,7 @@ describe('Del 205b: Del av dag i Läsåret — utvecklingssamtal 13–17 tar eft
     act(() => { knapp(host, '➕ Lägg till ämne').click(); });
     act(() => { knapp(host, '▶ Skapa planering').click(); });
     act(() => { knapp(host, '✔ Skapa planering').click(); });   // Del 227: bekräfta kapitelordningen (bokens)
-    act(() => { nav(host, 'Planering').click(); });
+    act(() => { nav(host, 'Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-08-19 1.2 Del', '2026-08-26 1.3 Del', '2026-08-26 1.4 Del']);
 
     act(() => { nav(host, 'Översikt').click(); });
@@ -4041,7 +4049,7 @@ describe('Del 205b: Del av dag i Läsåret — utvecklingssamtal 13–17 tar eft
     act(() => { knapp(host, 'Spara dagarna').click(); });
     expect(host.textContent).toContain('Utvecklingssamtal 2026-08-26 kl. 13:00–17:00: 8A Matematik 1 pass — visas under 🚫 Tid som försvinner');
     expect(host.textContent).toContain('13:00–17:00');   // i 🚫-listan
-    act(() => { nav(host, 'Planering').click(); });
+    act(() => { nav(host, 'Planering').click(); }); lektionsplanMedVerktyg(host);
     expect(datum(host)).toEqual(['2026-08-19 1.1 Del', '2026-08-19 1.2 Del', '2026-08-26 1.3 Del', '2026-09-02 1.4 Del']);
     vi.useRealTimers();
   });
@@ -4101,7 +4109,7 @@ describe('Del 206: 📄 Provlapp-fliken i ämnespanelen — hittar provet, gener
 describe('Del 207: Planering hoppar inte mellan ämnen när samma ämnesnamn finns i två klasser', () => {
   const BOK = JSON.stringify({ schema: 'classroom-planner-bok', version: 1, bok: { id: 'bok-207', titel: 'Y', förlag: 'L', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '1': { name: 'Tal', col: '#2f5aa8' } } }, lektioner: { '1': [{ id: 1, type: 'regular', avsnitt: '1.1 A', del: 1 }] } });
 
-  it('senast öppnade ämnet ligger i 8F, topplisten står på 8B → 8B:s första ämne öppnas och topplisten följer; byte i toppen håller', async () => {
+  it('senast öppnade ämnet ligger i 8F, topplisten står på 8B → samma ämne i 8B öppnas (Del 280) och topplisten följer; byte i toppen håller', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2026-10-30T10:00:00Z'));
     const { bokFromImport, laggTillAmne, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering, sparaBok, tomStruktur } = await import('@planner/kernel');
@@ -4124,13 +4132,20 @@ describe('Del 207: Planering hoppar inte mellan ämnen när samma ämnesnamn fin
     const topp = () => (host.querySelector('select[aria-label="Filter ämne"]') as HTMLSelectElement).value;
     const visar = () => { const h = [...host.querySelectorAll('h2')].map((x) => x.textContent ?? '').find((x) => x.includes(' · ')) ?? ''; return h.includes('8B · Matematik') ? 'ma' : h.includes('8B · Biologi') ? 'bi' : h.includes('8F · Matematik') ? 'ma2' : '?'; };
     await act(async () => { vi.advanceTimersByTime(500); });
-    expect([topp(), visar()]).toEqual(['bi', 'bi']);
+    // Del 280: klassen i toppen (8B) gäller, och ämnet är detsamma som det som var öppet — Matematik, inte klassens första ämne
+    expect([topp(), visar()]).toEqual(['ma', 'ma']);
+    valj(select(host, 'Filter ämne'), 'bi');
+    for (let i = 0; i < 4; i++) { await act(async () => { vi.advanceTimersByTime(200); }); expect([topp(), visar()], `varv ${i}`).toEqual(['bi', 'bi']); }
     valj(select(host, 'Filter ämne'), 'ma');
     for (let i = 0; i < 4; i++) { await act(async () => { vi.advanceTimersByTime(200); }); expect([topp(), visar()], `varv ${i}`).toEqual(['ma', 'ma']); }
     // Byte till 8F i toppen → 8F:s Matematik, topplisten följer
     valj(select(host, 'Filter klass'), 'k2');
     await act(async () => { vi.advanceTimersByTime(200); });
     expect([topp(), visar()]).toEqual(['ma2', 'ma2']);
+    // … och tillbaka till 8B: Matematik igen
+    valj(select(host, 'Filter klass'), 'k');
+    await act(async () => { vi.advanceTimersByTime(200); });
+    expect([topp(), visar()]).toEqual(['ma', 'ma']);
     vi.useRealTimers();
   });
 });

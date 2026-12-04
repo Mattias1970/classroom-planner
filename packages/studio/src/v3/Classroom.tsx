@@ -7,7 +7,7 @@
  * "Data saknas" med en väg vidare, precis som specen kräver.
  */
 import React from 'react';
-import { planForAmne, socrativeElevLank, socrativeLank, socrativeQr, socrativeRum, type Struktur } from '@planner/kernel';
+import { planForAmne, socrativeElevLank, socrativeLank, socrativeQr, socrativeRum, sorteraKlasser, type Struktur } from '@planner/kernel';
 import { Ikon, amnesIkon } from './ikoner.js';
 import { DataSaknas, Kort, Kpi, type Filter, type V3Vy } from './Skal.js';
 
@@ -17,7 +17,7 @@ function rumUr(falt: string): string | null {
 }
 
 export function Classroom({ s, filter, setVy }: { s: Struktur; filter: Filter; setVy: (v: V3Vy) => void }) {
-  const klasser = filter.klassId === '' ? s.klasser : s.klasser.filter((k) => k.id === filter.klassId);
+  const klasser = filter.klassId === '' ? sorteraKlasser(s.klasser) : s.klasser.filter((k) => k.id === filter.klassId);
   const amnen = s.amnen.filter((a) => klasser.some((k) => k.id === a.klassId) && (filter.amneId === '' || a.id === filter.amneId));
   const idag = new Date().toISOString().slice(0, 10);
 

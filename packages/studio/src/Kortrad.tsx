@@ -101,7 +101,15 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
     el.addEventListener('scroll', h); window.addEventListener('resize', h);
     return () => { el.removeEventListener('scroll', h); window.removeEventListener('resize', h); cancelAnimationFrame(t); };
   }, [lage, rader.length]);
-  useEffect(() => { kortRef.current.get(aktuell)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Del 280 · När kortraden öppnas läggs aktuell lektion mitt i raden — bara kortraden rullas, sidan står kvar
+  // (förut rullades hela sidan, och menyerna ovanför hamnade utanför bild)
+  useEffect(() => {
+    const k = kortRef.current.get(aktuell); const yta = rullRef.current;
+    if (k === undefined || yta === null) return;
+    const kr = k.getBoundingClientRect(); const yr = yta.getBoundingClientRect();
+    yta.scrollLeft += kr.left + kr.width / 2 - (yr.left + yr.width / 2);
+    if (kr.top < yr.top || kr.bottom > yr.bottom) yta.scrollTop += kr.top - yr.top - 8;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hoppa = (i: number) => { kortRef.current.get(i)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }); };
 

@@ -12,7 +12,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   amnesForkortning, amnesKallor, frageKort, handelseGallerKlass, kalenderHandelser, kortDatum, narvaroKort, rapportOversikt, tolkaVeckor, trendKluster,
-  type Struktur,
+  sorteraKlasser, type Struktur,
 } from '@planner/kernel';
 import { Ikon, amnesIkon } from './ikoner.js';
 import { DataSaknas, Kort, Kpi, type Filter, type V3Vy } from './Skal.js';
@@ -28,7 +28,7 @@ export function Oversikt({ s, filter, setVy, struktur, lasaret, vikarie }: {
   vikarie?: React.ReactNode;
 }) {
   const idag = new Date().toISOString().slice(0, 10);
-  const klasser = filter.klassId === '' ? s.klasser : s.klasser.filter((k) => k.id === filter.klassId);
+  const klasser = filter.klassId === '' ? sorteraKlasser(s.klasser) : s.klasser.filter((k) => k.id === filter.klassId);
   const period = tolkaVeckor(filter.periodText) ?? {};
   const [visaStruktur, setVisaStruktur] = useState(s.klasser.length === 0);
 

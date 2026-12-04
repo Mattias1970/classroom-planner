@@ -14,7 +14,7 @@ import {
   elevanalys, enkelRapport, flyttaBlock, flyttaFlera, fordelaBlock, fyllText, laggTillBlock, laggTillSida, linjeraBlock, nyMall, nyttId,
   ordnaBlock, ritordning, socrativeElevLank, sparaRapportmall, standardmall, studieguide, taBortBlock, taBortRapportmall, taBortSida,
   tillSida, tolkaRapportmall, uppdateraBlock, vaxBlock, blockForklaring, forklaring, blockRubrik, blockTypografi, TYPOGRAFI_STANDARD, niva,
-  type Block, type BlockTyp, type DashboardFilter, type Linjering, type Rapportmall, type Struktur,
+  type Block, type BlockTyp, type DashboardFilter, type Linjering, type Rapportmall, type Struktur, sorteraKlasser,
 } from '@planner/kernel';
 import { lasStruktur } from './store.js';
 import { hamtaFilerFranGitHub, konfigKomplett, lasGitHubConfig, sparaFilTillGitHub } from './github.js';
@@ -338,7 +338,7 @@ export function RapportdesignVy({ s, kor, meddela }: { s: Struktur; kor: (fn: ()
   const [snappPa, setSnappPa] = useState(true);
   const [autoHojd, setAutoHojd] = useState(true);
   const [skala, setSkala] = useState(2.6); // px per mm
-  const klasser = s.klasser;
+  const klasser = sorteraKlasser(s.klasser);
   const [klassId, setKlassId] = useState(klasser[0]?.id ?? '');
   const amnen = s.amnen.filter((a) => a.klassId === klassId);
   const [amneId, setAmneId] = useState('');

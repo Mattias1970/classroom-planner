@@ -1633,3 +1633,20 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .anonymt-marke { position: fixed; right: 12px; bottom: 12px; z-index: 60; background: #1b2a41; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; }
 .btn.sec.anonymt-pa { background: #1b2a41; color: #fff; border-color: #1b2a41; cursor: default; }
 @media print { .anonymt-band, .anonymt-marke { display: none; } }
+
+/* Del 280 · Kapitelhuvudet med flikarna ligger still under toppraden; innehållet rullar under det */
+.amne-huvud { position: sticky; top: var(--topp-h, 0px); z-index: 15; background: #fff; padding-top: 4px; margin-inline: -16px; padding-inline: 16px; }
+.amne-huvud .kap-header { margin: 0 0 6px; }
+.amne-huvud .flikar { margin: 0 0 8px; }
+/* Den andra skuggan täcker det av en bred tabell som sticker ut till höger om kortet, så att inget syns bredvid det fasta huvudet */
+.amne-huvud.fast { box-shadow: 0 8px 10px -10px rgba(0,0,0,.35), 600px 0 0 0 var(--v3-kort, var(--bg, #fff)); }
+.amne-huvud.fast .kap-header { padding: 6px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.amne-huvud.fast .kap-eyebrow { display: none; }
+.amne-huvud.fast .kap-h1 { font-size: 16px; margin: 0; padding: 0; border: 0; }
+.amne-huvud.fast .kap-badges { margin: 0; padding: 0; border: 0; gap: 6px; }
+.amne-huvud.fast .kap-badge { padding: 2px 8px; font-size: 12px; display: inline-flex; gap: 4px; align-items: baseline; }
+.amne-huvud.fast .kap-badge strong { font-size: 13px; display: inline; }
+.amne-huvud.fast .flikar { margin-bottom: 4px; }
+.planeringsverktyg-knapp { margin: 0 0 8px; }
+.planeringsverktyg { margin: 0 0 8px; }
+@media print { .amne-huvud { position: static; } }

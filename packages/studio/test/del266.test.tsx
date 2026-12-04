@@ -5,6 +5,7 @@
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lektionsplanMedVerktyg } from './lektionsplan';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bokFromImport, hamtaLektionsplan, laggTillAmne, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering, resetIdRaknare, sattLektionsplan, sparaBok, tomStruktur, type Struktur } from '@planner/kernel';
@@ -47,6 +48,7 @@ function starta(): void {
   localStorage.setItem('classroom-planner.studio.v2', JSON.stringify(bygg()));
   localStorage.setItem('cp3.vy', JSON.stringify({ typ: 'amne', amneNamn: 'Matematik' }));
   act(() => { rot!.render(<App />); });
+  lektionsplanMedVerktyg();
 }
 const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
 const skriv = async (el: Element | null, v: string) => { await act(async () => { setter.call(el, v); el!.dispatchEvent(new Event('input', { bubbles: true })); }); };

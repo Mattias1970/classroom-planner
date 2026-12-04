@@ -5,11 +5,11 @@
  * eller .ics), tjänst (lärare valfri), klass, ämne med eget schema, bok på
  * ämnet → "Skapa planering" ger datumsatt planering. Sidregister → Excel.
  */
-import { Fragment, createContext, useCallback, useContext, useMemo, useRef, useState, useEffect } from 'react';
+import { Fragment, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import {
-  NO_TK, NO_TK_AMNEN, STANDARD_AMNEN, amneBakgrund, anonymText, anonymisera, antalSlots, arbetsNivaer, arHalvklass,
+  NO_TK, NO_TK_AMNEN, STANDARD_AMNEN, amneBakgrund, amneVidKlassbyte, anonymText, anonymisera, avklaradeLektioner, sorteraKlasser, antalSlots, arbetsNivaer, arHalvklass,
   begreppsRum, delaHalvklassPass, delkapitelUrAvsnitt, foreslagnaRum, hamtaLektionsplan,
   effektivaNivaer, kombineraHalvklassPass, slaIhopSchema, tolkaSchemaPdf,
   aterstallLektionsregler, harEgnaLektionsregler, lektionsreglerFor, sattLektionsregler, type Lektionsregel,
@@ -601,7 +601,7 @@ function Trad(props: { s: Struktur; vald: Vald; setVald: (v: Vald) => void; kor:
             <button className={`node ${ar({ typ: 'skolar', id: la.id }) ? 'act' : ''}`} onClick={() => setVald({ typ: 'skolar', id: la.id })}>📅 {la.namn}</button>
           </TradNod>
           {ar_oppen(la.id) && tjanster.map((t) => {
-            const klasser = s.klasser.filter((k) => k.tjanstId === t.id);
+            const klasser = sorteraKlasser(s.klasser.filter((k) => k.tjanstId === t.id));
             return (
             <div key={t.id} className="ind">
               <TradNod id={t.id} oppen={ar_oppen(t.id)} vaxla={vaxla} act={ar({ typ: 'tjanst', id: t.id })} barn={klasser.length > 0}>
@@ -940,7 +940,7 @@ export function SchemaBortfall({ s, la, kor, tillatGenomford = false }: { s: Str
           </tbody>
         </table>
       )}
-      <p className="note">Skoldagar = måndag–fredag utom lov och röda dagar. Enskilda dagar för ett ämne läggs också till under Planering → Lektionsplan → 🚫 Schemabrytande aktiviteter.</p>
+      <p className="note">Skoldagar = måndag–fredag utom lov och röda dagar. Enskilda dagar för ett ämne läggs också till under Planering → Lektionsplan → 🧰 Planeringsverktyg → 🚫 Schemabrytande aktiviteter.</p>
     </div>
   );
 }
@@ -1023,7 +1023,7 @@ function TjanstPanel({ s, id, kor, setVald }: { s: Struktur; id: string; kor: (f
   const [namn, setNamn] = useState('');
   if (!t) return null;
   const la = s.skolar.find((x) => x.id === t.skolarId);
-  const klasser = s.klasser.filter((k) => k.tjanstId === id);
+  const klasser = sorteraKlasser(s.klasser.filter((k) => k.tjanstId === id));
   return (
     <div className="card">
       <h2>💼 {t.namn} <small className="muted">{la?.namn ?? ''}</small></h2>
@@ -1506,6 +1506,39 @@ function Elevlista({ s, klassId, klassNamn, kor }: {
   );
 }
 
+/**
+ * Del 280 · Kapitelhuvudet med flikarna ligger still under toppraden när innehållet rullar. Kroken mäter toppradens
+ * höjd (den varierar med radbrytningen) och säger när huvudet har fastnat — då visas det i sin låga form.
+ */
+function useFastHuvud(ref: React.RefObject<HTMLDivElement | null>, flik: string): boolean {
+  const [fast, setFast] = useState(false);
+  const fullHojd = useRef(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return undefined;
+    const mat = () => {
+      const topp = Math.ceil(document.querySelector('.v3-topp')?.getBoundingClientRect().height ?? 0);
+      el.style.setProperty('--topp-h', `${topp}px`);
+      // Fastnat = raden ovanför huvudet har rullat in under toppraden
+      const vakt = el.previousElementSibling;
+      setFast(vakt !== null && vakt.getBoundingClientRect().bottom < topp - 1);
+    };
+    mat();
+    document.addEventListener('scroll', mat, { capture: true, passive: true });
+    window.addEventListener('resize', mat);
+    return () => { document.removeEventListener('scroll', mat, { capture: true }); window.removeEventListener('resize', mat); };
+  }, [ref, flik]);
+  // Den låga formen tar mindre plats. Mellanskillnaden läggs som luft under huvudet, så att sidan under inte
+  // flyttar sig när huvudet fastnar — annars kan en kort sida hoppa fram och tillbaka mellan de två formerna
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    if (!fast) { el.style.marginBottom = ''; fullHojd.current = el.offsetHeight; }
+    else el.style.marginBottom = `${Math.max(0, fullHojd.current - el.offsetHeight)}px`;
+  });
+  return fast;
+}
+
 // ── Ämne + planering ─────────────────────────────────────────
 /**
  * Kapitelheader som i HTML-förlagan: gradient i aktuella kapitlets färg + badges.
@@ -1524,7 +1557,8 @@ function KapitelHeader({ bok, plan, s, amneId, visad }: { bok: Bok; plan: Planer
   const annatKapitel = visad !== undefined && kapAv(visad) !== kapAv(nasta);
   const kap = bok.kapitel.find((k) => k.nr === kapAv(rad)) ?? bok.kapitel[0];
   const kapPlan = plan.filter((r) => kapAv(r) === kap.nr);
-  const klara = plan.filter((_r, i) => hamtaLektionsplan(s, amneId, i)?.klar === true).length;
+  // Del 280: avklarad = datumet har passerat, eller avbockad som klar
+  const klara = avklaradeLektioner(s, amneId, plan, idag);
   // Veckospannet i tidsordning: första och sista lektionens vecka (ett kapitel över nyår är v.48–3, inte v.3–48)
   const veckor = kapPlan.filter((r) => r.datum !== null && r.vecka !== null).sort((x, y) => x.datum!.localeCompare(y.datum!)).map((r) => r.vecka!);
   const prov = kapPlan.find((r) => r.lektion.typ === 'exam');
@@ -1538,7 +1572,8 @@ function KapitelHeader({ bok, plan, s, amneId, visad }: { bok: Bok; plan: Planer
       <div className="kap-badges">
         <span className="kap-badge"><strong>{kapPlan.length}</strong> lektioner i kapitlet</span>
         <span className="kap-badge"><strong>{veckor.length > 0 ? `v.${veckor[0]}–${veckor[veckor.length - 1]}` : '—'}</strong> veckospann</span>
-        <span className="kap-badge"><strong>{klara}/{plan.length}</strong> avklarade totalt</span>
+        <span className="kap-badge" title="Lektioner vars datum har passerat, och lektioner du har bockat av som klara"><strong>{klara}/{plan.length}</strong> avklarade totalt</span>
+        {klara === plan.length && <span className="kap-badge" title="Alla lektioner i planeringen har varit eller är avbockade"><strong>✔</strong> planeringen är genomförd</span>}
         {prov?.datum != null && <span className="kap-badge"><strong>{prov.datum}</strong> {prov.lektion.avsnitt}</span>}
         {kommande?.datum != null && (
           <span className="kap-badge kap-nasta" title="Dagens eller nästa lektion enligt planeringen — den avgör vilket kapitel som är aktuellt.">
@@ -1661,7 +1696,9 @@ function LaborationsPanel({ s, amne, sessioner, kor, oppnaLektion }: {
   );
 }
 
-function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor: (fn: () => Struktur, m: string) => void; setVald: (v: Vald) => void; hopp?: { amneId: string; i: number; n: number } | null }) {
+function AmnePanel({ s, id, kor, setVald, hopp, oppnaPaKortrad }: { s: Struktur; id: string; kor: (fn: () => Struktur, m: string) => void; setVald: (v: Vald) => void; hopp?: { amneId: string; i: number; n: number } | null;
+  /** Del 280 · true (menyn Planering): ämnet öppnas på Kortrad. Under Struktur öppnas det på Lektionsplan, där bok, planering och verktyg finns. */
+  oppnaPaKortrad?: boolean }) {
   const a = s.amnen.find((x) => x.id === id);
   const klass = s.klasser.find((k) => k.id === a?.klassId);
   const tjanst = s.tjanster.find((t) => t.id === klass?.tjanstId);
@@ -1685,7 +1722,13 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       kor(() => sattPlanFrystTill(lasStruktur(), a.id, idag), `${a.namn}: genomförd planering till och med igår är låst; laborationerna gäller från ${idag}.`);
     }
   }, [a?.id, a?.planFrystTill, a?.laborationsstandard, harPlanering]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'diagnoser' | 'grupper' | 'bam'>('planering');
+  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'diagnoser' | 'grupper' | 'bam'>(() => (oppnaPaKortrad === true && bok !== undefined && harPlanering && plan.length > 0 ? 'kortrad' : 'planering'));
+  // Del 280 · i menyn Planering öppnas ämnet på Kortrad (aktuell lektion i mitten); Lektionsplan när det inte finns någon planering.
+  // Planeringsverktygen ligger hopfällda under en knapp (appen minns om de är utfällda), och kapitelhuvudet med flikarna ligger still
+  const [verktyg, setVerktygRa] = useState<boolean>(() => lasInstallning<boolean>('cp.planeringsverktyg', false) === true);
+  const setVerktyg = (v: boolean) => { setVerktygRa(v); sparaInstallning('cp.planeringsverktyg', v); };
+  const huvudRef = useRef<HTMLDivElement | null>(null);
+  const fastHuvud = useFastHuvud(huvudRef, flik);
   // Del 262 · räknar klicken på fliken Lektionsplan: varje öppning går till aktuell lektion, också när fliken redan är öppen
   const [planOppnad, setPlanOppnad] = useState(0);
   // Om planen krymper (t.ex. laboration borttagen) får detaljindex inte peka utanför
@@ -1704,7 +1747,6 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
   return (
     <div className={`card${flik === 'tavla' ? ' card-bred' : ''}`}>
       <h2>📖 {klass.namn} · {a.namn}{halv ? <span className="pillm">halvklass A/B</span> : null}{a.noGrupp !== undefined ? <span className="pillm">NO+Tk block {(a.noOrder ?? 0) + 1}/4</span> : null}</h2>
-      {bok && harPlanering && plan.length > 0 && <KapitelHeader bok={bok} plan={plan} s={s} amneId={a.id} visad={flik === 'detalj' ? plan[detaljIdx] : undefined} />}
       <p className="muted">Socrative-rum: <b>{rum}</b>{halv ? ' (delas av Grupp A och B)' : ''} — läxförhör och exit tickets.
         <button className="linkbtn warn no-print" style={{ marginLeft: 12 }} title="Tar bort hela ämnet med all planering — enskilda lektioner tas bort på lektionssidan" onClick={() => {
           if (!window.confirm(`Vill du ta bort hela ämnet ${a.namn} (${klass.namn}) och alla kurser i det?\n\nAll planering, alla lektionsplaner och arkiverade versioner raderas. Resultaten i SuperTeach finns kvar. Detta går inte att ångra.`)) return;
@@ -1717,6 +1759,8 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       {overBudget && (
         <p className="status warn">⚠ {bok!.titel} har {bok!.kapitel.reduce((n, k2) => n + k2.delkapitel.reduce((m, d) => m + d.lektioner.length, 0) + k2.extraLektioner.length, 0)} lektioner men blocket rymmer bara {budget}. De sista lektionerna trängs in i nästa delämnes block — korta boken eller lägg fler NO-pass.</p>
       )}
+      <div className={`amne-huvud${fastHuvud ? ' fast' : ''}`} ref={huvudRef}>
+      {bok && harPlanering && plan.length > 0 && <KapitelHeader bok={bok} plan={plan} s={s} amneId={a.id} visad={flik === 'detalj' ? plan[detaljIdx] : undefined} />}
       <div className="flikar no-print">
         <button className={`flik ${flik === 'planering' ? 'act' : ''}`} onClick={() => { setFlik('planering'); setPlanOppnad((n) => n + 1); }} title={menyBeskrivning('planering')}>📝 Lektionsplan</button>
         <button className={`flik ${flik === 'kortrad' ? 'act' : ''}`} onClick={() => setFlik('kortrad')} disabled={!bok} title={menyBeskrivning('kortrad', !bok ? 'Koppla en bok först' : undefined)}>🃏 Kortrad</button>
@@ -1791,6 +1835,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
           }} />
         </label>
       </div>
+      </div>
       {flik === 'arsoversikt' && bok && <Arsoversikt s={s} bok={bok} plan={plan} kor={kor} />}
       {flik === 'arsoversikt' && !bok && <p className="muted">Koppla en bok för att se årsöversikten.</p>}
       {flik === 'kortrad' && bok && <Kortrad s={s} amneId={a.id} bok={bok} plan={plan} idag={idag} kor={kor} oppnaLektion={oppnaLektion} />}
@@ -1848,6 +1893,12 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
           : <LaborationsPanel s={s} amne={a} sessioner={halvklassPlan} kor={kor} oppnaLektion={(datum) => { const i = plan.findIndex((r) => r.datum === datum); if (i >= 0) oppnaLektion(i); }} />
       )}
       {flik === 'planering' && (<>
+      {harPlanering && (
+        <button className="btn sec sm no-print planeringsverktyg-knapp" aria-expanded={verktyg} aria-label="Planeringsverktyg"
+          title="Visa eller dölj planeringsverktygen: bok och ny planeringsversion, egna rader (prov, diagnoser och övningar), följ en annan klass planering, tidigare planeringsversioner, kursernas ordning, ladda kapitel, schemabrytande aktiviteter och var ett kapitel börjar och slutar"
+          onClick={() => setVerktyg(!verktyg)}>🧰 Planeringsverktyg {verktyg ? '▾' : '▸'}</button>
+      )}
+      {(verktyg || !harPlanering) && (<div className="planeringsverktyg" role="region" aria-label="Planeringsverktyg">
       {!arStodAmne(a.namn) && <label>Bok:{' '}
         <select aria-label="Bok för ämnet" title="Välj vilken bok ämnets planering bygger på" value={a.bokId ?? ''}
           onChange={(e) => kor(() => uppdateraAmne(lasStruktur(), id, { bokId: e.target.value }),
@@ -1901,11 +1952,12 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
           ))}
         </div>
       )}
+      </div>)}
       {bok && !halv && <GruppPlanering plan={plan} bok={bok} amnesNamn={a.namn} klassNamn={klass.namn} rum={rum}
-        s={s} amneId={a.id} kor={kor} amne={harPlanering ? a : undefined} idag={idag} oppnad={planOppnad} />}
+        s={s} amneId={a.id} kor={kor} amne={harPlanering ? a : undefined} idag={idag} oppnad={planOppnad} verktyg={verktyg} />}
       {bok && halv && (
         <GruppPlanering plan={plan} planB={planB} bok={bok} amnesNamn={a.namn} klassNamn={klass.namn}
-          rum={rum} rubrik={`${klass.namn} · rum ${rum} — en klass, gemensam planering`} s={s} amneId={a.id} kor={kor} amne={harPlanering ? a : undefined} idag={idag} oppnad={planOppnad} />
+          rum={rum} rubrik={`${klass.namn} · rum ${rum} — en klass, gemensam planering`} s={s} amneId={a.id} kor={kor} amne={harPlanering ? a : undefined} idag={idag} oppnad={planOppnad} verktyg={verktyg} />
       )}
       </>)}
     </div>
@@ -3171,8 +3223,11 @@ function GruppPlanering(props: {
   amne?: Amne; idag?: string;
   /** Del 262 · ökar varje gång fliken Lektionsplan öppnas — då visas aktuell lektion högst upp. */
   oppnad?: number;
+  /** Del 280 · false = planeringsverktygen (kursernas ordning, ladda kapitel, schemabrytande, kapitlets början och slut) är hopfällda. */
+  verktyg?: boolean;
 }) {
   const { plan, planB, bok, amnesNamn, klassNamn, rum, rubrik, s, amneId, kor, amne, idag, oppnad } = props;
+  const visaVerktyg = props.verktyg !== false;
   const [valdRad, setValdRad] = useState<number | null>(null);
   const angra = useContext(AngraContext);
   // Del 198: välj flera lektioner (även genomförda) och ta bort dem på en gång
@@ -3370,8 +3425,15 @@ function GruppPlanering(props: {
     if (el === null || typeof el.scrollIntoView !== 'function') return;
     // Del 264 · toppraden kan vara olika hög (knappar, radbrytning) — raden ska hamna strax under den
     const topprad = document.querySelector('.v3-topp');
-    if (topprad !== null) el.style.scrollMarginTop = `${Math.ceil(topprad.getBoundingClientRect().height) + 3}px`;
-    el.scrollIntoView({ block: 'start' });
+    // Del 280 · … och under det fasta kapitelhuvudet, som krymper när det har fastnat — raden läggs en gång till när det har gjort det
+    const lagg = () => {
+      const huvud = document.querySelector('.amne-huvud');
+      const hojd = (topprad?.getBoundingClientRect().height ?? 0) + (huvud?.getBoundingClientRect().height ?? 0);
+      if (hojd > 0) el.style.scrollMarginTop = `${Math.ceil(hojd) + 3}px`;
+      el.scrollIntoView({ block: 'start' });
+    };
+    lagg();
+    if (typeof requestAnimationFrame === 'function' && document.querySelector('.amne-huvud') !== null) requestAnimationFrame(() => requestAnimationFrame(lagg));
   }, [amneId, harRader, oppnad]);
   // Del 267 · Ctrl+C kopierar den markerade raden, Ctrl+V klistrar in efter den — men aldrig när läraren skriver eller har markerat text
   const tangent = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -3397,9 +3459,9 @@ function GruppPlanering(props: {
   return (
     <>
       {rubrik !== undefined && <h3 className="grupp-h">{rubrik}</h3>}
-      {kanAndra && <KursOrdning s={s!} plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
-      {kanAndra && <LaddaKapitel s={s!} bok={bok} amneId={amneId!} kor={kor!} idag={idag!} />}
-      {kanAndra && <SchemaAktiviteter s={s!} amneId={amneId!} kor={kor!} idag={idag!} />}
+      {kanAndra && visaVerktyg && <KursOrdning s={s!} plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
+      {kanAndra && visaVerktyg && <LaddaKapitel s={s!} bok={bok} amneId={amneId!} kor={kor!} idag={idag!} />}
+      {kanAndra && visaVerktyg && <SchemaAktiviteter s={s!} amneId={amneId!} kor={kor!} idag={idag!} />}
       {kanAndra && (
         <div className="uppg-kort no-print rad valj-lektioner" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {angra !== null && <button className="btn sec sm" onClick={angra} title="Ångra den senaste ändringen — upp till 20 steg bakåt. Kortkommando: Ctrl+Z">↩ Ångra</button>}
@@ -3429,8 +3491,8 @@ function GruppPlanering(props: {
         </div>
       )}
       {kanAndra && urklipp !== null && !valjLage && <UrklippRuta s={s!} amneId={amneId!} idag={idag!} urklipp={urklipp} />}
-      {kanAndra && <KapitelBorjar plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
-      {kanAndra && <KapitelSlut s={s!} bok={bok} plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
+      {kanAndra && visaVerktyg && <KapitelBorjar plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
+      {kanAndra && visaVerktyg && <KapitelSlut s={s!} bok={bok} plan={plan} amneId={amneId!} kor={kor!} idag={idag!} />}
       <table className="tbl plan clickable">
         <thead><tr>{valjLage ? <th title="Välj">☑</th> : <th title="Avklarad">✓</th>}<th>Nr</th><th>Datum</th><th>Dag</th><th>V.</th><th>Tid</th>{halvklassAmne && <th>Klass</th>}<th>Kap</th><th>Avsnitt</th>{bokHarNivaer(bok) && <><th>{bok.nivaer.niva1}</th><th>{bok.nivaer.niva2}</th><th>{bok.nivaer.niva3}</th></>}{kanAndra && <><th title="Antal lektioner på delkapitlet">Lekt.</th><th></th></>}</tr></thead>
         <tbody>{rader.map(({ r, index: i, klassTyp }, radNr) => {
@@ -3550,7 +3612,7 @@ const LEKT_TIPS = {
 function Samlasning({ s, amne, kor }: { s: Struktur; amne: Amne; kor: (fn: () => Struktur, m: string) => void }) {
   const hem = s.klasser.find((k) => k.id === amne.klassId);
   const skolarId = s.tjanster.find((t) => t.id === hem?.tjanstId)?.skolarId;
-  const andra = s.klasser.filter((k) => k.id !== amne.klassId && s.tjanster.some((t) => t.id === k.tjanstId && t.skolarId === skolarId));
+  const andra = sorteraKlasser(s.klasser.filter((k) => k.id !== amne.klassId && s.tjanster.some((t) => t.id === k.tjanstId && t.skolarId === skolarId)));
   if (hem === undefined || andra.length === 0) return null;
   const med = new Set(amne.medKlassIds ?? []);
   const valj = (klassId: string, pa: boolean) => {
@@ -7051,7 +7113,8 @@ function PlaneringVy({ s, kor, setVald, hopp, amneIdIn, klassIdIn, dolAmnesval, 
   useEffect(() => {
     if (klassIdIn === undefined || klassIdIn === '' || (amneIdIn !== undefined && amneIdIn !== '')) return;
     const nu = alternativ.find((x) => x.a.id === valt);
-    if (nu !== undefined && nu.klass.id !== klassIdIn) { const forsta = alternativ.find((x) => x.klass.id === klassIdIn); if (forsta !== undefined) { valj(forsta.a.id); return; } }
+    // Del 280: samma ämne i den nya klassen — annars klassens ämne med den närmast kommande lektionen (inte det första i bokstavsordning)
+    if (nu !== undefined && nu.klass.id !== klassIdIn) { const nytt = amneVidKlassbyte(s, klassIdIn, nu.a.id, new Date().toISOString().slice(0, 10)); if (nytt !== null && alternativ.some((x) => x.a.id === nytt)) { valj(nytt); return; } }
     if (valt !== '') onAmneVald?.(valt);   // topplisten saknar ämne — visa det som är öppet
   }, [klassIdIn]); // eslint-disable-line react-hooks/exhaustive-deps
   if (alternativ.length === 0) {
@@ -7082,7 +7145,7 @@ function PlaneringVy({ s, kor, setVald, hopp, amneIdIn, klassIdIn, dolAmnesval, 
           {valt !== '' && <SparaMeny typ="planering" s={s} amneId={valt} kor={kor} meddela={meddela} />}
         </div>
       </div>
-      {valt !== '' && <AmnePanel key={valt} s={s} id={valt} kor={kor} setVald={setVald} hopp={hopp} />}
+      {valt !== '' && <AmnePanel key={valt} s={s} id={valt} kor={kor} setVald={setVald} hopp={hopp} oppnaPaKortrad />}
     </>
   );
 }
@@ -7145,7 +7208,7 @@ function KalenderVy({ s, onOppnaLektion, kor, kontext, onKontext }: {
   const perDatum = useMemo(() => handelserPerDatum(filtrerade), [filtrerade]);
   const klasserMedPlan = useMemo(() => {
     const ids = new Set(handelser.flatMap((h) => h.klassIds ?? [h.klassId]));
-    return s.klasser.filter((k) => ids.has(k.id));
+    return sorteraKlasser(s.klasser.filter((k) => ids.has(k.id)));
   }, [s.klasser, handelser]);
   const amnenMedPlan = useMemo(() => [...new Set(handelser.map((h) => h.amnesNamn))], [handelser]);
 
