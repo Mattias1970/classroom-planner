@@ -1,0 +1,236 @@
+/**
+ * Del 281 · Mobilvyn: dagens pass med det läraren behöver när lektionen börjar — vad som ska stå på tavlan
+ * (BAM med klockslag), vad klassen och planeringsgrupperna ska göra och vilka elever som ska få extra startstöd —
+ * samt larmen fem minuter före start och slut, och en kort resultatöversikt per klass och ämne.
+ *
+ * Allt räknas ur planeringen i stunden: inget av det sparas. Startstödet är eleverna i resultatgruppen Riskzon
+ * (Trendkluster) i lektionens ämne.
+ */
+import { amnesForkortning } from './amnen.js';
+import { lektionensBam } from './bammall.js';
+import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
+import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
+import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
+import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, hamtaGruppLektion } from './planeringsgrupp.js';
+import type { ResultatKalla } from './resultat.js';
+import { amnesPlanFor, elevIKlassen, hamtaLektionsplan, kortetPassarRaden, lektionsNamn } from './struktur.js';
+import type { Struktur } from './typer.js';
+
+// ── Inställningar ────────────────────────────────────────────────────────────────────────────────────────
+
+export interface MobilInstallningar {
+  /** Larm före lektionens start, och hur många minuter före. */
+  start: boolean; minStart: number;
+  /** Larm före lektionens slut, och hur många minuter före. */
+  slut: boolean; minSlut: number;
+  /** Visa tavlan (BAM) när larmet går. */
+  visaTavla: boolean;
+  /** Visa namnen på eleverna som ska få startstöd. */
+  visaNamn: boolean;
+  /** Håll skärmen tänd så länge mobilvyn är öppen. */
+  vaken: boolean;
+}
+export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true };
+export const MOBIL_MIN_MINUTER = 1;
+export const MOBIL_MAX_MINUTER = 30;
+
+/** Sparade inställningar gjorda hela: okända fält får standardvärdet och minuterna hålls inom 1–30. */
+export function mobilInstallningar(v: unknown): MobilInstallningar {
+  const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<Record<keyof MobilInstallningar, unknown>>;
+  const bool = (k: keyof MobilInstallningar) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (MOBIL_STANDARD[k] as boolean));
+  const min = (k: 'minStart' | 'minSlut') => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.max(MOBIL_MIN_MINUTER, Math.min(MOBIL_MAX_MINUTER, Math.round(o[k] as number))) : MOBIL_STANDARD[k]);
+  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken') };
+}
+
+// ── Dagens pass ──────────────────────────────────────────────────────────────────────────────────────────
+
+export interface MobilGrupp {
+  namn: string;
+  /** Antal elever i gruppen på det här passet. */
+  antal: number;
+  arbete: string;
+  /** Klassens innehåll som extra, eller null. */
+  extra: string | null;
+  /** Gruppens egna tider — bara när gruppen har en egen BAM (annars följer den klassens). */
+  tider: string[] | null;
+}
+export interface MobilPass {
+  /** 'datum|ämne|start|grupp' — larmens och visningens nyckel. */
+  nyckel: string;
+  datum: string; start: string; slut: string;
+  klassId: string; klassNamn: string;
+  amneId: string | null; amnesNamn: string;
+  /** 'halvklass, grupp A' eller null. */
+  marke: string | null;
+  lektion: string;
+  /** 'Teori', 'Laboration', 'Prov', 'Diagnos' eller 'Lektion'. */
+  typ: string;
+  /** Överst på tavlan: 'Ma 08:30–09:40'. */
+  tavelRubrik: string;
+  /** Lektionens delar med klockslag: '08:30–08:40 Läxförhör'. */
+  tavla: string[];
+  /** Klassens uppgifter: 'ETT 1–12 · TVÅ 13–24 · TRE 25–30'. */
+  arbete: string;
+  laxa: string | null;
+  grupper: MobilGrupp[];
+  /** Eleverna i Riskzon i ämnet (Trendkluster) som har passet — de som ska få extra startstöd. */
+  startstod: Array<{ elevId: string; namn: string }>;
+  /** Passet har ingen planering. */
+  oplanerad: boolean;
+}
+
+const TYPNAMN: Record<string, string> = { regular: 'Teori', laboration: 'Laboration', exam: 'Prov', test: 'Diagnos' };
+const har = (t: string | undefined | null): t is string => typeof t === 'string' && t.trim() !== '';
+
+function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
+  const grund: MobilPass = {
+    nyckel: `${h.datum}|${h.amneId ?? h.amnesNamn}|${h.start}|${h.grupp ?? ''}`, datum: h.datum, start: h.start, slut: h.slut,
+    klassId: h.klassId, klassNamn: h.klassNamn, amneId: h.amneId ?? null, amnesNamn: h.amnesNamn,
+    marke: h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null, lektion: h.amneId === undefined ? 'Stödtid' : 'Ingen planering', typ: 'Lektion',
+    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], arbete: '', laxa: null, grupper: [], startstod: [], oplanerad: h.amneId !== undefined,
+  };
+  const amne = s.amnen.find((a) => a.id === h.amneId);
+  if (amne === undefined) return grund;
+  // Startstödet gäller ämnet, också när passet saknar planering
+  const klasser = new Set(h.klassIds ?? [h.klassId]);
+  const risk = new Set([...klasser].flatMap((k) => eleverIResultatgrupp(s, k, 'riskzon', amne.id)));
+  const startstod = s.elever
+    .filter((e) => risk.has(e.id) && elevIKlassen(e, h.datum) && (h.grupp === undefined || e.grupp === h.grupp))
+    .map((e) => ({ elevId: e.id, namn: e.namn })).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+  const bok = s.bocker.find((b) => b.id === amne.bokId);
+  const ap = amnesPlanFor(s, amne.id, idag, false);
+  const plan = ap === null ? [] : h.grupp === 'B' ? ap.b : ap.a;
+  const r = h.lektionsIndex === undefined ? undefined : plan[h.lektionsIndex];
+  if (bok === undefined || r === undefined || h.oplanerad === true) return { ...grund, startstod };
+  // Planeringens rad avgör vad passet är; ett lektionskort som heter något annat hör inte till lektionen (Del 274)
+  const kortet = hamtaLektionsplan(s, amne.id, h.lektionsIndex!);
+  const lp = kortetPassarRaden(r.lektion, kortet?.avsnittText?.trim() ?? '') ? kortet : null;
+  const namn = `${lektionsNamn(r.lektion, lp).replace(/^🧪\s*/u, '')}${r.lektion.del > 1 ? ` · del ${r.lektion.del}` : ''}`;
+  const tider = (delar: Parameters<typeof tavelTidslinje>[3]) => tavelTidslinje(r.lektion, h.start, h.slut, delar).map((x) => `${x.start}–${x.slut} ${x.namn}`);
+  const klassens = lektionensBam(s, amne.namn, h.datum, r.lektion.typ, lp?.bam, { bokId: bok.id, kapitel: r.kapitel, avsnitt: r.lektion.avsnitt });
+  const nivaer = effektivaNivaer(r.lektion, lp);
+  const etikett = (i: 1 | 2 | 3) => (i === 1 ? bok.nivaer.niva1 : i === 2 ? bok.nivaer.niva2 : bok.nivaer.niva3);
+  const uppgift = (i: 1 | 2 | 3) => (i === 1 ? nivaer.niva1 : i === 2 ? nivaer.niva2 : nivaer.niva3);
+  const arbete = ([1, 2, 3] as const).filter((i) => har(uppgift(i))).map((i) => `${etikett(i)} ${uppgift(i).trim()}`).join(' · ');
+  const radNyckel = r.nyckel ?? `i:${h.lektionsIndex!}`;
+  const grupper: MobilGrupp[] = [];
+  for (const g of amnetsGrupper(s, amne.id)) {
+    const antal = gruppensElever(s, g, amne.id).filter((e) => elevIKlassen(e, h.datum) && (h.grupp === undefined || e.grupp === h.grupp)).length;
+    if (antal === 0) continue;
+    const arb = gruppensArbete(hamtaGruppLektion(s, g.id, amne.id, radNyckel)?.arbete, nivaer, bok.nivaer);
+    const gb = gruppensBam(s, g, amne, { datum: h.datum, nyckel: radNyckel, typ: r.lektion.typ }, klassens);
+    grupper.push({ namn: g.namn, antal, arbete: arb.arbete, extra: arb.extra, tider: gb.kalla === 'klassen' ? null : tider(gb.delar) });
+  }
+  return {
+    ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), arbete,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, startstod, oplanerad: false,
+  };
+}
+
+/**
+ * Lärarens pass en dag, i tidsordning. Ett helklasspass i ett halvklassämne står en gång per grupp i kalendern —
+ * har grupperna samma pass och samma lektion blir det ett pass här.
+ */
+export function mobilDag(s: Struktur, skolarId: string, datum: string, idag: string = datum): MobilPass[] {
+  const handelser = kalenderHandelser(s, skolarId, idag).filter((h) => h.datum === datum);
+  const pass = handelser.map((h) => ({ h, p: passFor(s, h, idag) }));
+  const ut: MobilPass[] = [];
+  for (const { h, p } of pass) {
+    const tvilling = h.grupp === undefined ? undefined : pass.find((x) => x.h !== h && x.h.grupp !== undefined && x.h.grupp !== h.grupp
+      && x.h.start === h.start && x.h.slut === h.slut && h.amneId !== undefined && x.h.amneId === h.amneId && x.p.lektion === p.lektion && x.p.typ === p.typ);
+    if (tvilling === undefined) { ut.push(p); continue; }
+    if (h.grupp !== 'A') continue;
+    // Helklass: en rad, med båda gruppernas elever
+    const { grupp: _g, ...hel } = h; void _g;
+    ut.push(passFor(s, hel, idag));
+  }
+  return ut.sort((a, b) => a.start.localeCompare(b.start) || a.klassNamn.localeCompare(b.klassNamn, 'sv', { numeric: true }) || a.amnesNamn.localeCompare(b.amnesNamn, 'sv'));
+}
+
+// ── Larm ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface MobilLarm {
+  /** 'passets nyckel|start' eller '…|slut'. */
+  nyckel: string;
+  passNyckel: string;
+  typ: 'start' | 'slut';
+  /** Klockslaget då larmet går, 'HH:MM'. */
+  tid: string;
+}
+
+const tillMinuter = (t: string): number => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const tillTid = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/** Klockslaget ett antal minuter före (aldrig före midnatt). */
+export function minuterFore(tid: string, minuter: number): string {
+  return tillTid(Math.max(0, tillMinuter(tid) - minuter));
+}
+
+/** Dagens larm i tidsordning: före start och före slut på varje pass, enligt inställningarna. */
+export function mobilLarm(pass: readonly MobilPass[], inst: MobilInstallningar): MobilLarm[] {
+  const ut: MobilLarm[] = [];
+  for (const p of pass) {
+    if (inst.start) ut.push({ nyckel: `${p.nyckel}|start`, passNyckel: p.nyckel, typ: 'start', tid: minuterFore(p.start, inst.minStart) });
+    if (inst.slut) ut.push({ nyckel: `${p.nyckel}|slut`, passNyckel: p.nyckel, typ: 'slut', tid: minuterFore(p.slut, inst.minSlut) });
+  }
+  return ut.sort((a, b) => a.tid.localeCompare(b.tid) || a.typ.localeCompare(b.typ) || a.nyckel.localeCompare(b.nyckel));
+}
+
+/**
+ * Larmet som ska gå nu: det senaste vars klockslag har passerats de senaste `fonster` minuterna och som inte redan
+ * har visats. Ett larm som missades med mer än så (appen var stängd) går inte i efterhand.
+ */
+export function larmAttVisa(larm: readonly MobilLarm[], nu: string, visade: readonly string[], fonster = 3): MobilLarm | null {
+  const n = tillMinuter(nu);
+  const aktuella = larm.filter((l) => !visade.includes(l.nyckel) && tillMinuter(l.tid) <= n && n < tillMinuter(l.tid) + fonster);
+  return aktuella.length === 0 ? null : aktuella[aktuella.length - 1];
+}
+
+/** Passet som pågår eller kommer härnäst (det första som inte har slutat), eller null när dagen är slut. */
+export function mobilNastaPass(pass: readonly MobilPass[], nu: string): MobilPass | null {
+  return pass.find((p) => p.slut > nu) ?? null;
+}
+
+// ── Resultat ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface MobilResultat {
+  laxforhor: { snitt: number | null; antal: number };
+  exit: { snitt: number | null; antal: number };
+  /** Resultatgrupperna (Trendkluster) med eleverna och deras tre senaste resultat i procent, äldst först. */
+  kluster: Array<{ kluster: Kluster; namn: string; elever: Array<{ elevId: string; namn: string; senaste: number[] }> }>;
+  /** De senaste testen med klassens snitt i procent, nyast först. */
+  senaste: Array<{ prov: string; kalla: ResultatKalla; datum: string; snitt: number; antal: number }>;
+}
+
+const KLUSTERORDNING: Kluster[] = ['riskzon', 'ojamn', 'stabil', 'stigande'];
+
+/** Resultaten för en klass i ett ämne, i den form mobilvyn visar dem. Beskriver resultaten — drar inga slutsatser. */
+export function mobilResultat(s: Struktur, klassId: string, amneId: string): MobilResultat {
+  const iKlassen = new Set(s.elever.filter((e) => e.klassId === klassId).map((e) => e.id));
+  const rader = (s.resultat ?? []).filter((r) => iKlassen.has(r.elevId) && r.amneId === amneId && r.maxPoang > 0);
+  const procent = (r: { poang: number; maxPoang: number }) => (r.poang / r.maxPoang) * 100;
+  const typ = (r: (typeof rader)[number]): ResultatKalla => r.inkluderadSom ?? r.kalla;
+  const snitt = (xs: number[]) => (xs.length === 0 ? null : Math.round(xs.reduce((a, b) => a + b, 0) / xs.length));
+  const per = (k: ResultatKalla) => {
+    const urval = rader.filter((r) => typ(r) === k);
+    return { snitt: snitt(urval.map(procent)), antal: new Set(urval.map((r) => `${r.prov}|${r.datum}`)).size };
+  };
+  const test = new Map<string, { prov: string; kalla: ResultatKalla; datum: string; varden: number[] }>();
+  for (const r of rader) {
+    const k = `${typ(r)}|${r.prov}|${r.datum}`;
+    const t = test.get(k) ?? { prov: r.prov, kalla: typ(r), datum: r.datum, varden: [] };
+    t.varden.push(procent(r)); test.set(k, t);
+  }
+  const grupper = trendKluster(s, { klassId, amneId });
+  return {
+    laxforhor: per('socrative-laxforhor'), exit: per('socrative-exit'),
+    kluster: KLUSTERORDNING.map((k) => ({
+      kluster: k, namn: KLUSTER_NAMN[k],
+      elever: (grupper.find((g) => g.kluster === k)?.elever ?? []).map((e) => ({
+        elevId: e.id, namn: e.namn,
+        senaste: rader.filter((r) => r.elevId === e.id).sort((a, b) => a.datum.localeCompare(b.datum) || (a.tid ?? '').localeCompare(b.tid ?? '')).slice(-3).map((r) => Math.round(procent(r))),
+      })).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true })),
+    })),
+    senaste: [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv')).slice(0, 5)
+      .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length })),
+  };
+}

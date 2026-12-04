@@ -50,6 +50,8 @@ import {
 } from '@planner/kernel';
 import { anonymtLage, exportJson, importJson, lasInstallning, lasStruktur, prenumereraStruktur, sparaInstallning, sparaStruktur, LAGRINGSGRANS_TECKEN, useAnonymt, useSparfel } from './store.js';
 import { AnonymtBand, AnonymtKnapp, useFilsparr } from './Anonymt.js';
+import { Mobil } from './mobil/Mobil.js';
+import { useMobilLage } from './mobil/lage.js';
 import { RapportdesignVy, MallRendering, Trendsteg } from './rapportdesign.js';
 import { MagmaImport } from './MagmaImport.js';
 import { ImportFragor, type VantandeImport } from './ImportFragor.js';
@@ -209,9 +211,12 @@ export function App() {
   const [filter, setFilter] = useState<Filter>(() => ({ klassId: s.klasser[0]?.id ?? '', skolarId: s.skolar[0]?.id ?? '', amneId: '', periodText: '', sok: '' }));
   // Del 279: när läget byts töms sökfältet (ett riktigt namn kan stå där) och meddelandet
   const efterAnonymtByte = () => { setFilter((f) => ({ ...f, sok: '' })); setMsgRa(''); };
+  // Del 281 · mobilvyn visas i en smal skärm, eller när läraren väljer den
+  const lage = useMobilLage();
   const verktyg = (
     <>
       <AnonymtKnapp efterByte={efterAnonymtByte} />
+      <button className="btn sec" aria-label="Visa mobilvyn" title="Visa appen som i telefonen: översikt, dagens pass, resultat och larm före lektionernas start och slut" onClick={() => lage.satt('mobil')}>📱 Mobilvy</button>
       <button className="btn sec" onClick={angra} title="Ångra den senaste ändringen — upp till 20 steg bakåt. Kortkommando: Ctrl+Z">↩ Ångra</button>
       <select aria-label="Färgtema" className="tema-valj" value={tema} onChange={(e) => setTema(e.target.value)} title="Färgtema">
         <option value="varm">🎨 Varm</option>
@@ -278,6 +283,15 @@ export function App() {
     return ut.slice(0, 8);
   }, [s, filter.klassId]);
 
+  if (lage.mobil) {
+    return (
+      <div className="studio" key={anonymt ? 'anonymt' : 'namn'}>
+        <Mobil s={s} msg={msg} efterAnonymtByte={efterAnonymtByte}
+          moln={<GitHubKnappar s={verklig} kor={kor} meddela={setMsg} oppnaDatarepo={() => { lage.satt('dator'); setVy({ typ: 'datarepo' }); }} />}
+          onDator={() => lage.satt('dator')} />
+      </div>
+    );
+  }
   if (layout === 'v3') {
     const struktur = (
       <div className="cols">

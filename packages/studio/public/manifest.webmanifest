@@ -1,0 +1,15 @@
+{
+  "name": "SuperTeach – Classroom Planner",
+  "short_name": "SuperTeach",
+  "description": "Planering, dagens pass, larm före lektionerna och resultat.",
+  "lang": "sv",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3F6FB",
+  "theme_color": "#0B2A5B",
+  "icons": [
+    { "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

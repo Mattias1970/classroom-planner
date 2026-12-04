@@ -1,0 +1,317 @@
+/**
+ * Del 281 · Mobilvyn: appen i en telefonskärm. Tre flikar — Översikt (nästa lektion och larminställningarna),
+ * Idag (dagens pass) och Resultat — och larmvyn som visas av sig själv fem minuter före ett pass börjar och
+ * slutar: tavlan (BAM), klassens och gruppernas arbete och eleverna som ska få extra startstöd.
+ *
+ * Mobilvyn läser bara. Larmen går så länge vyn är öppen i förgrunden; telefonen vibrerar om webbläsaren får.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, sorteraKlasser,
+  type MobilInstallningar, type MobilPass, type Struktur,
+} from '@planner/kernel';
+import { lasInstallning, sparaInstallning } from '../store.js';
+import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
+import { Ikon } from '../v3/ikoner.js';
+import './mobil.css';
+
+type Flik = 'oversikt' | 'idag' | 'resultat';
+type Visning = { passNyckel: string; typ: 'start' | 'slut' | 'visa' };
+
+const DAGAR = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
+const MANADER = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
+const stor = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const tva = (n: number) => String(n).padStart(2, '0');
+/** Datum och klockslag i telefonens lokala tid. */
+function nuLokalt(): { datum: string; tid: string } {
+  const d = new Date();
+  return { datum: `${d.getFullYear()}-${tva(d.getMonth() + 1)}-${tva(d.getDate())}`, tid: `${tva(d.getHours())}:${tva(d.getMinutes())}` };
+}
+const datumText = (datum: string) => { const d = new Date(`${datum}T12:00:00`); return `${stor(DAGAR[d.getDay()])} ${d.getDate()} ${MANADER[d.getMonth()]}`; };
+const kortDag = (datum: string) => { const d = new Date(`${datum}T12:00:00`); return `${DAGAR[d.getDay()].slice(0, 3)} ${d.getDate()}/${d.getMonth() + 1}`; };
+const vibrera = (monster: number[]): boolean => {
+  try { return typeof navigator.vibrate === 'function' && navigator.vibrate(monster); } catch { return false; }
+};
+const VIBRATION = { start: [400, 200, 400], slut: [200, 120, 200, 120, 200] };
+
+function Brytare({ pa, etikett, hjalp, onByte }: { pa: boolean; etikett: string; hjalp: string; onByte: (v: boolean) => void }) {
+  return (
+    <button type="button" className={`mb-brytare${pa ? ' pa' : ''}`} role="switch" aria-checked={pa} aria-label={etikett} title={hjalp} onClick={() => onByte(!pa)}><span /></button>
+  );
+}
+
+function Minuter({ varde, etikett, onByte }: { varde: number; etikett: string; onByte: (v: number) => void }) {
+  return (
+    <span className="mb-minuter" role="group" aria-label={etikett}>
+      <button type="button" aria-label={`Färre minuter: ${etikett}`} title="En minut mindre" disabled={varde <= MOBIL_MIN_MINUTER} onClick={() => onByte(varde - 1)}>−</button>
+      <b aria-live="polite">{varde} min</b>
+      <button type="button" aria-label={`Fler minuter: ${etikett}`} title="En minut mer" disabled={varde >= MOBIL_MAX_MINUTER} onClick={() => onByte(varde + 1)}>+</button>
+    </span>
+  );
+}
+
+/** Tavlan: det som ska skrivas upp, med ämne och tid överst. `fran` = bara delarna som inte har slutat vid det klockslaget. */
+function Tavla({ pass, rubrik, fran }: { pass: MobilPass; rubrik: string; fran?: string }) {
+  const rader = fran === undefined ? pass.tavla : pass.tavla.filter((r) => r.slice(6, 11) > fran);
+  return (
+    <section className="mb-tavla" aria-label={rubrik}>
+      <small>{rubrik}</small>
+      <b className="mb-tavla-rubrik">{pass.tavelRubrik}</b>
+      {rader.length > 0
+        ? <ul>{rader.map((r) => <li key={r}><span>{r.slice(0, 5)}</span><span>{r.slice(12)}</span></li>)}</ul>
+        : <p>{pass.oplanerad ? 'Passet har ingen planering.' : 'Inga delar kvar.'}</p>}
+      {pass.laxa !== null && <p className="mb-tavla-laxa"><b>Läxa</b> · {pass.laxa}</p>}
+    </section>
+  );
+}
+
+function Larmvy({ pass, typ, nu, inst, nasta, onKlar, onSlut }: {
+  pass: MobilPass; typ: Visning['typ']; nu: string; inst: MobilInstallningar; nasta: MobilPass | null; onKlar: () => void; onSlut?: () => void;
+}) {
+  const kvar = (till: string) => Math.max(0, Number(till.slice(0, 2)) * 60 + Number(till.slice(3, 5)) - (Number(nu.slice(0, 2)) * 60 + Number(nu.slice(3, 5))));
+  const besked = typ === 'start' ? `Börjar om ${kvar(pass.start)} min` : typ === 'slut' ? `Slutar om ${kvar(pass.slut)} min` : `${pass.start}–${pass.slut}`;
+  return (
+    <div className={`mb-larm mb-larm-${typ}`} role="dialog" aria-modal="true" aria-label={typ === 'slut' ? 'Lektionen slutar snart' : typ === 'start' ? 'Lektionen börjar snart' : 'Lektionen'}>
+      <header>
+        <span className="mb-larm-besked"><Ikon.klocka storlek={18} /> {besked}</span>
+        <h1>{pass.klassNamn} {pass.amnesNamn}</h1>
+        <p>{typ === 'slut' ? `Slutar ${pass.slut}` : `${pass.start}–${pass.slut}`} · {pass.lektion}{pass.typ !== 'Lektion' ? ` · ${pass.typ.toLowerCase()}` : ''}{pass.marke !== null ? ` · ${pass.marke}` : ''}</p>
+      </header>
+      <div className="mb-larm-innehall">
+        {typ === 'slut'
+          ? <Tavla pass={pass} rubrik="Kvar på tavlan" fran={nu} />
+          : inst.visaTavla && <Tavla pass={pass} rubrik="Skriv på tavlan" />}
+        {typ !== 'slut' && (pass.arbete !== '' || pass.grupper.length > 0) && (
+          <section className="mb-kort" aria-label="Grupperna">
+            <h2>Grupperna</h2>
+            {pass.arbete !== '' && <div className="mb-grupp"><b>Klassen</b><p>{pass.arbete}</p></div>}
+            {pass.grupper.map((g) => (
+              <div className="mb-grupp" key={g.namn}>
+                <b>{g.namn} · {g.antal} {g.antal === 1 ? 'elev' : 'elever'}</b>{g.tider !== null && <span className="mb-marke">egen BAM</span>}
+                <p>{g.arbete !== '' ? g.arbete : '—'}</p>
+                {g.extra !== null && <p className="mb-mut">Extra: {g.extra}</p>}
+                {g.tider !== null && <small>{g.tider.join(' · ')}</small>}
+              </div>
+            ))}
+          </section>
+        )}
+        {typ !== 'slut' && pass.startstod.length > 0 && (
+          <section className="mb-startstod" aria-label="Extra startstöd">
+            <b>Ge extra startstöd</b>
+            <small>Riskzon i {pass.amnesNamn}</small>
+            {inst.visaNamn
+              ? <ul>{pass.startstod.map((e) => <li key={e.elevId}>{e.namn}</li>)}</ul>
+              : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · namnen är dolda</p>}
+          </section>
+        )}
+        {typ === 'slut' && nasta !== null && (
+          <section className="mb-kort" aria-label="Nästa lektion">
+            <h2>Nästa lektion</h2>
+            <p><b>{nasta.start}–{nasta.slut} · {nasta.klassNamn} {nasta.amnesNamn}</b><br />{nasta.lektion}</p>
+            {inst.start && <small>Larm {minuterFore(nasta.start, inst.minStart)}</small>}
+          </section>
+        )}
+        <div className="mb-knapprad">
+          {onSlut !== undefined && <button type="button" className="mb-knapp sek" title="Visa det som visas när lektionen snart slutar" onClick={onSlut}>Visa slutlarmet</button>}
+          <button type="button" className="mb-knapp" title="Stäng och gå till dagens pass" onClick={onKlar}>Klar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
+  /** Strukturen som visas — i anonymt läge kopian med elevernas namn utbytta. */
+  s: Struktur;
+  /** Knapparna för GitHub (hämta data till telefonen). */
+  moln?: React.ReactNode;
+  msg?: string;
+  /** Byt till datorversionen. */
+  onDator: () => void;
+  efterAnonymtByte?: (pa: boolean) => void;
+  /** Datum och klockslag — telefonens klocka om inget anges (testerna anger sin egen). */
+  klocka?: () => { datum: string; tid: string };
+}) {
+  const las = klocka ?? nuLokalt;
+  const [nu, setNu] = useState(las);
+  const [flik, setFlikRa] = useState<Flik>(() => lasInstallning<Flik>('cp.mobil.flik', 'oversikt'));
+  const setFlik = (f: Flik) => { setFlikRa(f); sparaInstallning('cp.mobil.flik', f); };
+  const [inst, setInstRa] = useState<MobilInstallningar>(() => mobilInstallningar(lasInstallning<unknown>('cp.mobil.larm', null)));
+  const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
+  const [visning, setVisning] = useState<Visning | null>(null);
+  const [besked, setBesked] = useState('');
+  const visade = useRef<{ datum: string; nycklar: string[] }>({ datum: '', nycklar: [] });
+
+  const skolarId = (s.skolar.find((la) => la.start <= nu.datum && nu.datum <= la.slut) ?? s.skolar[0])?.id ?? '';
+  const pass = useMemo(() => (skolarId === '' ? [] : mobilDag(s, skolarId, nu.datum)), [s, skolarId, nu.datum]);
+  const larm = useMemo(() => mobilLarm(pass, inst), [pass, inst]);
+  const nasta = mobilNastaPass(pass, nu.tid);
+
+  // Klockan: var tionde sekund, och direkt när vyn kommer tillbaka i förgrunden
+  useEffect(() => {
+    const ticka = () => setNu((f) => { const n = las(); return n.datum === f.datum && n.tid === f.tid ? f : n; });
+    const t = window.setInterval(ticka, 10_000);
+    document.addEventListener('visibilitychange', ticka);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', ticka); };
+  }, [las]);
+
+  // Larmet: när klockslaget har passerats vibrerar telefonen och lektionen visas — en gång per larm
+  useEffect(() => {
+    if (visade.current.datum !== nu.datum) {
+      // Det som redan har visats i dag minns appen också över en omladdning
+      const sparat = lasInstallning<{ datum: string; nycklar: string[] }>('cp.mobil.visade', { datum: '', nycklar: [] });
+      visade.current = { datum: nu.datum, nycklar: sparat.datum === nu.datum && Array.isArray(sparat.nycklar) ? sparat.nycklar : [] };
+    }
+    const l = larmAttVisa(larm, nu.tid, visade.current.nycklar);
+    if (l === null) return;
+    visade.current.nycklar = [...visade.current.nycklar, l.nyckel];
+    sparaInstallning('cp.mobil.visade', visade.current);
+    vibrera(VIBRATION[l.typ]);
+    setVisning({ passNyckel: l.passNyckel, typ: l.typ });
+  }, [larm, nu.datum, nu.tid]);
+
+  // Skärmen hålls tänd så länge vyn är öppen (om webbläsaren kan)
+  const [vakenStatus, setVakenStatus] = useState<'pa' | 'av' | 'saknas'>('av');
+  useEffect(() => {
+    type Las = { release: () => Promise<void> };
+    const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Las> } }).wakeLock;
+    if (!inst.vaken) { setVakenStatus('av'); return undefined; }
+    if (wl === undefined) { setVakenStatus('saknas'); return undefined; }
+    let las2: Las | null = null; let slut = false;
+    const ta = () => { if (document.visibilityState !== 'visible') return; wl.request('screen').then((x) => { if (slut) { void x.release(); return; } las2 = x; setVakenStatus('pa'); }).catch(() => setVakenStatus('av')); };
+    ta();
+    document.addEventListener('visibilitychange', ta);
+    return () => { slut = true; document.removeEventListener('visibilitychange', ta); if (las2 !== null) void las2.release().catch(() => {}); };
+  }, [inst.vaken]);
+
+  const testaLarm = useCallback(() => {
+    const p = nasta ?? pass[0];
+    const vibrerade = vibrera(VIBRATION.start);
+    setBesked(vibrerade ? '' : 'Den här webbläsaren vibrerade inte — larmet visas ändå på skärmen.');
+    if (p === undefined) { setBesked(`Inga pass i dag att visa.${vibrerade ? '' : ' Webbläsaren vibrerade inte.'}`); return; }
+    setVisning({ passNyckel: p.nyckel, typ: 'start' });
+  }, [nasta, pass]);
+
+  // ── Resultat: klass och ämne ──
+  const klasser = useMemo(() => sorteraKlasser(s.klasser), [s.klasser]);
+  const [klassId, setKlassIdRa] = useState<string>(() => lasInstallning<string>('cp.mobil.klass', ''));
+  const [amneId, setAmneIdRa] = useState<string>(() => lasInstallning<string>('cp.mobil.amne', ''));
+  const valdKlass = klasser.find((k) => k.id === klassId) ?? klasser.find((k) => k.id === nasta?.klassId) ?? klasser[0];
+  const amnen = useMemo(() => (valdKlass === undefined ? [] : s.amnen.filter((a) => amnetGallerKlass(a, valdKlass.id)).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'))), [s.amnen, valdKlass]);
+  const valtAmne = amnen.find((a) => a.id === amneId) ?? amnen.find((a) => a.id === nasta?.amneId) ?? amnen.find((a) => (s.resultat ?? []).some((r) => r.amneId === a.id)) ?? amnen[0];
+  const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id)), [s, valdKlass, valtAmne]);
+  const [oppet, setOppet] = useState<string | null>('riskzon');
+
+  const visat = visning === null ? undefined : pass.find((p) => p.nyckel === visning.passNyckel);
+  const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
+  const skarm = typeof window !== 'undefined' ? `${window.innerWidth} × ${window.innerHeight}` : '';
+
+  return (
+    <div className="mb" data-flik={flik}>
+      <main className="mb-sida">
+        <AnonymtBand efterByte={efterAnonymtByte} />
+        {msg !== undefined && msg !== '' && <p className="status" role="status">{msg}</p>}
+        {besked !== '' && <p className="status warn" role="status">{besked}</p>}
+
+        {flik === 'oversikt' && (<>
+          <header className="mb-rubrik"><small>{datumText(nu.datum)}</small><h1>Översikt</h1></header>
+          {nasta !== null ? (
+            <section className="mb-nasta" aria-label="Nästa lektion">
+              <span className="mb-larm-besked"><Ikon.klocka storlek={18} /> {nasta.start <= nu.tid ? 'Pågår nu' : `Nästa lektion${inst.start ? ` · larm ${minuterFore(nasta.start, inst.minStart)}` : ''}`}</span>
+              <b>{nasta.klassNamn} {nasta.amnesNamn}</b>
+              <p>{nasta.start}–{nasta.slut} · {nasta.lektion}</p>
+              <button type="button" className="mb-knapp ljus" title="Visa vad som ska stå på tavlan, vad grupperna ska göra och vilka som ska få startstöd" onClick={() => setVisning({ passNyckel: nasta.nyckel, typ: 'visa' })}>Visa tavlan och grupperna</button>
+            </section>
+          ) : (
+            <section className="mb-kort" aria-label="Nästa lektion"><h2>{pass.length === 0 ? 'Inga lektioner i dag' : 'Dagens lektioner är slut'}</h2><p className="mb-mut">{pass.length === 0 ? 'Schemat har inga pass den här dagen.' : `${pass.length} pass i dag.`}</p></section>
+          )}
+
+          <section className="mb-kort" aria-label="Larm i mobilen">
+            <h2>Larm i mobilen</h2>
+            <p className="mb-mut">Mobilen vibrerar och visar lektionen. Larmen går när appen är öppen på skärmen.</p>
+            <div className="mb-rad"><span>Före start</span><Minuter varde={inst.minStart} etikett="minuter före start" onByte={(v) => setInst({ minStart: v })} /><Brytare pa={inst.start} etikett="Larm före lektionens start" hjalp="Vibrera och visa lektionen före passets start" onByte={(v) => setInst({ start: v })} /></div>
+            <div className="mb-rad"><span>Före slut</span><Minuter varde={inst.minSlut} etikett="minuter före slut" onByte={(v) => setInst({ minSlut: v })} /><Brytare pa={inst.slut} etikett="Larm före lektionens slut" hjalp="Vibrera och visa det som är kvar före passets slut" onByte={(v) => setInst({ slut: v })} /></div>
+            <div className="mb-rad"><span>Visa tavlan (BAM) vid larm</span><Brytare pa={inst.visaTavla} etikett="Visa tavlan vid larm" hjalp="Visa lektionens delar med klockslag när larmet går" onByte={(v) => setInst({ visaTavla: v })} /></div>
+            <div className="mb-rad"><span>Visa namn på startstöd</span><Brytare pa={inst.visaNamn} etikett="Visa namn på startstöd" hjalp="Av: bara antalet elever visas, om skärmen syns för eleverna" onByte={(v) => setInst({ visaNamn: v })} /></div>
+            <div className="mb-rad"><span>Skärmen tänd när appen är öppen</span><Brytare pa={inst.vaken} etikett="Skärmen tänd när appen är öppen" hjalp="Håller skärmen tänd så att larmen kan gå — drar mer batteri" onByte={(v) => setInst({ vaken: v })} /></div>
+            <p className="mb-mut" aria-label="Skärmens status">{vakenStatus === 'pa' ? 'Skärmen hålls tänd.' : vakenStatus === 'saknas' ? 'Den här webbläsaren kan inte hålla skärmen tänd.' : inst.vaken ? 'Skärmen hålls tänd när appen syns.' : 'Skärmen släcks som vanligt — då går inga larm.'}</p>
+            <button type="button" className="mb-knapp sek" title="Vibrera och visa larmet för nästa pass, för att prova" onClick={testaLarm}>Testa larmet</button>
+          </section>
+
+          <section className="mb-kort" aria-label="Data och visning">
+            <h2>Data och visning</h2>
+            <p className="mb-mut">Mobilen läser bara. Hämta det senaste från GitHub när planeringen har ändrats på datorn.</p>
+            {moln !== undefined && <div className="mb-moln">{moln}</div>}
+            <div className="mb-knapprad">
+              <AnonymtKnapp efterByte={efterAnonymtByte} />
+              <button type="button" className="mb-knapp sek" title="Visa appen som på datorn — för att fylla i GitHub-nyckeln eller ändra i planeringen" onClick={onDator}>Visa datorversionen</button>
+            </div>
+            <p className="mb-mut" aria-label="Skärmens storlek">Skärm: {skarm} punkter</p>
+          </section>
+        </>)}
+
+        {flik === 'idag' && (<>
+          <header className="mb-rubrik"><small>{datumText(nu.datum)} · {pass.length} pass</small><h1>Idag</h1></header>
+          {pass.length === 0 && <section className="mb-kort"><p className="mb-mut">Inga pass i dag.</p></section>}
+          {pass.map((p) => {
+            const tider = larmtider(p);
+            const lage = p.slut <= nu.tid ? 'varit' : p === nasta ? 'nasta' : '';
+            return (
+              <button type="button" key={p.nyckel} className={`mb-pass ${lage}`} aria-label={`${p.start}–${p.slut} ${p.klassNamn} ${p.amnesNamn}`} title="Visa tavlan, grupperna och startstödet" onClick={() => setVisning({ passNyckel: p.nyckel, typ: 'visa' })}>
+                <span className="mb-pass-tid"><b>{p.start}–{p.slut}</b>{lage === 'nasta' && <span className="mb-marke">{p.start <= nu.tid ? 'Pågår' : 'Nästa'}</span>}<small>{p.typ}{p.marke !== null ? ` · ${p.marke}` : ''}</small></span>
+                <span className="mb-pass-namn">{p.klassNamn} {p.amnesNamn}</span>
+                <span>{p.lektion}</span>
+                <small>{[tider.length > 0 ? `Larm ${tider.join(' och ')}` : null, p.grupper.length > 0 ? `${p.grupper.length === 1 ? p.grupper[0].namn : `${p.grupper.length} grupper`} med eget arbete` : null, p.startstod.length > 0 ? `${p.startstod.length} startstöd` : null].filter((x) => x !== null).join(' · ')}</small>
+              </button>
+            );
+          })}
+        </>)}
+
+        {flik === 'resultat' && (<>
+          <header className="mb-rubrik"><small>Läxförhör och exit tickets</small><h1>Resultat</h1></header>
+          <div className="mb-val">
+            <label>Klass<select aria-label="Klass" title="Välj klass" value={valdKlass?.id ?? ''} onChange={(e) => { setKlassIdRa(e.target.value); sparaInstallning('cp.mobil.klass', e.target.value); }}>{klasser.map((k) => <option key={k.id} value={k.id}>{k.namn}</option>)}</select></label>
+            <label>Ämne<select aria-label="Ämne" title="Välj ämne" value={valtAmne?.id ?? ''} onChange={(e) => { setAmneIdRa(e.target.value); sparaInstallning('cp.mobil.amne', e.target.value); }}>{amnen.map((a) => <option key={a.id} value={a.id}>{a.namn}</option>)}</select></label>
+          </div>
+          {resultat === null || (resultat.senaste.length === 0) ? (
+            <section className="mb-kort"><p className="mb-mut">Inga resultat är inlästa för {valdKlass?.namn ?? 'klassen'}{valtAmne !== undefined ? ` i ${valtAmne.namn}` : ''}.</p></section>
+          ) : (<>
+            <div className="mb-nyckeltal">
+              <section className="mb-kort" aria-label="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></section>
+              <section className="mb-kort" aria-label="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></section>
+            </div>
+            <section className="mb-kort" aria-label="Trendkluster">
+              <h2>Trendkluster</h2>
+              {resultat.kluster.map((k) => (
+                <div key={k.kluster} className="mb-kluster">
+                  <button type="button" className="mb-klusterrad" aria-expanded={oppet === k.kluster} disabled={k.elever.length === 0} title={k.elever.length === 0 ? 'Inga elever i gruppen' : 'Visa eleverna och deras tre senaste resultat'} onClick={() => setOppet(oppet === k.kluster ? null : k.kluster)}>
+                    <span className={`mb-prick mb-prick-${k.kluster}`} /><span>{k.namn}</span><b>{k.elever.length}</b><Ikon.pil storlek={18} className={oppet === k.kluster ? 'vand' : ''} />
+                  </button>
+                  {oppet === k.kluster && k.elever.length > 0 && (
+                    <ul aria-label={`Elever i ${k.namn}`}><li className="mb-mut">De tre senaste resultaten</li>{k.elever.map((e) => <li key={e.elevId}><span>{e.namn}</span><span>{e.senaste.map((x) => `${x} %`).join(' · ')}</span></li>)}</ul>
+                  )}
+                </div>
+              ))}
+            </section>
+            <section className="mb-kort" aria-label="Senaste test">
+              <h2>Senaste test</h2>
+              <ul className="mb-test">{resultat.senaste.map((t) => <li key={`${t.kalla}|${t.prov}|${t.datum}`}><span>{TYPNAMN[t.kalla]} {t.prov} · {kortDag(t.datum)}</span><b>{t.snitt} %</b></li>)}</ul>
+            </section>
+          </>)}
+        </>)}
+      </main>
+
+      <nav className="mb-nav" aria-label="Mobilmeny">
+        <button type="button" aria-current={flik === 'oversikt' ? 'page' : undefined} title="Nästa lektion och larminställningarna" onClick={() => setFlik('oversikt')}><Ikon.hus storlek={22} /><span>Översikt</span></button>
+        <button type="button" aria-current={flik === 'idag' ? 'page' : undefined} title="Dagens pass" onClick={() => setFlik('idag')}><Ikon.kalender storlek={22} /><span>Idag</span></button>
+        <button type="button" aria-current={flik === 'resultat' ? 'page' : undefined} title="Resultat per klass och ämne" onClick={() => setFlik('resultat')}><Ikon.staplar storlek={22} /><span>Resultat</span></button>
+      </nav>
+
+      {visning !== null && visat !== undefined && (
+        <Larmvy pass={visat} typ={visning.typ} nu={nu.tid} inst={inst} nasta={pass.find((p) => p.start >= visat.slut) ?? null}
+          onKlar={() => { setVisning(null); setFlik('idag'); }}
+          onSlut={visning.typ === 'slut' ? undefined : () => setVisning({ passNyckel: visat.nyckel, typ: 'slut' })} />
+      )}
+    </div>
+  );
+}

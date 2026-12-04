@@ -1,0 +1,117 @@
+/* Del 281 · Mobilvyn — ritad för 360–412 punkters bredd (Samsung S24 Ultra: 384 × 832). Träffytor minst 44 punkter. */
+.mb { --mb-marin: #0B2A5B; --mb-bla: #1F5EFF; --mb-bla-ljus: #E8EFFF; --mb-yta: #F3F6FB; --mb-ram: #E1E7F0; --mb-text: #1B2A41; --mb-mut: #5A6880;
+  min-height: 100vh; min-height: 100dvh; background: var(--mb-yta); color: var(--mb-text); font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 15px; line-height: 1.4; }
+.mb * { box-sizing: border-box; }
+.mb-sida { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(84px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.mb-rubrik small { display: block; font-size: 13px; font-weight: 600; color: var(--mb-mut); }
+.mb-rubrik h1 { margin: 2px 0 0; font-size: 24px; font-weight: 700; }
+.mb h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.mb p { margin: 0; }
+.mb-mut { font-size: 13px; color: var(--mb-mut); }
+.mb-kort { background: #fff; border: 1px solid var(--mb-ram); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.mb .status { margin: 0; font-size: 14px; }
+.mb .status.anonymt-band { border-radius: 12px; }
+
+/* Nästa lektion */
+.mb-nasta { background: var(--mb-marin); color: #fff; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.mb-nasta > b { font-size: 20px; margin-top: 4px; }
+.mb-nasta > p { color: #E4ECFA; }
+.mb-nasta .mb-knapp { margin-top: 10px; }
+.mb-larm-besked { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #C9D8FF; }
+
+/* Knappar */
+.mb-knapp { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--mb-marin); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.mb-knapprad .mb-knapp { flex: 1 1 140px; }
+.mb-knapp.ljus { background: #fff; color: var(--mb-marin); }
+.mb-knapp.sek { background: var(--mb-bla-ljus); color: var(--mb-marin); border: 1px solid var(--mb-bla); }
+.mb-knapprad { display: flex; flex-wrap: wrap; gap: 10px; }
+.mb-knapprad .btn { min-height: 44px; flex: 1 1 140px; border-radius: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.mb-moln { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.mb-moln button, .mb-moln .btn { min-height: 44px; }
+
+/* Inställningar */
+.mb-rad { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.mb-rad > span:first-child { flex: 1; min-width: 0; font-weight: 500; }
+.mb-brytare { flex: none; width: 52px; height: 44px; border: 0; padding: 0; background: transparent; cursor: pointer; display: flex; align-items: center; }
+.mb-brytare span { width: 52px; height: 30px; border-radius: 15px; background: #8A96A8; position: relative; transition: background .15s; }
+.mb-brytare span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 12px; background: #fff; transition: left .15s; }
+.mb-brytare.pa span { background: var(--mb-bla); }
+.mb-brytare.pa span::after { left: 25px; }
+.mb-minuter { flex: none; display: flex; align-items: center; }
+.mb-minuter button { width: 44px; height: 44px; border: 1px solid var(--mb-ram); border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 20px; cursor: pointer; }
+.mb-minuter button:disabled { opacity: .4; }
+.mb-minuter b { width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Idag */
+.mb-pass { text-align: left; background: #fff; border: 1px solid var(--mb-ram); border-radius: 16px; padding: 14px 16px; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 44px; }
+.mb-pass.nasta { border: 2px solid var(--mb-bla); }
+.mb-pass.varit { opacity: .6; }
+.mb-pass-tid { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.mb-pass-tid small { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--mb-mut); }
+.mb-pass-namn { font-size: 18px; font-weight: 700; margin-top: 2px; }
+.mb-pass > small { margin-top: 4px; font-size: 13px; color: var(--mb-mut); }
+.mb-marke { font-size: 12px; font-weight: 700; color: var(--mb-marin); background: var(--mb-bla-ljus); border-radius: 999px; padding: 3px 10px; }
+
+/* Resultat */
+.mb-val { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mb-val label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--mb-mut); }
+.mb-val select { height: 44px; border: 1px solid var(--mb-ram); border-radius: 12px; background: #fff; color: var(--mb-text); font: inherit; font-weight: 600; padding: 0 10px; }
+.mb-nyckeltal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.mb-nyckeltal .mb-kort { gap: 0; }
+.mb-nyckeltal small { font-size: 13px; color: var(--mb-mut); }
+.mb-nyckeltal b { font-size: 24px; }
+.mb-kluster + .mb-kluster { border-top: 1px solid var(--mb-ram); }
+.mb-klusterrad { width: 100%; min-height: 48px; border: 0; padding: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; display: flex; align-items: center; gap: 10px; text-align: left; }
+.mb-klusterrad > span:nth-child(2) { flex: 1; font-weight: 600; }
+.mb-klusterrad:disabled { cursor: default; color: var(--mb-mut); }
+.mb-klusterrad svg { color: var(--mb-mut); transition: transform .15s; }
+.mb-klusterrad svg.vand { transform: rotate(180deg); }
+.mb-prick { flex: none; width: 12px; height: 12px; border-radius: 6px; }
+.mb-prick-riskzon { background: #B42318; } .mb-prick-ojamn { background: #D97706; } .mb-prick-stabil { background: #1F5EFF; } .mb-prick-stigande { background: #7AD39B; }
+.mb-kluster ul, .mb-test { list-style: none; margin: 0 0 8px; padding: 10px 12px; background: var(--mb-yta); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; }
+.mb-kluster li, .mb-test li { display: flex; gap: 8px; }
+.mb-kluster li > span:first-child, .mb-test li > span:first-child { flex: 1; min-width: 0; font-weight: 600; }
+.mb-kluster li > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mb-test { background: transparent; padding: 0; margin: 0; }
+.mb-test li > span:first-child { font-weight: 400; }
+
+/* Menyn längst ner */
+.mb-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #fff; border-top: 1px solid var(--mb-ram); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.mb-nav button { height: 64px; border: 0; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--mb-mut); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.mb-nav button[aria-current="page"] { color: var(--mb-bla); }
+
+/* Larmvyn */
+.mb-larm { position: fixed; inset: 0; z-index: 50; background: var(--mb-yta); overflow-y: auto; }
+.mb-larm header { background: var(--mb-marin); color: #fff; padding: 18px 16px 16px; }
+.mb-larm-slut header { background: #7A3E00; }
+.mb-larm-slut .mb-larm-besked { color: #FFE2B8; }
+.mb-larm h1 { margin: 6px 0 0; font-size: 26px; font-weight: 700; }
+.mb-larm header p { color: #E4ECFA; }
+.mb-larm-innehall { max-width: 520px; margin: 0 auto; padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.mb-tavla { background: #1B2A41; color: #fff; border-radius: 16px; padding: 14px 16px; }
+.mb-tavla small { display: block; font-size: 13px; font-weight: 600; color: #C9D8FF; }
+.mb-tavla-rubrik { display: block; margin-top: 2px; font-size: 20px; font-variant-numeric: tabular-nums; }
+.mb-tavla ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 10px; row-gap: 6px; }
+.mb-tavla li { display: contents; }
+.mb-tavla li span:first-child { color: #C9D8FF; font-variant-numeric: tabular-nums; }
+.mb-tavla li span:last-child { font-weight: 600; }
+.mb-tavla > p { margin-top: 8px; }
+.mb-tavla-laxa { padding-top: 8px; border-top: 1px solid #45556E; }
+.mb-grupp + .mb-grupp { padding-top: 10px; border-top: 1px solid var(--mb-ram); }
+.mb-grupp .mb-marke { margin-left: 8px; }
+.mb-grupp small { display: block; font-size: 13px; color: var(--mb-mut); }
+.mb-startstod { background: #FFF4E0; border: 1px solid #F2C98A; border-radius: 16px; padding: 12px 16px; color: #6B3700; }
+.mb-startstod b, .mb-startstod small { display: block; }
+.mb-startstod small { font-size: 13px; }
+.mb-startstod ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mb-startstod li { background: #fff; border: 1px solid #F2C98A; border-radius: 999px; padding: 6px 14px; font-weight: 600; color: var(--mb-text); }
+.mb-startstod p { margin-top: 8px; font-weight: 600; color: var(--mb-text); }
+/* Märket för anonymt läge ligger ovanför menyn i mobilen */
+.mb .anonymt-marke { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+/* GitHub i mobilen: bara Hämta. Mobilen läser bara — Spara härifrån kunde lägga en äldre kopia över det som
+   sparats från datorn — och knappen fyller raden i stället för att tränga ut sidan på bredden */
+.mb-moln .gh-synk { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.mb-moln .gh-knappar { display: flex; flex-wrap: wrap; gap: 8px; }
+.mb-moln .gh-knapp { min-height: 44px; flex: 1 1 140px; white-space: normal; font-size: 15px; font-weight: 700; border-radius: 12px; }
+.mb-moln .gh-knapp:first-child, .mb-moln .gh-versioner { display: none; }
+.mb-moln .gh-status { white-space: normal; text-align: left; font-size: 13px; }
