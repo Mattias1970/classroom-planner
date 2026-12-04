@@ -1540,3 +1540,9 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .hjalptext { position: fixed; z-index: 2000; max-width: 360px; padding: 9px 13px; background: #1c2430; color: #fff; border-radius: 9px; font-size: 14px; line-height: 1.4; font-weight: 500; box-shadow: 0 8px 24px rgba(10, 15, 30, .35); pointer-events: none; white-space: pre-line; }
 .hjalptext[hidden] { display: none; }
 @media print { .hjalptext { display: none; } }
+
+/* Del 269 · Använd kapitlet i andra klasser */
+.kap-klasser { margin: 8px 0 4px; }
+.kap-klasser-ruta { margin-top: 8px; padding: 12px 14px; border: 1px solid #9bbcf0; border-left: 5px solid #2f6fd0; border-radius: 10px; background: #f4f8ff; display: grid; gap: 8px; }
+.kap-klasser-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.kap-klasser-lista label { font-weight: normal; cursor: pointer; }

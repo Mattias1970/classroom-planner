@@ -694,7 +694,8 @@ export function foljPlanering(s: Struktur, malAmneId: string, kallAmneId: string
       const typ: UtkastKort['typ'] = eget?.typ ?? (r.lektion.typ === 'exam' ? 'prov' : r.lektion.typ === 'test' ? 'diagnos' : r.lektion.typ === 'repetition' ? 'ovning' : 'lektion');
       // Veckovis: målets eget prov ligger kvar — källans provkort hoppas över
       if (malHarProv && typ === 'prov') continue;
-      u.egna.push({ id, rubrik: r.lektion.avsnitt, typ, ...(r.lektion.genomgang !== '—' ? { beskrivning: r.lektion.genomgang } : {}) });
+      // Del 269: en kopia (del 3, del 4 …) behåller bokens innehåll också i klassen som följer
+      u.egna.push({ id, rubrik: r.lektion.avsnitt, typ, ...(r.lektion.genomgang !== '—' ? { beskrivning: r.lektion.genomgang } : {}), ...(eget?.kopia !== undefined ? { kopia: eget.kopia } : {}) });
       egnaKort += 1;
       const bas: LektionsDetaljer = {
         ...(r.lektion.begrepp !== '—' ? { begreppText: r.lektion.begrepp } : {}),
@@ -1854,4 +1855,125 @@ export function taBortSchemaAktivitet(s: Struktur, skolarId: string, id: string,
   if (akt === undefined) throw new Error('Aktiviteten finns inte.');
   const ny = taBortAktivitet(la, id, idag);
   return bytAktiviteter(s, skolarId, ny, akt, idag, false);
+}
+
+// ── Del 269 · Ett kapitels planering används i en annan klass ──────────────────
+
+export interface KapitelIKlass {
+  s: Struktur;
+  kapitel: number;
+  /** Något ändrades i målklassens planering. */
+  andrad: boolean;
+  /** Varför inget lades in (när `andrad` är false). */
+  orsak: 'lika' | 'genomfort' | 'saknas' | null;
+  /** Kapitlets kommande lektioner i målklassen efter överföringen: antal, första och sista pass. */
+  lektioner: number;
+  fran: string | null;
+  till: string | null;
+  /** Källans lektioner som målklassen redan har gjort — de hoppas över och ändras inte. */
+  redanGjorda: number;
+  /** Lektioner som inte fanns bland målklassens kommande lektioner (nya delar, egna moment). */
+  nya: number;
+  /** Målklassens kommande kapitellektioner som inte finns i källans planering — de tas bort. */
+  borttagna: number;
+  /** Lektionskort (genomgång, filmer, läxa, exit ticket, BAM …) som följde med. */
+  kort: number;
+}
+
+/** Lektionskortets delar som hör till klassen och därför inte följer med till en annan klass. */
+const KLASSENS_EGNA = ['id', 'amneId', 'lektionsIndex', 'klar', 'laxforhorRum', 'anteckning'] as const;
+
+/**
+ * Lägger in källämnets planering av ett kapitel i målämnet (samma ämne och bok, annan klass): lektionernas
+ * ordning, antal delar, egna moment och lektionskort — utlagda på **målklassens egna pass**. Målklassens
+ * lektioner som har varit ändras aldrig; lektioner den redan har gjort hoppas över. Kapitlet ligger kvar där
+ * det ligger i målklassens planering, och allt annat (andra kapitel, egna prov och diagnoser, laborationer)
+ * står kvar. Socrative-rum och anteckningar är klassens egna och följer inte med.
+ */
+export function anvandKapitelIKlass(s: Struktur, kallAmneId: string, malAmneId: string, kapitel: number, idag: string): KapitelIKlass {
+  const kalla = hittaAmne(s, kallAmneId);
+  const mal = hittaAmne(s, malAmneId);
+  if (mal.id === kalla.id) throw new Error('Välj en annan klass.');
+  if (mal.bokId === undefined || mal.bokId !== kalla.bokId) throw new Error('Klasserna måste använda samma bok i ämnet.');
+  const bok = s.bocker.find((b) => b.id === mal.bokId);
+  if (bok === undefined) throw new Error('Ämnet saknar bok.');
+  const kallPlan = amnesPlanFor(s, kallAmneId, idag, false)?.a ?? [];
+  const kallK = kallPlan.map((r, i) => ({ r, i })).filter((x) => x.r.kapitel === kapitel && x.r.nyckel !== undefined && !arLab(x.r.nyckel) && !arPass(x.r.nyckel));
+  if (kallK.length === 0) throw new Error(`Kapitel ${kapitel} ligger inte i planeringen.`);
+  const malPlan = (amnesPlanFor(s, malAmneId, idag, false)?.a ?? []).filter((r) => r.nyckel !== undefined && !arLab(r.nyckel) && !arPass(r.nyckel));
+  const tom = (orsak: KapitelIKlass['orsak'], redanGjorda = 0): KapitelIKlass => ({ s, kapitel, andrad: false, orsak, lektioner: 0, fran: null, till: null, redanGjorda, nya: 0, borttagna: 0, kort: 0 });
+
+  const gjorda = new Set(malPlan.filter((r) => r.datum !== null && r.datum < idag).map((r) => r.nyckel!));
+  const kommande = malPlan.filter((r) => r.datum !== null && r.datum >= idag);
+  const malK = kommande.filter((r) => r.kapitel === kapitel);
+  if (malK.length === 0) return tom(malPlan.some((r) => r.kapitel === kapitel) ? 'genomfort' : 'saknas');
+  const fran = kommande[0].datum!;
+
+  // Källans lektioner översatta till målklassens nycklar: bokens rader har samma nyckel, allt annat blir egna kort
+  const malBok = new Set(bokensRader(s, malAmneId).map((r) => r.nyckel));
+  const iBoken = bokLektioner(bok);
+  const u0 = utkastFranPlan(s, malAmneId, fran, idag, mal.planFranUtkast?.namn ?? `Kapitel ${kapitel}`);
+  const fasta = fastaKortFran(s, malAmneId, fran, idag);
+  const fastaNycklar = new Set(fasta.values());
+  const egna = [...u0.egna];
+  const detaljer: Record<string, LektionsDetaljer> = {};
+  const nyK: string[] = []; let redanGjorda = 0;
+  // Egna kort som målklassen redan har i kapitlet (från en tidigare överföring eller egna): samma rubrik, sort och
+  // bokdel räknas som samma lektion, så att ett nytt tryck inte byter ut dem mot kopior
+  const signatur = (k: Pick<UtkastKort, 'rubrik' | 'typ' | 'kopia'>) => `${k.rubrik}|${k.typ}|${k.kopia === undefined ? '' : `${k.kopia.kapitel}:${k.kopia.lektionId}:${k.kopia.del}`}`;
+  const malEgna = new Map((mal.planFranUtkast?.egna ?? []).map((k) => [`u:${k.id}`, k]));
+  const lediga = malPlan.filter((r) => r.kapitel === kapitel && malEgna.has(r.nyckel!)).map((r) => ({ nyckel: r.nyckel!, sig: signatur(malEgna.get(r.nyckel!)!) }));
+  for (const { r, i } of kallK) {
+    let nyckel = r.nyckel!;
+    if (!malBok.has(nyckel)) {
+      const eget = kalla.planFranUtkast?.egna.find((x) => `u:${x.id}` === nyckel);
+      const bokens = eget?.kopia ?? (r.lektion.id > 0 && iBoken.some((x) => x.kapitel === r.kapitel && x.lektion.id === r.lektion.id && x.lektion.avsnitt === r.lektion.avsnitt) ? { kapitel: r.kapitel, lektionId: r.lektion.id, del: r.lektion.del } : undefined);
+      const kort: UtkastKort = {
+        id: `k${kapitel}-${nyckel.replace(/[^a-z0-9]/gi, '-')}`, rubrik: r.lektion.avsnitt, typ: eget?.typ === 'lab' ? 'lektion' : eget?.typ ?? TYP_UR_LEKTION[r.lektion.typ] ?? 'lektion',
+        ...(bokens !== undefined ? { kopia: bokens } : r.lektion.genomgang !== '—' && r.lektion.genomgang !== '' ? { beskrivning: r.lektion.genomgang } : {}),
+      };
+      const j = lediga.findIndex((x) => x.sig === signatur(kort));
+      if (j !== -1) { nyckel = lediga[j].nyckel; lediga.splice(j, 1); }
+      else {
+        nyckel = `u:${kort.id}`;
+        if (!gjorda.has(nyckel) && !egna.some((x) => x.id === kort.id)) egna.push(kort);
+      }
+    }
+    if (gjorda.has(nyckel)) { redanGjorda += 1; continue; }
+    const lp = hamtaLektionsplan(s, kallAmneId, i);
+    if (lp !== null) {
+      const d = Object.fromEntries(Object.entries(lp).filter(([k]) => !(KLASSENS_EGNA as readonly string[]).includes(k))) as LektionsDetaljer;
+      if (Object.keys(d).length > 0) detaljer[nyckel] = d;
+    }
+    if (!fastaNycklar.has(nyckel)) nyK.push(nyckel);          // målklassens fasta kort ligger kvar på sitt datum
+  }
+
+  // Kapitlet ligger kvar där det ligger i målklassens kö; lektionerna före och efter behåller sin ordning
+  const kapitelAv = new Map(malPlan.map((r) => [r.nyckel!, r.kapitel]));
+  const fria = u0.teori.filter((n) => !fastaNycklar.has(n));
+  const forst = fria.findIndex((n) => kapitelAv.get(n) === kapitel);
+  const gamlaK = fria.filter((n) => kapitelAv.get(n) === kapitel);
+  const ovriga = fria.filter((n) => kapitelAv.get(n) !== kapitel);
+  const plats = forst === -1 ? 0 : fria.slice(0, forst).filter((n) => kapitelAv.get(n) !== kapitel).length;
+  const ko = [...ovriga.slice(0, plats), ...nyK, ...ovriga.slice(plats)];
+  const nya = nyK.filter((n) => !gamlaK.includes(n)).length;
+  const borttagna = gamlaK.filter((n) => !nyK.includes(n)).length;
+  const sammaOrdning = nya === 0 && borttagna === 0 && gamlaK.every((n, j) => n === nyK[j]);
+  // Lektionskort som redan är likadana räknas inte som en ändring
+  const malIndex = new Map(malPlan.map((r) => [r.nyckel!, (amnesPlanFor(s, malAmneId, idag, false)?.a ?? []).findIndex((x) => x.nyckel === r.nyckel)]));
+  const andradeKort = Object.entries(detaljer).filter(([n, d]) => {
+    const j = malIndex.get(n);
+    const nu = j === undefined || j === -1 ? null : hamtaLektionsplan(s, malAmneId, j);
+    return Object.entries(d).some(([k, v]) => JSON.stringify((nu as Record<string, unknown> | null)?.[k]) !== JSON.stringify(v));
+  });
+  if (sammaOrdning && andradeKort.length === 0) return tom('lika', redanGjorda);
+
+  const teori = laggUtTeori(s, malAmneId, fran, ko, fasta, idag);
+  const u: PlanFranUtkast = { ...u0, teori, egna, ...(Object.keys(detaljer).length > 0 || u0.detaljer !== undefined ? { detaljer: { ...(u0.detaljer ?? {}), ...detaljer } } : {}) };
+  const ut = tillampaUtkast(s, malAmneId, u, idag);
+  const efter = (amnesPlanFor(ut, malAmneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kapitel && r.datum !== null && r.datum >= idag && r.nyckel !== undefined && !arLab(r.nyckel) && !arPass(r.nyckel));
+  return {
+    s: ut, kapitel, andrad: true, orsak: null, lektioner: efter.length, fran: efter[0]?.datum ?? null, till: efter[efter.length - 1]?.datum ?? null,
+    redanGjorda, nya, borttagna, kort: andradeKort.length,
+  };
 }

@@ -16,6 +16,7 @@ import React, { useMemo, useState } from 'react';
 import { amnesKallor, amnetGallerKlass, flyttaAvsnittEfter, flyttaKortTill, frageKort, planForAmne, radensKapitel, vagTillProvet, vagTypNamn, type Struktur, type VagBox, type VagLektion } from '@planner/kernel';
 import { flyttaMedFragor } from '../flytt.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from '../AntalLektioner.js';
+import { KapitelTillKlasser } from '../KapitelTillKlasser.js';
 import { lasStruktur } from '../store.js';
 import { Ikon, amnesIkon } from './ikoner.js';
 import { DataSaknas, Kort, Kpi, type Filter, type V3Vy } from './Skal.js';
@@ -163,6 +164,7 @@ export function Amnessida({ s, amneNamn, filter, setVy, planering, oppnaLektion,
               : <div className="v3-kedja-kort prov saknas" role="listitem"><b>🏆 Prov</b><small>inte planerat än — lägg till en egen rad i planeringen</small></div>}
           </div>
           {kor !== undefined && <p className="v3-kedja-tips">✋ Dra en ruta och släpp den på en annan — då läggs avsnittet till höger om den. <b>✏</b> i rutans nedre högra hörn ändrar hur många lektioner avsnittet har, också när det är gjort. Enstaka lektioner flyttas, kopieras, läggs till och tas bort i 🃏 Kortrad och 📋 Lektionsplan längre ner. Ångra med ↩ eller Ctrl+Z.</p>}
+          {kor !== undefined && <KapitelTillKlasser s={s} amneId={amne.id} kapitel={vag.kapitelNr} kapitelNamn={vag.kapitelNamn} idag={idag} kor={kor} />}
           {vald !== null && <VagInfo box={vald} nivaer={vag.nivaer} onStang={() => setValdBox(null)} oppna={oppnaLektion === undefined ? undefined : (i) => oppnaLektion(amne.id, i)} />}
         </Kort>
       )}
