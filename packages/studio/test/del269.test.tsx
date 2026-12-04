@@ -72,7 +72,8 @@ describe('Del 269 · 📤 Använd kapitlet i andra klasser', () => {
     return s;
   }
   const panel = () => q('[aria-label="Använd kapitel 3 i andra klasser"]')!;
-  const lista = () => [...panel().querySelectorAll('li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+  // Del 273 · raden om klassens grupper står under varje klass — här läses klassens egen rad
+  const lista = () => [...panel().querySelectorAll('li')].map((li) => `${li.querySelector('label')!.textContent}${li.querySelector('label + span')!.textContent}`.replace(/\s+/g, ' ').trim());
 
   it('panelen visar vad som händer i varje klass innan något ändras', async () => {
     const s = await oppna();

@@ -519,9 +519,32 @@ export interface LektionsPlan {
   provlappOmfang?: string;
 }
 
+/**
+ * Del 273 · En planeringsgrupp: en eller flera av klassens elever som följer klassens lektioner (samma lektioner
+ * och datum) men kan ha egen BAM och eget arbete. Gruppen gäller i alla klassens ämnen; `perAmne` lägger till
+ * eller tar bort elever i ett enskilt ämne.
+ */
+export interface PlaneringsGrupp {
+  id: string;
+  klassId: string;
+  /** Lärarens namn på gruppen — syns också i gruppens dokument. */
+  namn: string;
+  elevIds: string[];
+  /** Per ämne: elever som är med bara där (`med`) eller inte är med just där (`utan`). */
+  perAmne?: Record<string, { med?: string[]; utan?: string[] }>;
+  /** Gruppens BAM-mall per ämne och lektionstyp, från och med ett datum. */
+  bamVal?: GruppBamVal[];
+}
+export interface GruppBamVal { amneId: string; typ: BamTyp; mallId: string; fran: string }
+/** Del 273 · Gruppens egna delar och eget arbete på en lektion (lektionens nyckel i planeringen). */
+export interface GruppLektion { gruppId: string; amneId: string; nyckel: string; bam?: BamDel[]; arbete?: string }
+
 export interface Struktur {
   /** Del 272 · Vikarieplaneringen: lärarens egna texter per dag och pass ('datum|ämne|start|grupp'), 'datum|obs' och 'intro'. */
   vikarieTexter?: Record<string, string>;
+  /** Del 273 · Planeringsgrupper per klass, och gruppernas egna delar och arbete per lektion. */
+  planeringsGrupper?: PlaneringsGrupp[];
+  gruppLektioner?: GruppLektion[];
   /** Del 265 · BAM-mallar per ämnesgrupp, och vilken som gäller från vilket datum. */
   bamMallar?: BamMall[];
   bamVal?: BamVal[];

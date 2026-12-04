@@ -5,7 +5,8 @@
  * klass redan har gjort ändras inte. Allt görs i ett steg som går att ångra.
  */
 import { useMemo, useState } from 'react';
-import { anvandKapitelIKlass, foljbaraAmnen, type KapitelIKlass, type Struktur } from '@planner/kernel';
+import { anvandKapitelIKlass, foljbaraAmnen, gruppensElever, klassensGrupper, kopieraGruppLektioner, type KapitelIKlass, type Struktur } from '@planner/kernel';
+import { GruppRedigering } from './PlaneringsGrupper.js';
 import { dagOchDatum } from './flytt.js';
 import { lasStruktur } from './store.js';
 
@@ -33,20 +34,27 @@ export function KapitelTillKlasser({ s, amneId, kapitel, kapitelNamn, idag, kor 
 }) {
   const [oppen, setOppen] = useState(false);
   const [bort, setBort] = useState<Set<string>>(new Set());
+  const [nyGrupp, setNyGrupp] = useState<string | null>(null);          // ämnes-id för klassen som får en ny grupp
   const klassNamn = (id: string) => s.klasser.find((k) => k.id === s.amnen.find((a) => a.id === id)?.klassId)?.namn ?? '';
   const har = klassNamn(amneId);
   const andra = useMemo(() => foljbaraAmnen(s, amneId), [s, amneId]);
   // Förhandsvisning: vad som skulle hända i varje klass (ingenting sparas)
   const forhand = useMemo(() => (!oppen ? [] : andra.map((a) => {
-    try { return { amne: a, r: anvandKapitelIKlass(s, amneId, a.id, kapitel, idag), fel: null as string | null }; }
-    catch (e) { return { amne: a, r: null, fel: (e as Error).message }; }
+    // Del 273 · klassens grupper finns automatiskt i planeringen; gruppers eget arbete följer med till grupper med samma namn
+    const grupper = klassensGrupper(s, a.klassId).map((g) => `${g.namn} (${gruppensElever(s, g, a.id).length})`);
+    try {
+      const r = anvandKapitelIKlass(s, amneId, a.id, kapitel, idag);
+      return { amne: a, r, fel: null as string | null, grupper, gruppKopia: kopieraGruppLektioner(r.s, amneId, a.id, kapitel, idag).antal };
+    } catch (e) { return { amne: a, r: null, fel: (e as Error).message, grupper, gruppKopia: 0 }; }
   })), [oppen, andra, s, amneId, kapitel, idag]);
-  const valda = forhand.filter((x) => x.r?.andrad === true && !bort.has(x.amne.id));
+  const kanLaggas = (x: typeof forhand[number]) => x.r !== null && (x.r.andrad || x.gruppKopia > 0);
+  const valda = forhand.filter((x) => kanLaggas(x) && !bort.has(x.amne.id));
+  const gruppText = (x: typeof forhand[number]) => (x.gruppKopia > 0 ? ` · ${ord(x.gruppKopia, 'gruppanpassning', 'gruppanpassningar')} följer med` : '');
 
   const laggIn = () => {
     const namn = valda.map((x) => klassNamn(x.amne.id));
-    if (!window.confirm(`Lägga in ${har}:s planering av kapitel ${kapitel} ${kapitelNamn} i ${namn.join(', ')}?\n\n${valda.map((x) => `• ${klassNamn(x.amne.id)}: ${kapitelIKlassText(x.r!)}`).join('\n')}\n\nLektionerna läggs på varje klass egna pass. Lektioner som har varit ändras inte. Du kan ångra med ↩ eller Ctrl+Z.`)) return;
-    kor(() => valda.reduce((ut, x) => anvandKapitelIKlass(ut, amneId, x.amne.id, kapitel, idag).s, lasStruktur()),
+    if (!window.confirm(`Lägga in ${har}:s planering av kapitel ${kapitel} ${kapitelNamn} i ${namn.join(', ')}?\n\n${valda.map((x) => `• ${klassNamn(x.amne.id)}: ${kapitelIKlassText(x.r!)}${gruppText(x)}`).join('\n')}\n\nLektionerna läggs på varje klass egna pass. Lektioner som har varit ändras inte. Du kan ångra med ↩ eller Ctrl+Z.`)) return;
+    kor(() => valda.reduce((ut, x) => kopieraGruppLektioner(anvandKapitelIKlass(ut, amneId, x.amne.id, kapitel, idag).s, amneId, x.amne.id, kapitel, idag).s, lasStruktur()),
       `Kapitel ${kapitel} ${kapitelNamn} från ${har} är inlagt i ${namn.join(', ')} — på klassernas egna pass. Ångra med ↩ eller Ctrl+Z.`);
     setOppen(false);
   };
@@ -65,7 +73,7 @@ export function KapitelTillKlasser({ s, amneId, kapitel, kapitelNamn, idag, kor 
               <>
                 <ul className="kap-klasser-lista">
                   {forhand.map((x) => {
-                    const kan = x.r?.andrad === true;
+                    const kan = kanLaggas(x);
                     return (
                       <li key={x.amne.id}>
                         <label title={kan ? `Bocka ur för att lämna ${klassNamn(x.amne.id)} som den är` : `Inget att lägga in i ${klassNamn(x.amne.id)}`}>
@@ -73,7 +81,13 @@ export function KapitelTillKlasser({ s, amneId, kapitel, kapitelNamn, idag, kor 
                             onChange={() => setBort((b) => { const n = new Set(b); if (n.has(x.amne.id)) n.delete(x.amne.id); else n.add(x.amne.id); return n; })} />{' '}
                           <b>{klassNamn(x.amne.id)}</b>
                         </label>
-                        <span className={kan ? '' : 'muted'}> — {x.fel !== null ? `✗ ${x.fel}` : kapitelIKlassText(x.r!)}</span>
+                        <span className={kan ? '' : 'muted'}> — {x.fel !== null ? `✗ ${x.fel}` : `${kapitelIKlassText(x.r!)}${gruppText(x)}`}</span>
+                        <div className="small kap-klasser-grupper" aria-label={`Grupper i ${klassNamn(x.amne.id)}`}>
+                          👥 {x.grupper.length === 0 ? 'Inga grupper i klassen.' : `Grupper som finns i planeringen: ${x.grupper.join(', ')} — de följer klassens lektioner med sin egen BAM och sitt eget arbete.`}{' '}
+                          <button type="button" className="linkbtn" aria-expanded={nyGrupp === x.amne.id} title={`Skapa en grupp elever i ${klassNamn(x.amne.id)} — den finns sedan i planeringen och kan få egen BAM och eget arbete`}
+                            onClick={() => setNyGrupp(nyGrupp === x.amne.id ? null : x.amne.id)}>➕ Ny grupp i {klassNamn(x.amne.id)}</button>
+                        </div>
+                        {nyGrupp === x.amne.id && <GruppRedigering s={s} klassId={x.amne.klassId} amneId={x.amne.id} kor={kor} onKlar={() => setNyGrupp(null)} />}
                       </li>
                     );
                   })}

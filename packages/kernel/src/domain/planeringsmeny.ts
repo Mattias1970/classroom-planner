@@ -17,6 +17,7 @@ export const PLANERINGSMENY = {
   anteckningar: 'Anteckningar: egna noteringar om klassen per lektion — vad som hände och vad som behöver följas upp.',
   laborationer: 'Laborationer: listan över laborationer som läggs ut i ordning på halvklasspassen. Lägg till, ändra och byt ordning.',
   diagnoser: 'Diagnosverktyget: välj efter hur många delkapitel en diagnos ska ligga, och om kapitlet ska sluta med en. Diagnoserna läggs på passet efter delkapitlets sista lektion och följer med när lektionerna flyttas.',
+  grupper: 'Planeringsgrupper: en eller flera elever som följer klassens lektioner men har egen BAM och eget arbete. Gruppen kan väljas ur resultatgrupperna, till exempel Riskzon, och varje elevs resultatgrupp syns.',
   bam: 'BAM: lektionens delar i ordning. Här finns listan av BAM-mallar för matematik eller NO-ämnena, och här ställer du in vilken mall som gäller framöver från ett datum. Mallarna kan också laddas på en enskild lektion.',
   provlapp: 'Provlapp: ett blad per prov i planeringen med vad provet omfattar. Kan laddas ner som Word.',
   installningar: 'Schema: ämnets lektionstider i veckan, halvklass och laborationer, perioden i NO-blocket och hur många lektioner varje delkapitel får.',

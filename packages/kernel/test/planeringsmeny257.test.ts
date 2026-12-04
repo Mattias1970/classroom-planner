@@ -11,7 +11,7 @@ describe('Del 257 · PLANERINGSMENY', () => {
     }
   });
   it('alla flikar i ämnets meny finns med', () => {
-    const flikar: PlaneringsMenyval[] = ['planering', 'kortrad', 'tavla', 'detalj', 'oversikt', 'uppgifter', 'begrepp', 'filmer', 'magma', 'anteckningar', 'laborationer', 'provlapp', 'diagnoser', 'bam', 'installningar', 'arsoversikt', 'skrivUt', 'veckaWord', 'kapitelWord', 'pedagogiskPlanering', 'planeringsmall', 'spara', 'hamta', 'kalender'];
+    const flikar: PlaneringsMenyval[] = ['planering', 'kortrad', 'tavla', 'detalj', 'oversikt', 'uppgifter', 'begrepp', 'filmer', 'magma', 'anteckningar', 'laborationer', 'provlapp', 'diagnoser', 'grupper', 'bam', 'installningar', 'arsoversikt', 'skrivUt', 'veckaWord', 'kapitelWord', 'pedagogiskPlanering', 'planeringsmall', 'spara', 'hamta', 'kalender'];
     expect(Object.keys(PLANERINGSMENY).sort()).toEqual([...flikar].sort());
   });
   it('det som saknas står först när valet inte går att använda', () => {

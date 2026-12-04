@@ -313,7 +313,7 @@ describe('Del 268 · Tydliga hjälptexter', () => {
       }
     };
     samla('Lektionsplan');
-    for (const f of ['Kortrad', 'Planeringstavla', 'Detaljplanering', 'Uppgifter', 'Begrepp', 'Filmer', 'Diagnoser', 'BAM', 'Schema']) { await tryck(flik(f)); samla(f); }
+    for (const f of ['Kortrad', 'Planeringstavla', 'Detaljplanering', 'Uppgifter', 'Begrepp', 'Filmer', 'Diagnoser', 'Grupper', 'BAM', 'Schema']) { await tryck(flik(f)); samla(f); }
     expect(utan).toEqual([]);
   });
 });

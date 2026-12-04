@@ -35,6 +35,7 @@ import {
   elevKurva, elevMatris, elevNarvaro, frageKort, gruppSnitt, klassKurva, narvaroKort, periodDelta, sambandNarvaro, sambandsanalys,
   tidPaDagen, tolkaVeckor, trendKluster, veckoSerier, sokElever, lektionsDagar, kortDatum, klassSpridning, spridningsOpacitet,
   elevrapport, elevrapportText, tillfalleEtiketter, normeradSpridning, klusterKurvor, normeraBand, taBortFil, rensaResultat,
+  ledigtGruppnamn, sparaGrupp,
   NORM_BAND, NORM_MAX, amnesKallor, lektionstester, elevLektionstest, larmonster, LARMONSTER_MIN_LEKTIONER, tillfalleKortEtikett, KLUSTER_NAMN, TID_PASS, type Kluster,
   begransaTillElever, elevUrval, klassensElever, type ElevUrvalVal, arSocrative, elevIKlassen, sattElevStatus, rattaNamnordning, slaIhopSakraDubbletter,
   byggSittplatser, foreslaSittplatsDatum, sittplatsAnalys, sparaSittplatsering, taBortSittplatsering, tolkaSlideRutor,
@@ -64,6 +65,7 @@ import { BamRedigering } from './BamRedigering.js';
 import { BamMallar } from './BamMallar.js';
 import { DiagnosVerktyg } from './DiagnosVerktyg.js';
 import { VikarieKnapp } from './VikariePlanering.js';
+import { GrupperPaLektion, PlaneringsGrupper } from './PlaneringsGrupper.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
 import { dagOchDatum, flyttaMedFragor } from './flytt.js';
@@ -1659,7 +1661,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       kor(() => sattPlanFrystTill(lasStruktur(), a.id, idag), `${a.namn}: genomförd planering till och med igår är låst; laborationerna gäller från ${idag}.`);
     }
   }, [a?.id, a?.planFrystTill, a?.laborationsstandard, harPlanering]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'diagnoser' | 'bam'>('planering');
+  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'diagnoser' | 'grupper' | 'bam'>('planering');
   // Del 262 · räknar klicken på fliken Lektionsplan: varje öppning går till aktuell lektion, också när fliken redan är öppen
   const [planOppnad, setPlanOppnad] = useState(0);
   // Om planen krymper (t.ex. laboration borttagen) får detaljindex inte peka utanför
@@ -1705,6 +1707,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
         {halv && <button className={`flik ${flik === 'laborationer' ? 'act' : ''}`} onClick={() => setFlik('laborationer')} disabled={!bok} title={menyBeskrivning('laborationer', !bok ? 'Koppla en bok först' : undefined)}>🧪 Laborationer</button>}
         <button className={`flik ${flik === 'provlapp' ? 'act' : ''}`} onClick={() => setFlik('provlapp')} disabled={!bok} title={menyBeskrivning('provlapp', !bok ? 'Koppla en bok först' : undefined)}>📄 Provlapp</button>
         <button className={`flik ${flik === 'diagnoser' ? 'act' : ''}`} onClick={() => setFlik('diagnoser')} disabled={!bok} title={menyBeskrivning('diagnoser', !bok ? 'Koppla en bok först' : undefined)}>🩺 Diagnoser</button>
+        <button className={`flik ${flik === 'grupper' ? 'act' : ''}`} onClick={() => setFlik('grupper')} title={menyBeskrivning('grupper')}>👥 Grupper</button>
         <button className={`flik ${flik === 'bam' ? 'act' : ''}`} onClick={() => setFlik('bam')} title={menyBeskrivning('bam')}>⏱ BAM</button>
         <button className={`flik ${flik === 'installningar' ? 'act' : ''}`} onClick={() => setFlik('installningar')} title={menyBeskrivning('installningar')}>🗓 Schema</button>
         <button className={`flik ${flik === 'arsoversikt' ? 'act' : ''}`} onClick={() => setFlik('arsoversikt')} title={menyBeskrivning('arsoversikt')}>📊 Årsöversikt</button>
@@ -1769,6 +1772,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       {flik === 'kortrad' && bok && <Kortrad s={s} amneId={a.id} bok={bok} plan={plan} idag={idag} kor={kor} oppnaLektion={oppnaLektion} />}
       {flik === 'tavla' && bok && <PlaneringsTavla s={s} amneId={a.id} bok={bok} kor={kor} idag={idag} />}
       {flik === 'diagnoser' && bok && <DiagnosVerktyg s={s} amneId={a.id} idag={idag} kor={kor} />}
+      {flik === 'grupper' && <PlaneringsGrupper s={s} amneId={a.id} idag={idag} kor={kor} bok={bok ?? undefined} />}
       {flik === 'bam' && <BamMallar s={s} amnesNamn={a.namn} idag={idag} kor={kor} bok={bok} passLangder={[...new Set(a.schema.map((p) => tillMin(p.slut) - tillMin(p.start)))].sort((x, y) => x - y)} />}
       {flik === 'detalj' && bok && <DetaljFlik s={s} amneId={a.id} plan={plan} bok={bok} amnesNamn={a.namn} kor={kor} idx={detaljIdx} setIdx={setDetaljIdx} meddela={(m) => kor(() => lasStruktur(), m)} />}
       {flik === 'detalj' && !bok && <p className="muted">Koppla en bok till ämnet för att använda detaljplaneringen.</p>}
@@ -2204,6 +2208,7 @@ function DetaljFlik({ s, amneId, plan, bok, amnesNamn, kor, idx, setIdx, meddela
             <BamRedigering bam={lp?.bam} standard={bamStandard} onSpara={sattBam} passMinuter={passMinuter}
               mallar={bamGrupp !== null ? bamMallarFor(s, bamGrupp).filter((m) => mallensTyp(m) === lb.typ) : undefined}
               foljer={bamFoljerText(lb)} />
+            {(() => { const am = s.amnen.find((x) => x.id === amneId); return am === undefined ? null : <GrupperPaLektion s={s} amne={am} bok={bok} rad={rad} index={i} klassens={lb} />; })()}
           </div>
         )}
         <SocrativeRumPanel s={s} rum={rum} kor={kor} />
@@ -5318,7 +5323,10 @@ function SuperTeachDashboard({ s: sIn, klassId, klassNamn, amneId, kallor, omfan
                 <div className="rad">
                   <button className="linkbtn st-klusterknapp" disabled={g.elever.length === 0} title="Visa hela gruppen i fokusvyn"
                     onClick={(ev) => { ev.stopPropagation(); fokuseraGrupp(g.elever.map((e) => e.id), KLUSTER_NAMN[g.kluster]); }}><b>{KLUSTER_NAMN[g.kluster]}</b></button>
-                  <span className="spacer" /><small>{g.elever.length} elever{valt ? ' · 👥 valda' : ''}</small></div>
+                  <span className="spacer" /><small>{g.elever.length} elever{valt ? ' · 👥 valda' : ''}</small>
+                  {g.elever.length > 0 && <button className="btn sec sm st-gruppknapp" aria-label={`Gör en planeringsgrupp av ${KLUSTER_NAMN[g.kluster]}`}
+                    title={`Skapa en planeringsgrupp av de ${g.elever.length} eleverna i ${KLUSTER_NAMN[g.kluster]} — gruppen följer klassens lektioner och kan få egen BAM och eget arbete under ämnets flik 👥 Grupper. Ångra med ↩ eller Ctrl+Z`}
+                    onClick={(ev) => { ev.stopPropagation(); const namn = ledigtGruppnamn(lasStruktur(), klassId); kor(() => sparaGrupp(lasStruktur(), { klassId, namn, elevIds: g.elever.map((e) => e.id) }).s, `Planeringsgruppen ”${namn}” är skapad med ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'} ur ${KLUSTER_NAMN[g.kluster]}. Byt namn och ge den egen BAM och eget arbete under ämnets flik 👥 Grupper.`); }}>👥 Planeringsgrupp</button>}</div>
                 <Sparkline serie={g.serie} farg={KLUSTER_FARG[g.kluster]} krav={null} />
                 <div className="st-chips">{g.elever.map((e) => (
                   <button key={e.id} className="st-chip" title={e.namn} onClick={(ev) => { ev.stopPropagation(); setElevId(e.id); }}>{initialer(e.namn)}</button>

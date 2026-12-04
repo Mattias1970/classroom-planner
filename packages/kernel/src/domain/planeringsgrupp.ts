@@ -1,0 +1,272 @@
+/**
+ * Del 273 · Planeringsgrupper. En grupp är en eller flera av klassens elever som följer klassens planering —
+ * samma lektioner och datum — men kan ha **egen BAM** och **eget arbete**. Klassens arbete står då som extra.
+ *
+ * - Gruppen hör till klassen och gäller i alla klassens ämnen; i ett enskilt ämne kan elever läggas till eller
+ *   tas bort (`perAmne`).
+ * - Gruppen kan väljas ur resultatgrupperna (Resultat → Trendkluster, t.ex. Riskzon). Resultatgruppen sparas
+ *   inte: den räknas ur resultaten varje gång, så det syns vilken resultatgrupp varje elev tillhör just nu och
+ *   vilka resultatgrupper som finns i planeringsgruppen.
+ * - Eftersom gruppen följer klassens lektioner finns den automatiskt i varje planering som läggs in i klassen.
+ *
+ * (Ring 1, I2: ren logik.)
+ */
+import { amnesPlanFor, elevernaIKlassen, nyttId } from './struktur.js';
+import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
+import { BAM_TYPNAMN_FLERA, bamGruppFor, bamTypFor, mallensTyp, type LektionensBam } from './bammall.js';
+import { nivaKarta } from './provlapp.js';
+import type { Amne, BamDel, BamMall, BamTyp, Elev, GruppLektion, LektionsTyp, NivaEtiketter, PlaneringsGrupp, Struktur } from './typer.js';
+
+const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+const har = (x: string | undefined | null): x is string => x !== undefined && x !== null && x.trim() !== '' && x.trim() !== '—';
+const unika = (x: string[]) => [...new Set(x)];
+
+/** Klassens grupper i namnordning. */
+export function klassensGrupper(s: Struktur, klassId: string): PlaneringsGrupp[] {
+  return (s.planeringsGrupper ?? []).filter((g) => g.klassId === klassId).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+}
+
+/** Grupperna i ämnets klass. */
+export function amnetsGrupper(s: Struktur, amneId: string): PlaneringsGrupp[] {
+  const a = s.amnen.find((x) => x.id === amneId);
+  return a === undefined ? [] : klassensGrupper(s, a.klassId);
+}
+
+/** Ett ledigt namn för en ny grupp i klassen: 'Grupp 1', 'Grupp 2' … */
+export function ledigtGruppnamn(s: Struktur, klassId: string): string {
+  const namn = new Set(klassensGrupper(s, klassId).map((g) => g.namn.toLowerCase()));
+  for (let i = 1; ; i += 1) if (!namn.has(`grupp ${i}`)) return `Grupp ${i}`;
+}
+
+/** Sparar en grupp (ny eller ändrad): namn och vilka elever som är med i alla ämnen. */
+export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn: string; elevIds: string[] }): { s: Struktur; id: string } {
+  const namn = g.namn.trim();
+  if (namn === '') throw new Error('Ge gruppen ett namn.');
+  if (!s.klasser.some((k) => k.id === g.klassId)) throw new Error('Klassen finns inte.');
+  const iKlassen = new Set(s.elever.filter((e) => e.klassId === g.klassId).map((e) => e.id));
+  const elevIds = unika(g.elevIds).filter((id) => iKlassen.has(id));
+  if (elevIds.length === 0) throw new Error('Välj minst en elev till gruppen.');
+  if (klassensGrupper(s, g.klassId).some((x) => x.id !== g.id && x.namn.toLowerCase() === namn.toLowerCase())) throw new Error(`Klassen har redan en grupp som heter ”${namn}”.`);
+  const alla = s.planeringsGrupper ?? [];
+  const gammal = g.id === undefined ? undefined : alla.find((x) => x.id === g.id);
+  if (g.id !== undefined && gammal === undefined) throw new Error('Gruppen finns inte.');
+  if (gammal !== undefined) {
+    // En elev som nu är med i alla ämnen behöver inte stå som tillagd i ett enskilt ämne
+    const perAmne = Object.fromEntries(Object.entries(gammal.perAmne ?? {})
+      .map(([amneId, v]) => [amneId, { med: (v.med ?? []).filter((id) => !elevIds.includes(id)), utan: (v.utan ?? []).filter((id) => elevIds.includes(id)) }] as const)
+      .filter(([, v]) => v.med.length + v.utan.length > 0));
+    const ny: PlaneringsGrupp = { ...gammal, namn, elevIds, ...(Object.keys(perAmne).length > 0 ? { perAmne } : {}) };
+    if (Object.keys(perAmne).length === 0) delete ny.perAmne;
+    return { s: { ...s, planeringsGrupper: alla.map((x) => (x.id === gammal.id ? ny : x)) }, id: gammal.id };
+  }
+  const id = nyttId('grupp');
+  return { s: { ...s, planeringsGrupper: [...alla, { id, klassId: g.klassId, namn, elevIds }] }, id };
+}
+
+/** Tar bort gruppen och dess egna delar och arbete på lektionerna. */
+export function taBortGrupp(s: Struktur, id: string): Struktur {
+  return { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).filter((g) => g.id !== id), gruppLektioner: (s.gruppLektioner ?? []).filter((x) => x.gruppId !== id) };
+}
+
+const hitta = (s: Struktur, id: string): PlaneringsGrupp => {
+  const g = (s.planeringsGrupper ?? []).find((x) => x.id === id);
+  if (g === undefined) throw new Error('Gruppen finns inte.');
+  return g;
+};
+
+/** Elev-id:n i gruppen — i alla ämnen, eller i ett visst ämne (med ämnets tillägg och undantag). */
+export function gruppensElevIds(g: PlaneringsGrupp, amneId?: string): string[] {
+  if (amneId === undefined) return g.elevIds;
+  const v = g.perAmne?.[amneId];
+  const utan = new Set(v?.utan ?? []);
+  return unika([...g.elevIds.filter((id) => !utan.has(id)), ...(v?.med ?? [])]);
+}
+
+/** Gruppens elever (de som går i klassen nu), i namnordning — i alla ämnen eller i ett visst ämne. */
+export function gruppensElever(s: Struktur, g: PlaneringsGrupp, amneId?: string): Elev[] {
+  const ids = new Set(gruppensElevIds(g, amneId));
+  return elevernaIKlassen(s, g.klassId).filter((e) => ids.has(e.id)).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'));
+}
+
+/** Lägger till eller tar bort en elev i gruppen i **ett** ämne — gruppen i övriga ämnen ändras inte. */
+export function sattGruppElevIAmne(s: Struktur, gruppId: string, amneId: string, elevId: string, med: boolean): Struktur {
+  const g = hitta(s, gruppId);
+  const amne = s.amnen.find((a) => a.id === amneId);
+  if (amne === undefined || amne.klassId !== g.klassId) throw new Error('Ämnet hör inte till gruppens klass.');
+  if (!s.elever.some((e) => e.id === elevId && e.klassId === g.klassId)) throw new Error('Eleven går inte i klassen.');
+  const v = g.perAmne?.[amneId] ?? {};
+  const iGrunden = g.elevIds.includes(elevId);
+  const ny = {
+    med: iGrunden ? (v.med ?? []).filter((id) => id !== elevId) : med ? unika([...(v.med ?? []), elevId]) : (v.med ?? []).filter((id) => id !== elevId),
+    utan: iGrunden ? (med ? (v.utan ?? []).filter((id) => id !== elevId) : unika([...(v.utan ?? []), elevId])) : (v.utan ?? []).filter((id) => id !== elevId),
+  };
+  const perAmne = { ...(g.perAmne ?? {}), [amneId]: ny };
+  if (ny.med.length + ny.utan.length === 0) delete perAmne[amneId];
+  const uppdaterad: PlaneringsGrupp = { ...g, perAmne };
+  if (Object.keys(perAmne).length === 0) delete uppdaterad.perAmne;
+  return { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).map((x) => (x.id === g.id ? uppdaterad : x)) };
+}
+
+/** Grupperna eleven är med i — i alla ämnen eller i ett visst ämne. */
+export function elevensGrupper(s: Struktur, elevId: string, amneId?: string): PlaneringsGrupp[] {
+  const e = s.elever.find((x) => x.id === elevId);
+  return e === undefined ? [] : klassensGrupper(s, e.klassId).filter((g) => gruppensElevIds(g, amneId).includes(elevId));
+}
+
+// ── Resultatgrupper (Resultat → Trendkluster) ─────────────────────────────────────────────────────────────
+
+/** Elevens resultatgrupp i klassen (Trendkluster), räknad på ett ämnes resultat eller på alla ämnen. Elever utan resultat saknas. */
+export function resultatgrupper(s: Struktur, klassId: string, amneId?: string): Map<string, Kluster> {
+  const ut = new Map<string, Kluster>();
+  for (const g of trendKluster(s, { klassId, ...(amneId !== undefined ? { amneId } : {}) })) for (const e of g.elever) ut.set(e.id, g.kluster);
+  return ut;
+}
+
+/** Klassens elever i en resultatgrupp — för att välja en planeringsgrupp ur t.ex. Riskzon. */
+export function eleverIResultatgrupp(s: Struktur, klassId: string, kluster: Kluster, amneId?: string): string[] {
+  return (trendKluster(s, { klassId, ...(amneId !== undefined ? { amneId } : {}) }).find((g) => g.kluster === kluster)?.elever ?? []).map((e) => e.id);
+}
+
+export interface GruppResultat {
+  /** Gruppens elever med resultatgrupp (null = inga resultat i urvalet). */
+  elever: Array<{ elev: Elev; kluster: Kluster | null }>;
+  /** Resultatgrupperna som finns i planeringsgruppen, med antal elever. */
+  antal: Array<{ kluster: Kluster | null; namn: string; antal: number }>;
+  /** 'Riskzon 3 · Stabil 1 · utan resultat 1' */
+  text: string;
+}
+
+/**
+ * Vilken resultatgrupp varje elev i planeringsgruppen tillhör, och vilka resultatgrupper som finns i gruppen.
+ * `iAmne` = gruppens elever i det ämnet (annars gruppen i alla ämnen); `resultatAmne` = ämnet resultaten
+ * räknas på (annars alla ämnen).
+ */
+export function gruppensResultatgrupper(s: Struktur, g: PlaneringsGrupp, iAmne?: string, resultatAmne?: string): GruppResultat {
+  const rg = resultatgrupper(s, g.klassId, resultatAmne);
+  const elever = gruppensElever(s, g, iAmne).map((elev) => ({ elev, kluster: rg.get(elev.id) ?? null }));
+  const ordning: Array<Kluster | null> = ['riskzon', 'ojamn', 'stabil', 'stigande', null];
+  const antal = ordning.map((kluster) => ({ kluster, namn: kluster === null ? 'utan resultat' : KLUSTER_NAMN[kluster], antal: elever.filter((x) => x.kluster === kluster).length })).filter((x) => x.antal > 0);
+  return { elever, antal, text: antal.map((x) => `${x.namn} ${x.antal}`).join(' · ') };
+}
+
+// ── Gruppens BAM ──────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Väljer gruppens BAM-mall för en lektionstyp i ett ämne från och med ett datum (`mallId: null` tar bort valet —
+ * gruppen följer då klassens BAM). Mallen måste höra till ämnets grupp av mallar och till lektionstypen.
+ */
+export function sattGruppBam(s: Struktur, gruppId: string, val: { amneId: string; typ: BamTyp; mallId: string | null; fran: string }): Struktur {
+  const g = hitta(s, gruppId);
+  const amne = s.amnen.find((a) => a.id === val.amneId);
+  if (amne === undefined || amne.klassId !== g.klassId) throw new Error('Ämnet hör inte till gruppens klass.');
+  const ovriga = (g.bamVal ?? []).filter((v) => !(v.amneId === val.amneId && v.typ === val.typ));
+  let bamVal = ovriga;
+  if (val.mallId !== null) {
+    if (!DATUM.test(val.fran)) throw new Error('Välj från vilket datum mallen ska gälla.');
+    const m = (s.bamMallar ?? []).find((x) => x.id === val.mallId);
+    if (m === undefined || m.grupp !== bamGruppFor(amne.namn)) throw new Error('Välj en mall ur ämnets lista.');
+    if (mallensTyp(m) !== val.typ) throw new Error(`”${m.namn}” är en mall för ${BAM_TYPNAMN_FLERA[mallensTyp(m)]} — välj en mall för ${BAM_TYPNAMN_FLERA[val.typ]}.`);
+    bamVal = [...ovriga, { amneId: val.amneId, typ: val.typ, mallId: val.mallId, fran: val.fran }];
+  }
+  const ny: PlaneringsGrupp = { ...g, bamVal };
+  if (bamVal.length === 0) delete ny.bamVal;
+  return { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).map((x) => (x.id === g.id ? ny : x)) };
+}
+
+/** Gruppens egna delar och arbete på en lektion, eller null. */
+export function hamtaGruppLektion(s: Struktur, gruppId: string, amneId: string, nyckel: string): GruppLektion | null {
+  return (s.gruppLektioner ?? []).find((x) => x.gruppId === gruppId && x.amneId === amneId && x.nyckel === nyckel) ?? null;
+}
+
+/**
+ * Sätter gruppens egna delar och/eller eget arbete på en lektion. `undefined` lämnar fältet som det är,
+ * `null` (eller tom text) tar bort det — gruppen följer då sin mall respektive E-nivåns uppgifter igen.
+ */
+export function sattGruppLektion(s: Struktur, v: { gruppId: string; amneId: string; nyckel: string; bam?: BamDel[] | null; arbete?: string | null }): Struktur {
+  hitta(s, v.gruppId);
+  const gammal = hamtaGruppLektion(s, v.gruppId, v.amneId, v.nyckel);
+  const bam = v.bam === undefined ? gammal?.bam : v.bam === null || v.bam.length === 0 ? undefined : v.bam.map((d) => ({ ...d, namn: d.namn.trim(), minuter: Math.max(0, Math.round(d.minuter)) }));
+  const arbete = v.arbete === undefined ? gammal?.arbete : har(v.arbete) ? v.arbete.trim() : undefined;
+  const ovriga = (s.gruppLektioner ?? []).filter((x) => x !== gammal);
+  if (bam === undefined && arbete === undefined) return { ...s, gruppLektioner: ovriga };
+  return { ...s, gruppLektioner: [...ovriga, { gruppId: v.gruppId, amneId: v.amneId, nyckel: v.nyckel, ...(bam !== undefined ? { bam } : {}), ...(arbete !== undefined ? { arbete } : {}) }] };
+}
+
+export interface GruppensBam {
+  /** Delarna som gäller för gruppen — undefined = appens standard ur passets längd (som klassen). */
+  delar: BamDel[] | undefined;
+  /** Varifrån: gruppens egna delar på lektionen, gruppens mall, eller klassens BAM. */
+  kalla: 'egen' | 'gruppmall' | 'klassen';
+  mall: BamMall | null;
+  mallFran: string | null;
+}
+
+/**
+ * Gruppens BAM på en lektion: gruppens egna delar på lektionen → gruppens mall för lektionstypen (från sitt
+ * datum) → klassens BAM. Gruppens mall används bara på sin lektionstyp och bara i ämnen som delar mallistan.
+ */
+export function gruppensBam(s: Struktur, g: PlaneringsGrupp, amne: Pick<Amne, 'id' | 'namn'>, lektion: { datum: string | null; nyckel: string; typ: LektionsTyp }, klassens: LektionensBam): GruppensBam {
+  const egen = hamtaGruppLektion(s, g.id, amne.id, lektion.nyckel)?.bam;
+  if (egen !== undefined) return { delar: egen, kalla: 'egen', mall: null, mallFran: null };
+  const typ = bamTypFor(lektion.typ);
+  const val = (g.bamVal ?? []).find((v) => v.amneId === amne.id && v.typ === typ && lektion.datum !== null && v.fran <= lektion.datum);
+  const m = val === undefined ? undefined : (s.bamMallar ?? []).find((x) => x.id === val.mallId);
+  if (m !== undefined && m.grupp === bamGruppFor(amne.namn) && mallensTyp(m) === typ) return { delar: m.delar, kalla: 'gruppmall', mall: m, mallFran: val!.fran };
+  return { delar: klassens.delar, kalla: 'klassen', mall: klassens.mall, mallFran: klassens.mallFran };
+}
+
+// ── Gruppens arbete ───────────────────────────────────────────────────────────────────────────────────────
+
+export interface GruppensArbete {
+  /** Det gruppen arbetar med: lärarens egen text, annars uppgifterna på E-nivå. */
+  arbete: string;
+  /** Sant när läraren har skrivit gruppens arbete själv. */
+  egen: boolean;
+  /** Klassens innehåll som extra: resten av uppgifterna (eller alla, när gruppen har eget arbete). null = inget. */
+  extra: string | null;
+}
+
+/**
+ * Gruppens arbete på en lektion. Utan egen text arbetar gruppen med uppgifterna på E-nivå (bokens nivåer lästa
+ * som E/C/A), och klassens övriga uppgifter står som extra. Med egen text står klassens alla uppgifter som extra.
+ */
+export function gruppensArbete(egen: string | undefined, klassens: { niva1: string; niva2: string; niva3: string }, etiketter: NivaEtiketter): GruppensArbete {
+  const { karta } = nivaKarta(etiketter);
+  const namn = (i: 1 | 2 | 3) => (i === 1 ? etiketter.niva1 : i === 2 ? etiketter.niva2 : etiketter.niva3);
+  const uppg = (i: 1 | 2 | 3) => (i === 1 ? klassens.niva1 : i === 2 ? klassens.niva2 : klassens.niva3);
+  const text = (nivaer: Array<1 | 2 | 3>) => nivaer.filter((i) => har(uppg(i))).map((i) => `${namn(i)} ${uppg(i).trim()}`).join(' · ');
+  const alla: Array<1 | 2 | 3> = [1, 2, 3];
+  if (har(egen)) { const extra = text(alla); return { arbete: egen.trim(), egen: true, extra: extra === '' ? null : extra }; }
+  const e = text(karta.E);
+  const extra = text(alla.filter((i) => !karta.E.includes(i)));
+  return { arbete: e, egen: false, extra: extra === '' ? null : extra };
+}
+
+// ── Grupperna i en planering som läggs in i en annan klass ────────────────────────────────────────────────
+
+export interface GruppKopia { s: Struktur; antal: number; grupper: string[] }
+
+/**
+ * När ett kapitels planering används i en annan klass (Del 269) följer gruppernas egna delar och arbete med
+ * till **grupper med samma namn** i målklassen — för lektioner med samma nyckel i kapitlet som inte har varit
+ * i målklassen, och bara där målklassens grupp inte redan har något eget. Gruppernas elever är klassens egna.
+ */
+export function kopieraGruppLektioner(s: Struktur, kallAmneId: string, malAmneId: string, kapitel: number, idag: string): GruppKopia {
+  const kalla = s.amnen.find((a) => a.id === kallAmneId); const mal = s.amnen.find((a) => a.id === malAmneId);
+  if (kalla === undefined || mal === undefined) return { s, antal: 0, grupper: [] };
+  const malNycklar = new Set((amnesPlanFor(s, malAmneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kapitel && r.nyckel !== undefined && (r.datum === null || r.datum >= idag)).map((r) => r.nyckel!));
+  const kallNycklar = new Set((amnesPlanFor(s, kallAmneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kapitel && r.nyckel !== undefined).map((r) => r.nyckel!));
+  let ut = s; let antal = 0; const grupper: string[] = [];
+  for (const kg of klassensGrupper(s, kalla.klassId)) {
+    const mg = klassensGrupper(s, mal.klassId).find((x) => x.namn.toLowerCase() === kg.namn.toLowerCase());
+    if (mg === undefined) continue;
+    let n = 0;
+    for (const gl of (s.gruppLektioner ?? []).filter((x) => x.gruppId === kg.id && x.amneId === kallAmneId && kallNycklar.has(x.nyckel) && malNycklar.has(x.nyckel))) {
+      if (hamtaGruppLektion(ut, mg.id, malAmneId, gl.nyckel) !== null) continue;
+      ut = sattGruppLektion(ut, { gruppId: mg.id, amneId: malAmneId, nyckel: gl.nyckel, ...(gl.bam !== undefined ? { bam: gl.bam } : {}), ...(gl.arbete !== undefined ? { arbete: gl.arbete } : {}) });
+      n += 1;
+    }
+    if (n > 0) { antal += n; grupper.push(mg.namn); }
+  }
+  return { s: ut, antal, grupper };
+}
