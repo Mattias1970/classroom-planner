@@ -66,8 +66,8 @@ export function ProvlappPanel({ s, amneId, lektionsIndex, farg, notis, sattNotis
           {kapitel.map((k) => (
             <div key={k.nr} className="rad" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '4px 0' }}>
               <span className="muted" style={{ minWidth: 150 }}>Kap {k.nr} {k.namn}</span>
-              <button type="button" className="chipbtn" onClick={() => sattOmfang(omfangUrKoder([...new Set([...valda, ...k.delkapitel.map((d) => d.kod)])]))}>alla</button>
-              <button type="button" className="chipbtn" onClick={() => sattOmfang(omfangUrKoder(valda.filter((v) => !k.delkapitel.some((d) => d.kod === v))))}>inga</button>
+              <button type="button" className="chipbtn" title="Välj kapitlets alla delkapitel" onClick={() => sattOmfang(omfangUrKoder([...new Set([...valda, ...k.delkapitel.map((d) => d.kod)])]))}>alla</button>
+              <button type="button" className="chipbtn" title="Välj bort kapitlets alla delkapitel" onClick={() => sattOmfang(omfangUrKoder(valda.filter((v) => !k.delkapitel.some((d) => d.kod === v))))}>inga</button>
               {k.delkapitel.map((d) => (
                 <label key={d.kod} className={`chipbtn provlapp-dk${d.vald ? ' act' : ''}${d.iPlanen ? '' : ' muted'}`} title={`${d.kod} ${d.namn}${d.iPlanen ? '' : ' — inte i planeringen (bortklippt)'}`}>
                   <input type="checkbox" aria-label={`Delkapitel ${d.kod}`} checked={d.vald} onChange={() => vaxla(d.kod)} /> {d.kod}
@@ -82,7 +82,7 @@ export function ProvlappPanel({ s, amneId, lektionsIndex, farg, notis, sattNotis
       </label>
       <div className="rad" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
         <button className="btn" onClick={generera}>📄 Generera provlapp</button>
-        <button className="btn sec" onClick={laddaNer}>⬇ Ladda ner Word (.docx)</button>
+        <button className="btn sec" title="Ladda ner provlappen som ett Word-dokument" onClick={laddaNer}>⬇ Ladda ner Word (.docx)</button>
         {lapp !== null && <button className="btn sec" onClick={kopiera}>📋 Kopiera som text</button>}
         {s.amnen.find((a) => a.id === amneId)?.bokId === undefined && <span className="status warn small">⚠ Ämnet saknar bok — lappen blir tom.</span>}
       </div>

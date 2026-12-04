@@ -15,6 +15,7 @@
 import React, { useMemo, useState } from 'react';
 import { amnesKallor, amnetGallerKlass, flyttaAvsnittEfter, flyttaKortTill, frageKort, planForAmne, radensKapitel, vagTillProvet, vagTypNamn, type Struktur, type VagBox, type VagLektion } from '@planner/kernel';
 import { flyttaMedFragor } from '../flytt.js';
+import { AntalLektionerKnapp, andraAntalMedFraga } from '../AntalLektioner.js';
 import { lasStruktur } from '../store.js';
 import { Ikon, amnesIkon } from './ikoner.js';
 import { DataSaknas, Kort, Kpi, type Filter, type V3Vy } from './Skal.js';
@@ -49,6 +50,19 @@ export function Amnessida({ s, amneNamn, filter, setVy, planering, oppnaLektion,
   const idag = new Date().toISOString().slice(0, 10);
   const plan = useMemo(() => (amne === undefined ? [] : planForAmne(s, amne.id, idag)), [s, amne?.id, idag]);
   const klass = amne === undefined ? undefined : s.klasser.find((k) => k.id === amne.klassId);
+  // Del 268: hur många lektioner varje avsnitt har i planeringen, och hur många av dem som har varit
+  const avsnittsAntal = useMemo(() => {
+    const per = new Map<string, { avsnitt: string; antal: number; genomforda: number }>();
+    const avNyckel = new Map<string, string>();
+    for (const r of plan) {
+      if (r.datum === null || r.nyckel === undefined || r.nyckel.startsWith('lab:') || r.nyckel.startsWith('pass:')) continue;
+      const n = `${r.kapitel}|${r.lektion.avsnitt}`;
+      const x = per.get(n) ?? { avsnitt: r.lektion.avsnitt, antal: 0, genomforda: 0 };
+      x.antal += 1; if (r.datum < idag) x.genomforda += 1;
+      per.set(n, x); avNyckel.set(r.nyckel, n);
+    }
+    return (nyckel: string | undefined) => (nyckel === undefined ? undefined : per.get(avNyckel.get(nyckel) ?? ''));
+  }, [plan, idag]);
   const [kapVal, setKapVal] = useState<number | null>(null);
   const [valdBox, setValdBox] = useState<string | null>(null);
   // Del 259 · dra och släpp: rutan som dras och rutan (eller '__forst__') den hålls över
@@ -100,6 +114,13 @@ export function Amnessida({ s, amneNamn, filter, setVy, planering, oppnaLektion,
     if (mal === undefined || boxensNycklar(mal).length === 0) return;
     flyttaMedFragor((t) => flyttaAvsnittEfter(lasStruktur(), amne.id, nycklar, boxensNycklar(mal), idag, t), kalla.rubrik, kor);
   };
+  /** Del 268 · Knappen ✏ bredvid ”Gjord 2/2”: ändrar hur många lektioner avsnittet har — inte för prov, diagnoser och laborationer. */
+  const antalFor = (b: VagBox): AntalRuta | undefined => {
+    if (kor === undefined || b.typ === 'prov' || b.typ === 'diagnos' || b.typ === 'laboration') return undefined;
+    const nyckel = boxensNycklar(b)[0];
+    const a = avsnittsAntal(nyckel);
+    return a === undefined ? undefined : { ...a, onValj: (n) => andraAntalMedFraga(amne.id, nyckel, n, idag, kor) };
+  };
   const dra = (b: VagBox) => (flyttbar(b) ? {
     dras: dras === b.id, over: over === b.id && dras !== null && dras !== b.id,
     onDragStart: () => setDras(b.id), onDragEnd: () => { setDras(null); setOver(null); },
@@ -133,7 +154,7 @@ export function Amnessida({ s, amneNamn, filter, setVy, planering, oppnaLektion,
             )}
             {vag.boxar.map((b, i) => (
               <React.Fragment key={b.id}>
-                <VagKort box={b} vald={vald?.id === b.id} onKlick={() => setValdBox(vald?.id === b.id ? null : b.id)} dra={dra(b)} />
+                <VagKort box={b} vald={vald?.id === b.id} onKlick={() => setValdBox(vald?.id === b.id ? null : b.id)} dra={dra(b)} antal={antalFor(b)} />
                 {(i < vag.boxar.length - 1 || vag.prov !== null) && <span className="v3-kedja-pil" aria-hidden="true">→</span>}
               </React.Fragment>
             ))}
@@ -141,7 +162,7 @@ export function Amnessida({ s, amneNamn, filter, setVy, planering, oppnaLektion,
               ? <VagKort box={vag.prov} vald={vald?.id === vag.prov.id} onKlick={() => setValdBox(vald?.id === vag.prov!.id ? null : vag.prov!.id)} dra={dra(vag.prov)} />
               : <div className="v3-kedja-kort prov saknas" role="listitem"><b>🏆 Prov</b><small>inte planerat än — lägg till en egen rad i planeringen</small></div>}
           </div>
-          {kor !== undefined && <p className="v3-kedja-tips">✋ Dra en ruta och släpp den på en annan — då läggs avsnittet till höger om den. Enstaka lektioner flyttas, läggs till och tas bort i 🃏 Kortrad längre ner.</p>}
+          {kor !== undefined && <p className="v3-kedja-tips">✋ Dra en ruta och släpp den på en annan — då läggs avsnittet till höger om den. <b>✏</b> i rutans nedre högra hörn ändrar hur många lektioner avsnittet har, också när det är gjort. Enstaka lektioner flyttas, kopieras, läggs till och tas bort i 🃏 Kortrad och 📋 Lektionsplan längre ner. Ångra med ↩ eller Ctrl+Z.</p>}
           {vald !== null && <VagInfo box={vald} nivaer={vag.nivaer} onStang={() => setValdBox(null)} oppna={oppnaLektion === undefined ? undefined : (i) => oppnaLektion(amne.id, i)} />}
         </Kort>
       )}
@@ -154,12 +175,16 @@ export function Amnessida({ s, amneNamn, filter, setVy, planering, oppnaLektion,
 /** Del 259 · Det som behövs för att en ruta ska kunna dras och ta emot en annan ruta. */
 interface DraRuta { dras: boolean; over: boolean; onDragStart: () => void; onDragEnd: () => void; onDragOver: () => void; onDragLeave: () => void; onDrop: () => void }
 
-function VagKort({ box, vald, onKlick, dra }: { box: VagBox; vald: boolean; onKlick: () => void; dra?: DraRuta }) {
+/** Del 268 · Det som behövs för knappen som ändrar antal lektioner på avsnittet. */
+interface AntalRuta { avsnitt: string; antal: number; genomforda: number; onValj: (antal: number) => void }
+
+function VagKort({ box, vald, onKlick, dra, antal }: { box: VagBox; vald: boolean; onKlick: () => void; dra?: DraRuta; antal?: AntalRuta }) {
   const n = box.lektioner.length;
   const andel = n === 0 ? 0 : (box.klara / n) * 100;
   const datum = box.fran === null ? 'ej planerad' : box.fran === box.till || box.till === null ? dagText(box.fran) : `${dagText(box.fran)} – ${dagText(box.till)}`;
   const vecka = box.veckaFran === null ? '' : box.veckaFran === box.veckaTill || box.veckaTill === null ? `v.${box.veckaFran}` : `v.${box.veckaFran}–${box.veckaTill}`;
   return (
+    <span className="v3-vagbox-ram" role="presentation">
     <button type="button" role="listitem" className={`v3-kedja-kort v3-vagbox ${box.status}${box.typ === 'prov' ? ' prov' : ''}${vald ? ' vald' : ''}${dra?.dras === true ? ' dras' : ''}${dra?.over === true ? ' slapp-har' : ''}`}
       aria-pressed={vald} aria-label={`${box.rubrik}: ${STATUS_TEXT[box.status]}`}
       title={`${vagTypNamn(box.typ)} · ${datum} — klicka för uppgifter, mål och begrepp${dra !== undefined ? ' · dra rutan för att flytta avsnittet' : ''}`} onClick={onKlick}
@@ -175,6 +200,8 @@ function VagKort({ box, vald, onKlick, dra }: { box: VagBox; vald: boolean; onKl
       <span className="v3-progress"><i style={{ width: `${andel}%` }} /></span>
       <small className={`v3-status ${box.status}`}>{STATUS_TEXT[box.status]}{n > 1 ? ` · ${box.klara}/${n}` : ''}</small>
     </button>
+    {antal !== undefined && <AntalLektionerKnapp avsnitt={antal.avsnitt} antal={antal.antal} genomforda={antal.genomforda} onValj={antal.onValj} className="v3-vag-antal" text="✏" />}
+    </span>
   );
 }
 

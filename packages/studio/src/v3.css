@@ -258,3 +258,11 @@ body[data-layout="v3"] .studio { max-width: none; padding: 0; }
 .gh-utan { color: #8a93a0; font-style: italic; }
 .gh-marke { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; background: #eef2f7; margin-right: 6px; }
 .gh-marke.har { background: #dcfce7; color: #166534; }
+
+/* Del 268 · ✏ bredvid ”Gjord 2/2”: antal lektioner på avsnittet */
+.v3-vagbox-ram { position: relative; display: flex; flex: 0 0 auto; }
+.v3-vagbox-ram > .v3-kedja-kort { flex: 1 1 auto; }
+.v3-vagbox-ram > .antal-lekt { position: absolute; right: 8px; bottom: 7px; }
+.v3-vag-antal { border: 1px solid var(--v3-ram); background: #fff; border-radius: 7px; padding: 1px 7px; font-size: 13px; line-height: 1.5; cursor: pointer; }
+.v3-vag-antal:hover, .v3-vag-antal:focus-visible { border-color: var(--v3-bla); background: var(--v3-bla-ljus); }
+.v3-ikonknapp.v3-angra { width: auto; padding: 0 12px; gap: 6px; font-weight: 600; }

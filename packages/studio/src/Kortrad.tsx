@@ -6,12 +6,15 @@
  * de följande flyttas, laborationer ligger kvar på sina pass. Kartan överst visar hela terminen i
  * miniatyr med det synliga fönstret markerat; klick i kartan hoppar dit.
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   flyttaKortTill, hamtaLektionsplan, laggTillLektionEfter, lektionsNamn, taBortLektion,
   type Bok, type PlaneradLektion, type Struktur,
 } from '@planner/kernel';
 import { flyttaMedFragor } from './flytt.js';
+import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
+import { klippUtTillUrklipp, klistraInFranUrklipp, kopieraTillUrklipp, tangentenGallerText, urklippText, useUrklipp } from './urklipp.js';
+import { UrklippRuta } from './UrklippRuta.js';
 import { lasInstallning, lasStruktur, sparaInstallning } from './store.js';
 
 const DAG = ['sön', 'mån', 'tis', 'ons', 'tor', 'fre', 'lör'];
@@ -42,6 +45,31 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
     }
     return ut;
   }, [rader]);
+  // Del 268: antal lektioner per avsnitt och hur många som har varit (för ✏), och urklippet som delas med Lektionsplan
+  const avsnittsAntal = useMemo(() => {
+    const ut = new Map<string, { antal: number; genomforda: number }>();
+    for (const x of rader) {
+      if (arFast(x.r.nyckel)) continue;
+      const n = `${x.r.kapitel}|${x.r.lektion.avsnitt}`;
+      const a = ut.get(n) ?? { antal: 0, genomforda: 0 };
+      a.antal += 1; if (x.r.datum! < idag) a.genomforda += 1;
+      ut.set(n, a);
+    }
+    return ut;
+  }, [rader, idag]);
+  const urklipp = useUrklipp();
+  const klistraIn = (r: PlaneradLektion) => { if (r.nyckel !== undefined) klistraInFranUrklipp(amneId, { nyckel: r.nyckel, namn: r.lektion.avsnitt, datum: r.datum }, idag, kor); };
+  /** Ctrl+C, Ctrl+X och Ctrl+V på kortet som har fokus (Tab eller ett klick på kortets knappar ger fokus). */
+  const kortTangent = (e: React.KeyboardEvent, r: PlaneradLektion): boolean => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || r.nyckel === undefined || arFast(r.nyckel) || tangentenGallerText(e.nativeEvent)) return false;
+    const k = e.key.toLowerCase();
+    if (k === 'c') { kopieraTillUrklipp(amneId, [r.nyckel], idag, kor); }
+    else if (k === 'x') { klippUtTillUrklipp(amneId, [r.nyckel], idag, kor); }
+    else if (k === 'v' && urklipp !== null) { klistraIn(r); }
+    else return false;
+    e.preventDefault();
+    return true;
+  };
   const farg = (kapitel: number) => bok.kapitel.find((k) => k.nr === kapitel)?.farg ?? '#5c6b7a';
   const aktuell = rader.find((x) => x.r.datum! >= idag)?.i ?? rader[rader.length - 1]?.i ?? 0;
 
@@ -110,11 +138,12 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
     <div className={`kortrad kortrad-${lage}`} aria-label="Kortraden">
       <div className="rad no-print" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
         <b>🃏 Kortraden</b>
-        <button className={`btn sm ${lage === 'horisontell' ? '' : 'sec'}`} aria-pressed={lage === 'horisontell'} onClick={() => setLage('horisontell')}>↔ Horisontell</button>
-        <button className={`btn sm ${lage === 'vertikal' ? '' : 'sec'}`} aria-pressed={lage === 'vertikal'} onClick={() => setLage('vertikal')}>↕ Vertikal</button>
-        <button className="btn sec sm" onClick={() => hoppa(aktuell)}>📍 Till idag</button>
-        <small className="muted">Klicka på ett kort för lektionssidan · dra ett kort för att flytta det · ➕ lägger in efter · 🗑 tar bort. Allt går att ångra.</small>
+        <button className={`btn sm ${lage === 'horisontell' ? '' : 'sec'}`} aria-pressed={lage === 'horisontell'} title="Visa korten i en rad från vänster till höger — rulla i sidled" onClick={() => setLage('horisontell')}>↔ Horisontell</button>
+        <button className={`btn sm ${lage === 'vertikal' ? '' : 'sec'}`} aria-pressed={lage === 'vertikal'} title="Visa veckorna under varandra — rulla nedåt" onClick={() => setLage('vertikal')}>↕ Vertikal</button>
+        <button className="btn sec sm" title="Rulla till nästa lektion (den första som inte har varit)" onClick={() => hoppa(aktuell)}>📍 Till idag</button>
+        <small className="muted">Klicka på ett kort för lektionssidan · dra ett kort för att flytta det · <b>N ✏</b> ändrar antal lektioner på avsnittet · 📋 kopierar (Ctrl+C) · ✂ klipper ut (Ctrl+X) · 📥 klistrar in efter kortet (Ctrl+V) · ＋ lägger in en ny efter · 🗑 tar bort. Ångra med ↩ eller Ctrl+Z.</small>
       </div>
+      {urklipp !== null && <UrklippRuta s={s} amneId={amneId} idag={idag} urklipp={urklipp} />}
 
       {/* Kartan */}
       <div className="kortrad-karta no-print" role="navigation" aria-label="Karta över lektionerna">
@@ -147,23 +176,33 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
                 return (
                   <div key={x.i} className="kortrad-post">
                     <div ref={(el) => { if (el) kortRef.current.set(x.i, el); else kortRef.current.delete(x.i); }}
-                      className={`kortrad-kort${varit ? ' varit' : ''}${lp?.klar === true ? ' klar' : ''}${x.i === aktuell ? ' aktuell' : ''}${drag === x.r.nyckel ? ' dras' : ''}${over === x.r.nyckel ? ' over' : ''}${fast ? ' fast' : ''}`}
+                      className={`kortrad-kort${urklipp !== null && urklipp.amneId === amneId && x.r.nyckel !== undefined && urklipp.nycklar.includes(x.r.nyckel) ? ' kopierad' : ''}${varit ? ' varit' : ''}${lp?.klar === true ? ' klar' : ''}${x.i === aktuell ? ' aktuell' : ''}${drag === x.r.nyckel ? ' dras' : ''}${over === x.r.nyckel ? ' over' : ''}${fast ? ' fast' : ''}`}
                       style={{ borderTopColor: farg(x.r.kapitel) }} role="button" tabIndex={0} aria-label={`Lektion ${x.i + 1}: ${namn}`}
                       draggable={!fast} onDragStart={(e) => !fast && x.r.nyckel !== undefined && onDragStart(e, x.r.nyckel)} onDragEnd={() => { setDrag(null); setOver(null); }}
                       onDragOver={(e) => { if (fast || x.r.nyckel === undefined) return; e.preventDefault(); setOver(x.r.nyckel); }} onDragLeave={() => setOver(null)} onDrop={(e) => !fast && x.r.nyckel !== undefined && onDrop(e, x.r.nyckel)}
-                      onClick={() => oppnaLektion(x.i)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oppnaLektion(x.i); } }}>
+                      onClick={() => oppnaLektion(x.i)} onKeyDown={(e) => { if (kortTangent(e, x.r)) return; if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); oppnaLektion(x.i); } }}>
                       <div className="kortrad-kort-dag"><span>{dagText(x.r.datum!)}</span><span className="muted">{x.r.start !== null ? `${x.r.start}–${x.r.slutTid}` : ''}</span></div>
                       <div className="kortrad-kort-nr muted small">{x.i + 1} · kap {x.r.kapitel}{varit ? ' · genomförd' : ''}{lp?.klar === true ? ' ✓' : ''}</div>
                       <div className="kortrad-kort-rubrik">{namn}</div>
                       {genomgang !== '' && genomgang !== '—' && <div className="kortrad-kort-text muted small">{genomgang.length > 90 ? `${genomgang.slice(0, 90)}…` : genomgang}</div>}
                       {!fast && (
                         <div className="kortrad-kort-knappar no-print" onClick={(e) => e.stopPropagation()}>
-                          <button className="icon-btn" aria-label={`Ta bort lektion ${x.i + 1}`} title="Ta bort lektionen" onClick={() => taBort(x)}>🗑</button>
+                          {x.r.lektion.typ !== 'exam' && x.r.lektion.typ !== 'test' && (() => {
+                            const a = avsnittsAntal.get(`${x.r.kapitel}|${x.r.lektion.avsnitt}`);
+                            return a === undefined ? null : <AntalLektionerKnapp avsnitt={x.r.lektion.avsnitt} antal={a.antal} genomforda={a.genomforda} text={`${a.antal} ✏`}
+                              onValj={(n) => andraAntalMedFraga(amneId, x.r.nyckel!, n, idag, kor)} />;
+                          })()}
+                          <button className="icon-btn" aria-label={`Kopiera lektion ${x.i + 1}`} title="Kopiera lektionen med sitt lektionskort — klistra sedan in den som del 3, del 4 … (Ctrl+C när kortet har fokus)" onClick={() => kopieraTillUrklipp(amneId, [x.r.nyckel!], idag, kor)}>📋</button>
+                          <button className="icon-btn" aria-label={`Klipp ut lektion ${x.i + 1}`} title="Klipp ut lektionen: den tas bort härifrån och läggs i urklippet — klistra in den där den ska ligga (Ctrl+X när kortet har fokus)" onClick={() => klippUtTillUrklipp(amneId, [x.r.nyckel!], idag, kor)}>✂</button>
+                          <button className="icon-btn" aria-label={`Ta bort lektion ${x.i + 1}`} title="Ta bort lektionen ur planeringen — lektionerna efter flyttas ett pass tidigare. Går att ångra med ↩ eller Ctrl+Z" onClick={() => taBort(x)}>🗑</button>
                         </div>
                       )}
                     </div>
                     {!fast && x.r.nyckel !== undefined && (
-                      <button className="kortrad-plus no-print" aria-label={`Lägg till lektion efter ${x.i + 1}`} title={`Lägg in en ny lektion efter ${namn}`} onClick={() => laggTill(x.r.nyckel!, namn)}>＋</button>
+                      <span className="kortrad-efter no-print">
+                        <button className="kortrad-plus" aria-label={`Lägg till lektion efter ${x.i + 1}`} title={`Lägg in en ny lektion (övning, prov, diagnos …) efter ${namn} — lektionerna efter flyttas ett pass senare`} onClick={() => laggTill(x.r.nyckel!, namn)}>＋</button>
+                        {urklipp !== null && <button className="kortrad-plus kortrad-klistra" aria-label={`Klistra in efter lektion ${x.i + 1}`} title={`Klistra in ${urklippText(urklipp)} efter ${namn} — lektionerna efter flyttas senare (Ctrl+V när kortet har fokus)`} onClick={() => klistraIn(x.r)}>📥</button>}
+                      </span>
                     )}
                   </div>
                 );

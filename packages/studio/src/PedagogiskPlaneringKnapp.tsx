@@ -108,8 +108,8 @@ export function PedagogiskPlaneringKnapp({ s, amneId, aktivtKapitel, disabled, m
             {kapitel.length === 0 ? <p className="muted small">Ämnet saknar bok.</p> : kapitel.map((k) => (
               <div key={k.nr} className="rad" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '4px 0' }}>
                 <span className="muted small" style={{ minWidth: 170 }}>Kap {k.nr} {k.namn}</span>
-                <button type="button" className="chipbtn" onClick={() => setOmfang(omfangUrKoder([...new Set([...valda, ...k.delkapitel.map((d) => d.kod)])]))}>alla</button>
-                <button type="button" className="chipbtn" onClick={() => setOmfang(omfangUrKoder(valda.filter((v) => !k.delkapitel.some((d) => d.kod === v))))}>inga</button>
+                <button type="button" className="chipbtn" title="Välj kapitlets alla delkapitel" onClick={() => setOmfang(omfangUrKoder([...new Set([...valda, ...k.delkapitel.map((d) => d.kod)])]))}>alla</button>
+                <button type="button" className="chipbtn" title="Välj bort kapitlets alla delkapitel" onClick={() => setOmfang(omfangUrKoder(valda.filter((v) => !k.delkapitel.some((d) => d.kod === v))))}>inga</button>
                 {k.delkapitel.map((d) => (
                   <label key={d.kod} className={`chipbtn provlapp-dk${d.vald ? ' act' : ''}${d.iPlanen ? '' : ' muted'}`} title={`${d.kod} ${d.namn}${d.iPlanen ? '' : ' — inte i planeringen (bortklippt)'}`}>
                     <input type="checkbox" aria-label={`Planering delkapitel ${d.kod}`} checked={d.vald} onChange={() => vaxla(d.kod)} /> {d.kod}
@@ -148,9 +148,9 @@ export function PedagogiskPlaneringKnapp({ s, amneId, aktivtKapitel, disabled, m
               </label>
             )}
             <div className="modal-actions">
-              <button className="btn" disabled={omf.fel !== null || valda.length === 0} onClick={exportera}>📄 Ladda ner Word{kanSkapa && anvand ? ' och skapa planeringen' : ''}</button>
+              <button className="btn" disabled={omf.fel !== null || valda.length === 0} title="Ladda ner den pedagogiska planeringen som ett Word-dokument för de valda delkapitlen" onClick={exportera}>📄 Ladda ner Word{kanSkapa && anvand ? ' och skapa planeringen' : ''}</button>
               {kanSkapa && <button type="button" className="btn sec" onClick={() => { skapaPlanering(valda, ordning); setOppen(false); }} title="Skapa appens planering efter dokumentet utan att ladda ner">✔ Skapa bara planeringen</button>}
-              <button className="btn sec" onClick={() => setOppen(false)}>Avbryt</button>
+              <button className="btn sec" title="Stäng utan att ladda ner något" onClick={() => setOppen(false)}>Avbryt</button>
             </div>
           </div>
         </div>

@@ -8,13 +8,15 @@
  * planeringen från startdatum. Bokens lektionskort behålls: filmer, begrepp och
  * lektionsplaner följer sina lektioner.
  */
-import { Fragment, useMemo, useState, type DragEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
-  amnetsUtkast, bamGruppFor, bamMallarFor, bamSammanfattning, genomfordaAndringar, infogaIUtkast, kapitelIPlan, kortDetaljer, laggProvPaDatum, lektionensBam, nyttKortIUtkast, planeringstavla, sattKortDetaljer,
+  amnesPlanFor, amnetsUtkast, bamGruppFor, bamMallarFor, bamSammanfattning, genomfordaAndringar, infogaIUtkast, kapitelIPlan, kortDetaljer, laggProvPaDatum, lektionensBam, nyttKortIUtkast, planeringstavla, sattAntalIUtkast, sattKortDetaljer,
   sparaUtkast, standardBamDelar, taBortUrUtkast, taBortUtkast, tabortInlagtUtkast, tillampaUtkast, tillMin, uppdateraKortIUtkast, utkastForKapitel,
   utkastFranPlan, type Bok, type LektionsDetaljer, type PlanFranUtkast, type Struktur, type TavlaKort, type UtkastKo, type UtkastKort,
 } from '@planner/kernel';
 import { BamRedigering } from './BamRedigering.js';
+import { AntalLektionerKnapp } from './AntalLektioner.js';
+import { skriverIFalt } from './urklipp.js';
 import { lasInstallning, lasStruktur, sparaInstallning } from './store.js';
 
 type Val = { nyckel: string; rubrik: string } | { nytt: UtkastKort['typ']; rubrik: string };
@@ -39,7 +41,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
   const inlagt = amne.planFranUtkast;
   const [fel, setFel] = useState('');
   const [info, setInfo] = useState('');
-  const [utkast, setUtkast] = useState<PlanFranUtkast | null>(() => {
+  const [utkast, setUtkastRa] = useState<PlanFranUtkast | null>(() => {
     try { return utkastFranPlan(s, amneId, inlagt !== undefined && inlagt.fran > idag ? inlagt.fran : idag, idag, ''); } catch { return null; }
   });
   const [sparatId, setSparatId] = useState<string | undefined>(undefined);
@@ -57,6 +59,21 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
   // Börjar tavlan före idag (ett kapitel som redan har börjat) läggs passen ut från startdatumet — också de som
   // har varit — precis som när en genomförd lektion flyttas. Inget skrivs in i planeringen förrän läraren bekräftar.
   const dagFor = (fran: string) => (fran < idag ? undefined : idag);
+  // Del 268 · Ångra i utkastet (↩ på tavlan och Ctrl+Z medan utkastet har osparade steg)
+  const angraUtkast = useRef<PlanFranUtkast[]>([]);
+  /** Ett annat utkast öppnas (kapitel, sparad planering, börja om): då börjar ångra-kedjan om. */
+  const setUtkast = (u: PlanFranUtkast | null) => { angraUtkast.current = []; setUtkastRa(u); };
+  const angraRef = useRef<() => boolean>(() => false);
+  const [, setAngraNr] = useState(0);
+  useEffect(() => {
+    const lyssna = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'z' || skriverIFalt(e)) return;
+      // Har utkastet steg att ångra tar tavlan Ctrl+Z; annars går det vidare till appens vanliga ångra
+      if (angraRef.current()) { e.preventDefault(); e.stopImmediatePropagation(); }
+    };
+    document.addEventListener('keydown', lyssna, true);
+    return () => document.removeEventListener('keydown', lyssna, true);
+  }, []);
   const tavla = useMemo(() => {
     if (utkast === null) return null;
     try { return planeringstavla(s, amneId, utkast, dagFor(utkast.fran)); } catch (e) { return (e as Error).message; }
@@ -70,8 +87,35 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
   if (typeof tavla === 'string' || tavla === null) return <p className="status warn">✗ {tavla}</p>;
 
   const andra = (fn: () => PlanFranUtkast, m = '') => {
-    try { setUtkast(fn()); setFel(''); setInfo(m); } catch (e) { setFel((e as Error).message); setInfo(''); }
+    try { const ny = fn(); if (ny !== utkast && utanNamn(ny) !== utanNamn(utkast)) angraUtkast.current = [...angraUtkast.current.slice(-29), utkast]; setUtkastRa(ny); setFel(''); setInfo(m); } catch (e) { setFel((e as Error).message); setInfo(''); }
   };
+  /** Namnet skrivs bokstav för bokstav — det ska inte bli ett ångra-steg per tecken. */
+  const utanNamn = (u: PlanFranUtkast) => JSON.stringify({ ...u, namn: '' });
+  /** Del 268 · Ångra i utkastet: tavlans ändringar ligger i utkastet, inte i planeringen, och har därför en egen ångra-kedja. */
+  const angraIUtkast = (): boolean => {
+    const fore = angraUtkast.current.pop();
+    if (fore === undefined) return false;
+    setUtkastRa(fore); setFel(''); setInfo('↩ Ångrat i utkastet.'); setAngraNr((n) => n + 1);
+    return true;
+  };
+  angraRef.current = angraIUtkast;
+  // Del 268: antal kort per avsnitt i utkastet, för knappen ✏ som ändrar antal lektioner
+  const avsnittsAntal = new Map<string, { antal: number; genomforda: number }>();
+  // Avsnittets lektioner före utkastets startdatum räknas med — de står kvar som de är
+  for (const r of amnesPlanFor(s, amneId, idag, false)?.a ?? []) {
+    if (r.datum === null || r.datum >= utkast.fran || r.nyckel === undefined || r.nyckel.startsWith('lab:') || r.nyckel.startsWith('pass:')) continue;
+    const n = `${r.kapitel}|${r.lektion.avsnitt}`;
+    const a = avsnittsAntal.get(n) ?? { antal: 0, genomforda: 0 };
+    a.antal += 1; if (r.datum < idag) a.genomforda += 1;
+    avsnittsAntal.set(n, a);
+  }
+  for (const k of tavla.kolumner) {
+    if (k.tom || k.nyckel === null || k.ko !== 'teori' || k.kapitel === null) continue;
+    const n = `${k.kapitel}|${k.rubrik}`;
+    const a = avsnittsAntal.get(n) ?? { antal: 0, genomforda: 0 };
+    a.antal += 1; if (k.datum !== null && k.datum < idag) a.genomforda += 1;
+    avsnittsAntal.set(n, a);
+  }
   const fran = utkast.fran;
   const dag = dagFor(fran);
   const sparade = amnetsUtkast(s, amneId);
@@ -144,9 +188,14 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
           {valt !== null && k.ko !== null && <button className="btn sm" aria-label={`Lägg ${valt.rubrik} här`} onClick={() => { lagg(valt, k.ko!, k.koIndex!); setValt(null); }}>⤵ Hit</button>}
           {k.passTyp === 'pass' && <small className="muted">🔒 eget passval</small>}
           {flyttbar && <>
-            <button className="icon-btn" aria-label={`Flytta ${k.rubrik} bakåt`} disabled={k.koIndex === 0} onClick={() => flytta(k, -1)}>◀</button>
-            <button className="icon-btn" aria-label={`Flytta ${k.rubrik} framåt`} onClick={() => flytta(k, 1)}>▶</button>
-            <button className="icon-btn" aria-label={`Lektionskort ${k.rubrik}`} onClick={() => setOppetKort(k.radNyckel)}>✏️</button>
+            <button className="icon-btn" aria-label={`Flytta ${k.rubrik} bakåt`} title="Flytta lektionen ett pass tidigare — den byter plats med lektionen före" disabled={k.koIndex === 0} onClick={() => flytta(k, -1)}>◀</button>
+            <button className="icon-btn" aria-label={`Flytta ${k.rubrik} framåt`} title="Flytta lektionen ett pass senare — den byter plats med lektionen efter" onClick={() => flytta(k, 1)}>▶</button>
+            {k.ko === 'teori' && k.kapitel !== null && k.lektionsTyp !== 'exam' && k.lektionsTyp !== 'test' && (() => {
+              const a = avsnittsAntal.get(`${k.kapitel}|${k.rubrik}`);
+              return a === undefined ? null : <AntalLektionerKnapp avsnitt={k.rubrik} antal={a.antal} genomforda={a.genomforda} text={`${a.antal}✏`}
+                onValj={(n) => andra(() => sattAntalIUtkast(s, amneId, utkast, k.nyckel!, n, dag), `${k.rubrik}: ${a.antal} → ${n} ${n === 1 ? 'lektion' : 'lektioner'} i utkastet. Ångra med ↩ eller Ctrl+Z.`)} />;
+            })()}
+            <button className="icon-btn" aria-label={`Lektionskort ${k.rubrik}`} title="Öppna lektionskortet: genomgång, filmer, begrepp och BAM för den här lektionen" onClick={() => setOppetKort(k.radNyckel)}>✏️</button>
             <button className="icon-btn" aria-label={`Ta bort ${k.rubrik}`} title="Ta bort lektionen — de följande flyttas fram ett pass"
               onClick={() => { andra(() => taBortUrUtkast(utkast, k.nyckel!), `${k.rubrik} borttagen — följande lektioner flyttade fram.`); if (oppetKort === k.radNyckel) setOppetKort(null); }}>🗑</button>
           </>}
@@ -159,7 +208,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
     <div className="pt">
       <div className="pt-kapitelval rad" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <label><b>📖 Öppna kapitel</b> — från kapitlets första lektion och framåt<br />
-          <select aria-label="Öppna kapitel" value={kapitelNr ?? ''} onChange={(e) => oppnaKapitel(e.target.value === '' ? null : Number(e.target.value))}>
+          <select aria-label="Öppna kapitel" title="Öppna ett kapitel på tavlan från dess första lektion — också när kapitlet redan har börjat" value={kapitelNr ?? ''} onChange={(e) => oppnaKapitel(e.target.value === '' ? null : Number(e.target.value))}>
             <option value="">— välj kapitel —</option>
             {kapitel.map((k) => <option key={k.nr} value={k.nr}>Kapitel {k.nr} · {k.namn} — från {veckodag(k.forsta)} {kortDatum(k.forsta)} · {k.lektioner} lektioner{k.varit > 0 ? ` (${k.varit} har varit)` : ''}</option>)}
           </select></label>
@@ -174,16 +223,19 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
         <label>Namn<br /><input aria-label="Planeringens namn" value={utkast.namn} placeholder="t.ex. Kapitel 2 med lab" onChange={(e) => andra(() => ({ ...utkast, namn: e.target.value }))} /></label>
         <label>Startdatum<br /><input aria-label="Startdatum" type="date" value={fran} onChange={(e) => { if (e.target.value !== '') andra(() => ({ ...utkast, fran: e.target.value })); }} /></label>
         <label>Provdatum<br /><input aria-label="Provdatum" type="date" value={utkast.provDatum ?? ''} onChange={(e) => andra(() => { const { provDatum: _p, ...rest } = utkast; void _p; return e.target.value === '' ? rest : { ...rest, provDatum: e.target.value }; })} /></label>
-        <button className="btn sec" disabled={utkast.provDatum === undefined} onClick={() => andra(() => {
+        <button title="Flytta provet till passet på provdatumet — lektionerna före och efter fyller ut" className="btn sec" disabled={utkast.provDatum === undefined} onClick={() => andra(() => {
           const r = laggProvPaDatum(s, amneId, utkast, dag);
           setInfo(`Provet ligger ${r.utkast.provDatum}.${r.repetition > 0 ? ` ${r.repetition} repetitionspass lades till före provet.` : ''}${r.efterProv > 0 ? ` ${r.efterProv} lektioner ligger efter provet.` : ''}`);
           return r.utkast;
         })}>📌 Lägg provet på provdatum</button>
         <button className="btn sec" title="Börja om från ämnets nuvarande planering från startdatum" onClick={() => andra(() => ({ ...utkastFranPlan(s, amneId, fran, dag, utkast.namn), ...(utkast.provDatum !== undefined ? { provDatum: utkast.provDatum } : {}) }), 'Utkastet följer nuvarande planering från startdatum.')}>↺ Från nuvarande planering</button>
-        <button className="btn sec" onClick={() => andra(() => ({ ...utkast, teori: [], labbar: [], egna: [] }), 'Tom tavla — dra in lektioner från kapitlen.')}>⌫ Töm</button>
+        <button title="Töm tavlan på alla kort och börja från en tom tavla — utkastet ändras, inte planeringen. Ångra med ↩ Ångra i utkastet eller Ctrl+Z" className="btn sec" onClick={() => andra(() => ({ ...utkast, teori: [], labbar: [], egna: [] }), 'Tom tavla — dra in lektioner från kapitlen.')}>⌫ Töm</button>
       </div>
       <div className="rad" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-        <button className="btn" onClick={() => {
+        <button className="btn sec" aria-label="Ångra i utkastet" disabled={angraUtkast.current.length === 0}
+          title={angraUtkast.current.length === 0 ? 'Inget att ångra i utkastet än' : `Ångra den senaste ändringen i utkastet (${angraUtkast.current.length} steg finns). Kortkommando: Ctrl+Z`}
+          onClick={() => angraIUtkast()}>↩ Ångra i utkastet</button>
+        <button className="btn" title="Spara utkastet under sitt namn så att du kan öppna det igen — planeringen ändras inte förrän du trycker ✅ Ersätt nuvarande planering" onClick={() => {
           try {
             const r = sparaUtkast(lasStruktur(), amneId, utkast, sparatId, idag);
             setSparatId(r.id); setFel('');
@@ -240,7 +292,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
             {NYA_KORT.map((n) => {
               const v: Val = { nytt: n.typ, rubrik: n.rubrik };
               const ar = valt !== null && 'nytt' in valt && valt.nytt === n.typ;
-              return <button key={n.typ} className={`pt-chip ${ar ? 'valt' : ''}`} draggable onDragStart={dra(v)} onClick={() => setValt(ar ? null : v)}>{n.ikon} {n.rubrik}</button>;
+              return <button key={n.typ} title={`Nytt kort: ${n.rubrik}. Klicka här och tryck sedan ⤵ Hit på passet där kortet ska ligga, eller dra kortet dit`} className={`pt-chip ${ar ? 'valt' : ''}`} draggable onDragStart={dra(v)} onClick={() => setValt(ar ? null : v)}>{n.ikon} {n.rubrik}</button>;
             })}
           </div>
           {tavla.halvklass && tavla.labbar.length > 0 && <>
@@ -248,12 +300,12 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
             {tavla.labbar.map((l) => {
               const v: Val = { nyckel: l.nyckel, rubrik: l.rubrik };
               const ar = valt !== null && 'nyckel' in valt && valt.nyckel === l.nyckel;
-              return <button key={l.nyckel} className={`pt-chip ${l.anvand ? 'anvand' : ''} ${ar ? 'valt' : ''}`} draggable onDragStart={dra(v)} onClick={() => setValt(ar ? null : v)}>{l.rubrik}{l.delkapitel !== null ? ` (${l.delkapitel})` : ''}</button>;
+              return <button key={l.nyckel} title="Klicka här och tryck sedan ⤵ Hit på passet där laborationen ska ligga, eller dra den dit" className={`pt-chip ${l.anvand ? 'anvand' : ''} ${ar ? 'valt' : ''}`} draggable onDragStart={dra(v)} onClick={() => setValt(ar ? null : v)}>{l.rubrik}{l.delkapitel !== null ? ` (${l.delkapitel})` : ''}</button>;
             })}
           </>}
           {tavla.palett.map((kap) => (
             <details key={kap.nr} open={kapitelNr === null || kap.nr === kapitelNr}>
-              <summary style={{ borderLeft: `4px solid ${kap.farg}` }}>Kapitel {kap.nr} · {kap.namn}</summary>
+              <summary title="Visa eller dölj kapitlets lektioner — klicka på en lektion och tryck sedan ⤵ Hit på ett pass" style={{ borderLeft: `4px solid ${kap.farg}` }}>Kapitel {kap.nr} · {kap.namn}</summary>
               {kap.grupper.map((g) => (
                 <div key={g.nyckel} className="pt-grupp">
                   <div className="pt-grupptitel">{g.titel}</div>
@@ -263,7 +315,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
                     return l.anvand === 'fore'
                       ? <span key={l.nyckel} className="pt-chip fore" title="Ligger före startdatum — ändras inte">✓ {l.rubrik}</span>
                       : <button key={l.nyckel} className={`pt-chip ${l.anvand === 'utkast' ? 'anvand' : ''} ${ar ? 'valt' : ''}`} draggable onDragStart={dra(v)}
-                          title={l.anvand === 'utkast' ? 'Finns redan på tavlan — släpps den flyttas den' : 'Dra till ett pass, eller klicka och tryck ⤵ Hit'}
+                          title={l.anvand === 'utkast' ? 'Lektionen finns redan på tavlan — klicka här och tryck ⤵ Hit på ett annat pass för att flytta den dit' : 'Klicka här och tryck sedan ⤵ Hit på passet där lektionen ska ligga, eller dra den dit'}
                           onClick={() => setValt(ar ? null : v)}>{l.rubrik}</button>;
                   })}
                 </div>
@@ -288,7 +340,7 @@ export function PlaneringsTavla({ s, amneId, bok, kor, idag }: {
               </div>
             )}
           </div>
-          {!heltAr && synliga.length < tavla.kolumner.length && <button className="linkbtn" onClick={() => setHeltAr(true)}>Visa hela läsåret ({tavla.kolumner.length} pass)</button>}
+          {!heltAr && synliga.length < tavla.kolumner.length && <button className="linkbtn" title="Visa alla pass fram till läsårets slut i stället för bara de närmaste veckorna" onClick={() => setHeltAr(true)}>Visa hela läsåret ({tavla.kolumner.length} pass)</button>}
           {heltAr && <button className="linkbtn" onClick={() => setHeltAr(false)}>Visa bara utkastets pass</button>}
         </div>
       </div>

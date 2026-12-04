@@ -26,7 +26,7 @@ export function vyNyckel(v: V3Vy): string { return v.typ === 'amne' ? `amne:${v.
 /** Globala filter i toppraden. Vyerna som har egna väljare fortsätter med dem; de nya vyerna läser härifrån. */
 export interface Filter { klassId: string; skolarId: string; amneId: string; periodText: string; sok: string }
 
-export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, verktyg, detalj, angra, moln, children }: {
+export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, verktyg, detalj, angra, gorOm, moln, children }: {
   s: Struktur; vy: V3Vy; setVy: (v: V3Vy) => void;
   filter: Filter; setFilter: (f: Filter) => void;
   /** Antal varningar (t.ex. förväntade prov utan resultat) — visas på klockan. */
@@ -38,6 +38,8 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
   moln?: React.ReactNode;
   /** Del 200 · ↩ Ångra synlig i topplisten (fanns tidigare bara i användarmenyn). */
   angra?: () => void;
+  /** Del 268 · ↪ Gör om det som ångrades. */
+  gorOm?: () => void;
   /** Valfri detaljpanel till höger. */
   detalj?: React.ReactNode;
   children: React.ReactNode;
@@ -81,7 +83,7 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
                     : []);
 
   const Nav = ({ v, ikon: I, text }: { v: V3Vy; ikon: (p: { storlek?: number }) => React.JSX.Element; text: string }) => (
-    <button className={`v3-nav${ar(v) ? ' act' : ''}`} onClick={() => setVy(v)} aria-current={ar(v) ? 'page' : undefined}>
+    <button className={`v3-nav${ar(v) ? ' act' : ''}`} title={`Öppna ${text}`} onClick={() => setVy(v)} aria-current={ar(v) ? 'page' : undefined}>
       <I storlek={20} /><span>{text}</span>
     </button>
   );
@@ -106,11 +108,11 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
       <div className="v3-huvud">
         <header className="v3-topp">
           {falt.has('klass') && <label className="v3-filter"><span className="v3-filter-ikon"><Ikon.elever storlek={16} /></span>Klass:
-            <select aria-label="Filter klass" value={filter.klassId} onChange={(e) => { const kid = e.target.value; const behall = s.amnen.some((a) => a.id === filter.amneId && amnetGallerKlass(a, kid)); setFilter({ ...filter, klassId: kid, amneId: behall ? filter.amneId : '' }); }}>
+            <select aria-label="Filter klass" title="Välj klass — sidorna visar den klassens planering, lektioner och resultat" value={filter.klassId} onChange={(e) => { const kid = e.target.value; const behall = s.amnen.some((a) => a.id === filter.amneId && amnetGallerKlass(a, kid)); setFilter({ ...filter, klassId: kid, amneId: behall ? filter.amneId : '' }); }}>
               {vy.typ !== 'planering' && <option value="">alla</option>}{klasser.map((k) => <option key={k.id} value={k.id}>{k.namn}</option>)}
             </select></label>}
           {falt.has('skolar') && <label className="v3-filter"><span className="v3-filter-ikon"><Ikon.kalender storlek={16} /></span>Läsår:
-            <select aria-label="Filter läsår" value={filter.skolarId} onChange={(e) => setFilter({ ...filter, skolarId: e.target.value })}>
+            <select aria-label="Filter läsår" title="Välj läsår" value={filter.skolarId} onChange={(e) => setFilter({ ...filter, skolarId: e.target.value })}>
               {skolar.length === 0 && <option value="">—</option>}{skolar.map((x) => <option key={x.id} value={x.id}>{x.namn.replace(/^Läsåret\s+/i, '')}</option>)}
             </select></label>}
           {falt.has('amne') && <label className="v3-filter"><span className="v3-filter-ikon"><Ikon.bok storlek={16} /></span>Ämne:
@@ -124,9 +126,10 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
           <span className="spacer" />
           {moln}
           {falt.has('sok') && <label className="v3-sok"><Ikon.sok storlek={16} /><input aria-label="Filter sök" placeholder="Sök elev…" value={filter.sok} onChange={(e) => setFilter({ ...filter, sok: e.target.value })} /></label>}
-          {angra !== undefined && <button className="v3-ikonknapp" aria-label="Ångra" title="Ångra senaste ändring (upp till 20 steg)" onClick={angra}>↩</button>}
+          {angra !== undefined && <button className="v3-ikonknapp v3-angra" aria-label="Ångra" title="Ångra den senaste ändringen — upp till 20 steg bakåt. Kortkommando: Ctrl+Z" onClick={angra}>↩ <span>Ångra</span></button>}
+          {gorOm !== undefined && <button className="v3-ikonknapp" aria-label="Gör om" title="Gör om det du nyss ångrade. Kortkommando: Ctrl+Y" onClick={gorOm}>↪</button>}
           <div className="v3-meny-anker">
-            <button className="v3-ikonknapp" aria-label={`Notiser (${notiser.length})`} onClick={() => setMeny(meny === 'notiser' ? 'ingen' : 'notiser')}>
+            <button className="v3-ikonknapp" aria-label={`Notiser (${notiser.length})`} title={notiser.length === 0 ? 'Inga notiser just nu' : `Visa ${notiser.length} ${notiser.length === 1 ? 'notis' : 'notiser'}`} onClick={() => setMeny(meny === 'notiser' ? 'ingen' : 'notiser')}>
               <Ikon.klocka storlek={20} />{notiser.length > 0 && <span className="v3-badge">{notiser.length}</span>}
             </button>
             {meny === 'notiser' && (
@@ -138,7 +141,7 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
             )}
           </div>
           <div className="v3-meny-anker">
-            <button className="v3-anvandare" onClick={() => setMeny(meny === 'anvandare' ? 'ingen' : 'anvandare')} aria-haspopup="menu" aria-expanded={meny === 'anvandare'}>
+            <button className="v3-anvandare" title="Öppna menyn: tema, backup, återställ och layout" onClick={() => setMeny(meny === 'anvandare' ? 'ingen' : 'anvandare')} aria-haspopup="menu" aria-expanded={meny === 'anvandare'}>
               <span className="v3-avatar" aria-hidden>{larareNamn.split(' ').map((x) => x[0]).join('').slice(0, 2).toUpperCase() || 'L'}</span>
               <span className="v3-anvandare-text"><b>{larareNamn || 'Lärare'}</b><small>Lärare</small></span>
               <Ikon.pil storlek={16} />
@@ -163,7 +166,7 @@ export function Kpi({ ikon: I, varde, rubrik, under, badge, ton = 'bla', onKlick
 }) {
   const Tag = onKlick !== undefined ? 'button' : 'div';
   return (
-    <Tag className={`v3-kpi ton-${ton}${onKlick !== undefined ? ' klick' : ''}`} onClick={onKlick}>
+    <Tag className={`v3-kpi ton-${ton}${onKlick !== undefined ? ' klick' : ''}`} onClick={onKlick} title={onKlick !== undefined ? `${rubrik} — klicka för att öppna` : undefined}>
       <span className="v3-kpi-ikon"><I storlek={22} /></span>
       <span className="v3-kpi-text">
         <small>{rubrik}</small>

@@ -311,7 +311,7 @@ export function nyttKortIUtkast(u: PlanFranUtkast, kort: Omit<UtkastKort, 'id'> 
   if (rubrik === '') throw new Error('Kortet behöver en rubrik.');
   if (ko === 'labbar' && kort.typ !== 'lab') throw new Error('Halvklasspassen tar bara laborationer.');
   const id = kort.id ?? nyttId('uk');
-  const nytt: UtkastKort = { id, rubrik, typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}) };
+  const nytt: UtkastKort = { id, rubrik, typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}), ...(kort.kopia !== undefined ? { kopia: kort.kopia } : {}) };
   const nyckel = `u:${id}`;
   return { utkast: infogaIUtkast({ ...u, egna: [...u.egna.filter((k) => k.id !== id), nytt] }, ko, nyckel, index), nyckel };
 }
@@ -1172,6 +1172,8 @@ export interface LektionsKopia {
   beskrivning?: string;
   /** Lektionskortet (genomgång, filmer, BAM …) — följer med kopian. */
   detaljer?: LektionsDetaljer;
+  /** Del 268 · Sätts när lektionen klipps ut: avklarad-krysset följer med en flyttad lektion (men inte med en kopia). */
+  klar?: boolean;
 }
 
 const TYP_UR_LEKTION: Record<string, Exclude<UtkastKort['typ'], 'lab'>> = { exam: 'prov', test: 'diagnos', repetition: 'ovning' };
@@ -1214,7 +1216,8 @@ export function nastaDelFor(s: Struktur, amneId: string, kopia: LektionsKopia, i
   const bok = s.bocker.find((b) => b.id === a.bokId);
   if (kopia.lektionId === null || bok === undefined || kopia.bokId !== bok.id || !bokLektioner(bok).some((x) => x.kapitel === kopia.kapitel && x.lektion.id === kopia.lektionId)) return null;
   const delar = (amnesPlanFor(s, amneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kopia.kapitel && r.lektion.avsnitt === kopia.rubrik).map((r) => r.lektion.del);
-  return delar.length === 0 ? kopia.del : Math.max(...delar) + 1;
+  // Del 268: är kopians eget delnummer ledigt (lektionen är urklippt eller borttagen) behåller den det
+  return !delar.includes(kopia.del) ? kopia.del : Math.max(...delar) + 1;
 }
 
 /**
@@ -1235,7 +1238,141 @@ export function klistraInLektion(s: Struktur, amneId: string, efterNyckel: strin
   };
   const nyckel = `u:${id}`;
   const r = laggInEfter(s, amneId, efterNyckel, [nyckel], [egen], idag, tillatGenomford, kopia.detaljer !== undefined ? { [nyckel]: kopia.detaljer } : undefined);
-  return { ...r, rubrik: egen.rubrik, del, medKort: kopia.detaljer !== undefined };
+  let ut = r.s;
+  if (kopia.klar === true) {
+    // En urklippt lektion som var avklarad är det fortfarande där den klistras in
+    const i = (amnesPlanFor(ut, amneId, idag, false)?.a ?? []).findIndex((x) => x.nyckel === nyckel);
+    if (i !== -1) ut = sattLektionsplan(ut, { ...(hamtaLektionsplan(ut, amneId, i) ?? { id: nyttId('lp'), amneId, lektionsIndex: i }), klar: true });
+  }
+  return { ...r, s: ut, rubrik: egen.rubrik, del, medKort: kopia.detaljer !== undefined };
+}
+
+// ── Del 268 · Flera lektioner i urklippet, klipp ut, och antal lektioner på ett avsnitt ─────────
+
+export interface InklistradeLektioner { s: Struktur; lektioner: Array<{ rubrik: string; del: number | null; datum: string | null }>; senarelagda: number }
+
+/** Klistrar in flera kopierade lektioner i följd efter lektionen `efterNyckel` — i den ordning de kopierades. */
+export function klistraInLektioner(s: Struktur, amneId: string, efterNyckel: string, kopior: LektionsKopia[], idag?: string, tillatGenomford = false): InklistradeLektioner {
+  if (kopior.length === 0) throw new Error('Urklippet är tomt.');
+  let ut = s; let efter = efterNyckel; let senarelagda = 0;
+  const nycklar: Array<{ nyckel: string; rubrik: string; del: number | null }> = [];
+  for (const k of kopior) {
+    const r = klistraInLektion(ut, amneId, efter, k, idag, tillatGenomford);
+    ut = r.s; efter = r.nyckel; senarelagda = Math.max(senarelagda, r.senarelagda - nycklar.length);
+    nycklar.push({ nyckel: r.nyckel, rubrik: r.rubrik, del: r.del });
+  }
+  const plan = amnesPlanFor(ut, amneId, idag, false)?.a ?? [];
+  return { s: ut, senarelagda, lektioner: nycklar.map((n) => ({ rubrik: n.rubrik, del: n.del, datum: plan.find((r) => r.nyckel === n.nyckel)?.datum ?? null })) };
+}
+
+export interface UrklipptaLektioner { s: Struktur; kopior: LektionsKopia[]; fran: string; framflyttade: number }
+
+/**
+ * Klipper ut lektioner: de kopieras (med lektionskort och avklarad-kryss) och tas bort ur planeringen, så att
+ * lektionerna efter flyttas tidigare. Klistras de in igen behåller de sina delnummer. Lektioner som har varit
+ * klipps bara ut med `tillatGenomford`.
+ */
+export function klippUtLektioner(s: Struktur, amneId: string, nycklar: string[], idag?: string, tillatGenomford = false): UrklipptaLektioner {
+  const plan = amnesPlanFor(s, amneId, idag, false)?.a ?? [];
+  const valda = new Set(nycklar);
+  const rader = plan.map((r, i) => ({ r, i })).filter((x) => x.r.nyckel !== undefined && valda.has(x.r.nyckel));
+  if (rader.length === 0) throw new Error('Välj minst en lektion att klippa ut.');
+  const kopior = rader.map((x) => ({ ...kopieraLektion(s, amneId, x.r.nyckel!, idag), ...(hamtaLektionsplan(s, amneId, x.i)?.klar === true ? { klar: true } : {}) }));
+  const b = taBortLektioner(s, amneId, rader.map((x) => x.r.nyckel!), idag, tillatGenomford);
+  return { s: b.s, kopior, fran: b.fran, framflyttade: b.framflyttade };
+}
+
+/** Flest lektioner ett avsnitt kan ha. */
+export const MAX_LEKTIONER_PA_AVSNITT = 8;
+
+export interface AvsnittetsLektioner {
+  kapitel: number;
+  avsnitt: string;
+  /** Avsnittets lektioner i planeringen, i ordning. */
+  nycklar: string[];
+  antal: number;
+  /** Hur många av dem som har varit. */
+  genomforda: number;
+}
+
+/** Avsnittet (delkapitlet) som lektionen `nyckel` hör till, och dess lektioner i planeringen. */
+export function avsnittetsLektioner(s: Struktur, amneId: string, nyckel: string, idag?: string): AvsnittetsLektioner {
+  const plan = friaDaterade(s, amneId, idag);
+  const rad = plan.find((r) => r.nyckel === nyckel);
+  if (rad === undefined) throw new Error('Lektionen finns inte i planeringen.');
+  const rader = plan.filter((r) => r.kapitel === rad.kapitel && r.lektion.avsnitt === rad.lektion.avsnitt);
+  return { kapitel: rad.kapitel, avsnitt: rad.lektion.avsnitt, nycklar: rader.map((r) => r.nyckel!), antal: rader.length, genomforda: idag === undefined ? 0 : rader.filter((r) => r.datum! < idag).length };
+}
+
+export interface AndratAntal { s: Struktur; avsnitt: string; fore: number; efter: number }
+
+/**
+ * Sätter hur många lektioner avsnittet har (1–8) — också när avsnittet har börjat eller är klart.
+ * **Fler**: nya delar läggs direkt efter avsnittets sista lektion (bokens del om boken har en, annars en kopia av
+ * sista delen utan lektionskort) och lektionerna efter flyttas senare. **Färre**: avsnittets sista lektioner tas
+ * bort och lektionerna efter flyttas tidigare. Berörs pass som har varit krävs `tillatGenomford`.
+ */
+export function sattAntalPaAvsnitt(s: Struktur, amneId: string, nyckel: string, antal: number, idag?: string, tillatGenomford = false): AndratAntal {
+  const a = hittaAmne(s, amneId);
+  const nu = avsnittetsLektioner(s, amneId, nyckel, idag);
+  const n = Math.round(antal);
+  if (!(n >= 1 && n <= MAX_LEKTIONER_PA_AVSNITT)) throw new Error(`Ett avsnitt kan ha 1–${MAX_LEKTIONER_PA_AVSNITT} lektioner. Ta bort avsnittets lektioner med 🗑 om det inte ska vara med.`);
+  if (n === nu.antal) return { s, avsnitt: nu.avsnitt, fore: nu.antal, efter: n };
+  if (n < nu.antal) {
+    const bort = nu.nycklar.slice(n);
+    return { s: taBortLektioner(s, amneId, bort, idag, tillatGenomford).s, avsnitt: nu.avsnitt, fore: nu.antal, efter: n };
+  }
+  const bok = s.bocker.find((b) => b.id === a.bokId);
+  let ut = s; let sista = nu.nycklar[nu.nycklar.length - 1];
+  for (let j = nu.antal; j < n; j += 1) {
+    const { detaljer: _d, ...kopia } = kopieraLektion(ut, amneId, sista, idag); void _d;
+    const del = nastaDelFor(ut, amneId, kopia, idag);
+    // Har boken en egen lektion för den delen (t.ex. del 2 som togs bort tidigare) används den
+    const bokens = del === null || bok === undefined ? undefined : bokLektioner(bok).find((x) => x.kapitel === kopia.kapitel && x.lektion.avsnitt === kopia.rubrik && x.lektion.del === del);
+    const r = klistraInLektion(ut, amneId, sista, bokens === undefined ? kopia : { ...kopia, lektionId: bokens.lektion.id }, idag, tillatGenomford);
+    ut = r.s; sista = r.nyckel;
+  }
+  return { s: ut, avsnitt: nu.avsnitt, fore: nu.antal, efter: n };
+}
+
+/**
+ * Del 268 · Samma ändring i ett utkast på Planeringstavlan: avsnittet som kortet `koNyckel` hör till får `antal`
+ * lektioner. Fler läggs direkt efter avsnittets sista kort, färre tar bort de sista korten ur utkastet.
+ * Planeringen ändras först när utkastet läggs in.
+ */
+export function sattAntalIUtkast(s: Struktur, amneId: string, utkast: PlanFranUtkast, koNyckel: string, antal: number, idag?: string): PlanFranUtkast {
+  const a = hittaAmne(s, amneId);
+  const n = Math.round(antal);
+  if (!(n >= 1 && n <= MAX_LEKTIONER_PA_AVSNITT)) throw new Error(`Ett avsnitt kan ha 1–${MAX_LEKTIONER_PA_AVSNITT} lektioner. Ta bort avsnittets kort med 🗑 om det inte ska vara med.`);
+  const u0 = rensaUtkast(s, amneId, utkast, idag);
+  const plan = (amnesPlanFor(medUtkast(s, amneId, u0), amneId, idag, false)?.a ?? []).filter((r) => r.nyckel !== undefined);
+  const iKo = new Set(u0.teori);
+  const rad = plan.find((r) => koNyckel === r.nyckel! && iKo.has(koNyckel));
+  if (rad === undefined) throw new Error('Kortet finns inte i utkastet.');
+  const avsnittet = plan.filter((r) => r.kapitel === rad.kapitel && r.lektion.avsnitt === rad.lektion.avsnitt && !arLab(r.nyckel!) && !arPass(r.nyckel!));
+  const samma = avsnittet.filter((r) => iKo.has(r.nyckel!)).sort((x, y) => u0.teori.indexOf(x.nyckel!) - u0.teori.indexOf(y.nyckel!));
+  // Avsnittets lektioner före utkastets startdatum räknas med i antalet, men ändras inte av utkastet
+  const fore = avsnittet.filter((r) => !iKo.has(r.nyckel!) && r.datum !== null && r.datum < u0.fran);
+  if (n < fore.length) throw new Error(`${fore.length} av avsnittets lektioner ligger före utkastets startdatum. Öppna kapitlet från första lektionen för att ändra dem.`);
+  const mal = n - fore.length;
+  if (mal === samma.length) return utkast;
+  if (mal < samma.length) return samma.slice(mal).reduce((u, r) => taBortUrUtkast(u, r.nyckel!), u0);
+  const bok = s.bocker.find((b) => b.id === a.bokId);
+  const iBoken = bok === undefined ? [] : bokLektioner(bok);
+  const sista = samma[samma.length - 1];
+  const delar = [...fore, ...samma].map((r) => r.lektion.del);
+  let ut = u0; let efter = sista.nyckel!;
+  for (let j = samma.length; j < mal; j += 1) {
+    const del = Math.max(...delar) + 1; delar.push(del);
+    const bokens = iBoken.find((x) => x.kapitel === sista.kapitel && x.lektion.avsnitt === sista.lektion.avsnitt && x.lektion.del === del)
+      ?? (sista.lektion.id > 0 ? iBoken.find((x) => x.kapitel === sista.kapitel && x.lektion.id === sista.lektion.id && x.lektion.avsnitt === sista.lektion.avsnitt) : undefined);
+    const r = nyttKortIUtkast(ut, {
+      rubrik: sista.lektion.avsnitt, typ: TYP_UR_LEKTION[sista.lektion.typ] ?? 'lektion',
+      ...(bokens !== undefined ? { kopia: { kapitel: sista.kapitel, lektionId: bokens.lektion.id, del } } : sista.lektion.genomgang !== '—' && sista.lektion.genomgang !== '' ? { beskrivning: sista.lektion.genomgang } : {}),
+    }, 'teori', ut.teori.indexOf(efter) + 1);
+    ut = r.utkast; efter = r.nyckel;
+  }
+  return ut;
 }
 
 /**

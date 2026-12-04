@@ -9,7 +9,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bokFromImport, hamtaLektionsplan, laggTillAmne, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering, resetIdRaknare, sattLektionsplan, sparaBok, tomStruktur, type Struktur } from '@planner/kernel';
 import { App } from '../src/App';
-import { lasUrklipp } from '../src/urklipp';
+import { lasUrklipp, nollstallUrklipp } from '../src/urklipp';
 import { lasStruktur } from '../src/store';
 
 const MA = bokFromImport(JSON.stringify({
@@ -38,7 +38,7 @@ const IDAG = '2026-11-12';          // torsdag: 9, 10 och 11 november har varit
 
 let rot: ReturnType<typeof createRoot> | null = null;
 let host: HTMLElement;
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); resetIdRaknare(); document.body.innerHTML = ''; Element.prototype.scrollIntoView = () => {}; host = document.createElement('div'); document.body.appendChild(host); rot = createRoot(host); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); nollstallUrklipp(); resetIdRaknare(); document.body.innerHTML = ''; Element.prototype.scrollIntoView = () => {}; host = document.createElement('div'); document.body.appendChild(host); rot = createRoot(host); });
 afterEach(() => { if (rot !== null) act(() => rot!.unmount()); rot = null; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 function starta(): void {
@@ -72,7 +72,7 @@ describe('Del 267 · Kopiera en lektion och klistra in den som en ny del', () =>
     expect(klistraKnappar()).toHaveLength(0);
     await tryck(q('button[aria-label="Kopiera lektion 2"]'));
     expect(banner()!.textContent).toContain('Kopierad: 3.1 Omkrets och area · del 2 med lektionskortet.');
-    expect(banner()!.textContent).toContain('Klicka 📥 Klistra in på raden som kopian ska ligga efter — den blir del 3. Lektionerna efter flyttas ett pass senare.');
+    expect(banner()!.textContent).toContain('Klicka 📥 Klistra in på raden som den ska ligga efter, eller markera raden och tryck Ctrl+V — den blir del 3. Lektionerna efter flyttas ett pass senare.');
     expect([...host.querySelectorAll('table.plan tr.kopierad')].map((r) => r.querySelector('.lekt-nr')!.textContent)).toEqual(['2']);
     expect(klistraKnappar()).toHaveLength(6);
     expect(rader()).toEqual(FORE);          // att kopiera ändrar ingenting
@@ -85,7 +85,7 @@ describe('Del 267 · Kopiera en lektion och klistra in den som en ny del', () =>
     await tryck(q('button[aria-label="Klistra in efter lektion 5"]'));
     expect(fraga).not.toHaveBeenCalled();
     expect(rader()).toEqual([...FORE.slice(0, 5), '11-17 3.1 Omkrets och area · del 3', '11-18 Blandade uppgifter']);
-    expect(status()).toContain('📥 3.1 Omkrets och area · del 3 inlagd tis 17/11 med lektionskortet — 1 lektion flyttade ett pass senare. Klistra in igen för en del till.');
+    expect(status()).toContain('📥 3.1 Omkrets och area · del 3 inlagd tis 17/11 med lektionskortet — 1 lektion flyttade senare. Klistra in igen för en del till.');
     expect(hamtaLektionsplan(lasStruktur(), 'ma', 5)?.sammanfattning).toBe('Sammansatta figurer');
     expect(hamtaLektionsplan(lasStruktur(), 'ma', 1)?.sammanfattning).toBe('Sammansatta figurer');          // förlagan är orörd
     // Urklippet ligger kvar: nästa kopia blir del 4
@@ -105,7 +105,7 @@ describe('Del 267 · Kopiera en lektion och klistra in den som en ny del', () =>
     starta();
     await valj(q('select[aria-label="Åtgärd lektion 5"]'), 'nydel');
     expect(rader().slice(4)).toEqual(['11-16 3.3 Volym · del 1', '11-17 3.3 Volym · del 2', '11-18 Blandade uppgifter']);
-    expect(status()).toContain('📥 3.3 Volym · del 2 inlagd tis 17/11 — 1 lektion flyttade ett pass senare.');
+    expect(status()).toContain('📥 3.3 Volym · del 2 inlagd tis 17/11 — 1 lektion flyttade senare.');
     expect(banner()).toBeNull();          // urklippet används inte för det
   });
 
@@ -130,7 +130,7 @@ describe('Del 267 · Kopiera en lektion och klistra in den som en ny del', () =>
     const fraga = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await tryck(q('button[aria-label="Kopiera lektion 1"]'));
     await tryck(q('button[aria-label="Klistra in efter lektion 1"]'));
-    expect(fraga.mock.calls[0][0]).toContain('Klistra in ”3.1 Omkrets och area” efter 3.1 Omkrets och area (mån 9/11)?');
+    expect(fraga.mock.calls[0][0]).toContain('Klistra in ”3.1 Omkrets och area · del 1” efter 3.1 Omkrets och area (mån 9/11)?');
     expect(fraga.mock.calls[0][0]).toContain('⚠ Passet efter har varit');
     expect(rader()).toEqual(FORE);
     fraga.mockClear();
@@ -143,8 +143,9 @@ describe('Del 267 · Kopiera en lektion och klistra in den som en ny del', () =>
   it('urklippet ligger kvar när fliken öppnas igen', async () => {
     starta();
     await tryck(q('button[aria-label="Kopiera lektion 4"]'));
-    expect(lasUrklipp()).toMatchObject({ amneId: 'ma', kopia: { rubrik: '3.2 Cirkelns area', del: 2, lektionId: 4 } });
+    expect(lasUrklipp()).toMatchObject({ amneId: 'ma', klippt: false, kopior: [{ rubrik: '3.2 Cirkelns area', del: 2, lektionId: 4 }] });
     act(() => rot!.unmount()); rot = createRoot(host);
+    nollstallUrklipp();          // som när sidan laddas om: urklippet läses ur fliken igen
     act(() => { rot!.render(<App />); });
     expect(banner()!.textContent).toContain('Kopierad: 3.2 Cirkelns area · del 2.');
     expect(klistraKnappar()).toHaveLength(6);

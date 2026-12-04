@@ -65,7 +65,7 @@ export function BamMallar({ s, amnesNamn, idag, kor }: {
         )}
         <div className="rad bam-nyttval" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
           <label className="small">Mall som ska gälla framöver<br />
-            <select aria-label="Mall som ska gälla" value={valdMall} disabled={mallar.length === 0} onChange={(e) => setValMall(e.target.value)}>
+            <select aria-label="Mall som ska gälla" title="Välj mallen som ämnesgruppens lektioner ska följa från datumet" value={valdMall} disabled={mallar.length === 0} onChange={(e) => setValMall(e.target.value)}>
               {mallar.length === 0 && <option value="">— inga mallar än —</option>}
               {mallar.map((m) => <option key={m.id} value={m.id}>{m.namn}</option>)}
             </select></label>
@@ -75,7 +75,7 @@ export function BamMallar({ s, amnesNamn, idag, kor }: {
               {mallar.map((m) => <option key={m.id} value={m.id}>{m.namn}</option>)}
             </select></label>}
           <label className="small">Från och med<br /><input aria-label="BAM gäller från" type="date" value={valFran} onChange={(e) => setValFran(e.target.value)} /></label>
-          <button className="btn" disabled={mallar.length === 0 || valdMall === '' || valFran === ''}
+          <button title="Låt den valda mallen gälla för ämnesgruppens lektioner från och med datumet — lektioner med egna delar ändras inte. Ångra med ↩ eller Ctrl+Z" className="btn" disabled={mallar.length === 0 || valdMall === '' || valFran === ''}
             onClick={() => forsok(() => {
               const ny = sattBamVal(lasStruktur(), { grupp, fran: valFran, mallId: valdMall, ...(no && valLab !== '' ? { labMallId: valLab } : {}) });
               // Lektioner som har varit ändras bara på lärarens uttryckliga val
@@ -89,8 +89,8 @@ export function BamMallar({ s, amnesNamn, idag, kor }: {
       <section className="bam-ruta" aria-label="Lista av BAM-mallar">
         <div className="rad" style={{ gap: 8, flexWrap: 'wrap' }}>
           <b>Mallar för {BAM_GRUPPNAMN[grupp].toLowerCase()}</b><span className="spacer" />
-          <button className="btn sec sm" onClick={() => kor(() => laggInBamForslag(lasStruktur(), grupp), 'Förslag på BAM-mallar inlagda — ändra dem som du vill.')}>➕ Lägg in förslag</button>
-          <button className="btn sm" onClick={() => { setFel(''); setRedigerar({ namn: '', delar: [{ namn: 'Läxförhör', minuter: 10, ikon: '📱' }, { namn: 'Genomgång', minuter: 15, ikon: '🧑‍🏫' }, { namn: 'Arbete', minuter: 25, ikon: '✏️', resten: true }, { namn: 'Exit ticket', minuter: 10, ikon: '🎫' }] }); }}>➕ Ny mall</button>
+          <button title="Lägg in några färdiga BAM-mallar att börja med — du kan ändra dem efteråt" className="btn sec sm" onClick={() => kor(() => laggInBamForslag(lasStruktur(), grupp), 'Förslag på BAM-mallar inlagda — ändra dem som du vill.')}>➕ Lägg in förslag</button>
+          <button title="Skapa en egen BAM-mall från början: namn, delar och minuter" className="btn sm" onClick={() => { setFel(''); setRedigerar({ namn: '', delar: [{ namn: 'Läxförhör', minuter: 10, ikon: '📱' }, { namn: 'Genomgång', minuter: 15, ikon: '🧑‍🏫' }, { namn: 'Arbete', minuter: 25, ikon: '✏️', resten: true }, { namn: 'Exit ticket', minuter: 10, ikon: '🎫' }] }); }}>➕ Ny mall</button>
         </div>
         {mallar.length === 0
           ? <p className="muted small">Inga mallar än. Tryck <b>➕ Lägg in förslag</b> för att börja med några färdiga, eller <b>➕ Ny mall</b> för att bygga en egen.</p>
@@ -116,7 +116,7 @@ export function BamMallar({ s, amnesNamn, idag, kor }: {
             <div className="rad" style={{ gap: 6, flexWrap: 'wrap' }}>
               <button className="btn sec sm" onClick={() => setRedigerar({ ...redigerar, delar: [...redigerar.delar, { namn: 'Ny del', minuter: 10, ikon: '▪' }] })}>➕ Ny del</button>
               <span className="spacer" />
-              <button className="btn sec sm" onClick={() => { setRedigerar(null); setFel(''); }}>Avbryt</button>
+              <button className="btn sec sm" title="Stäng utan att spara mallen" onClick={() => { setRedigerar(null); setFel(''); }}>Avbryt</button>
               <button className="btn sm" onClick={() => forsok(() => {
                 const r = sparaBamMall(lasStruktur(), { ...(redigerar.id !== undefined ? { id: redigerar.id } : {}), namn: redigerar.namn, grupp, delar: redigerar.delar });
                 kor(() => r.s, `Mallen ”${redigerar.namn.trim()}” är sparad.`);

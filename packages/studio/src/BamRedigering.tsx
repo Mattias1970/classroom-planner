@@ -58,7 +58,7 @@ export function BamRedigering({ bam, standard, onSpara, mallar, passMinuter, fol
   if (!oppen) {
     return (
       <div className="rad" style={{ gap: 6, flexWrap: 'wrap' }}>
-        <button className="btn sec sm" onClick={() => { setDelar(bam ?? standard); setOppen(true); }}>✏ Ändra BAM</button>
+        <button className="btn sec sm" title="Ändra lektionens delar och minuter, eller ladda en BAM-mall på just den här lektionen" onClick={() => { setDelar(bam ?? standard); setOppen(true); }}>✏ Ändra BAM</button>
         {bam !== undefined
           ? <small className="muted">egna delar · <button className="linkbtn" onClick={() => onSpara(undefined, foljer !== undefined ? `Lektionen följer ${foljer} igen.` : 'Lektionen följer standard-BAM igen.')}>↺ {foljer !== undefined ? 'följ mallen' : 'standard'}</button></small>
           : foljer !== undefined && <small className="muted" aria-label="BAM som gäller">följer {foljer}</small>}

@@ -2963,19 +2963,24 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
     expect(nummer(host)).toEqual(['1', '2', '3', '4', '5']);
     expect(lasStruktur().amnen[0].lektionerPerDelkapitel).toEqual([{ antal: 2 }]);
 
-    // Ett enskilt delkapitel: 1.1 får tre lektioner, sedan två igen
-    expect(select(host, 'Antal lektioner 1').value).toBe('2');
-    valj(select(host, 'Antal lektioner 1'), '3');
+    // Ett enskilt delkapitel: 1.1 får tre lektioner, sedan två igen (Del 268: knappen ✏ i kolumnen Lekt., samma i alla planeringsvyer)
+    const antalKnapp = (rad: number) => [...host.querySelectorAll('table.plan tbody tr')][rad - 1].querySelector('.antal-lekt button') as HTMLButtonElement | null;
+    const sattAntal = (rad: number, n: number) => {
+      act(() => { antalKnapp(rad)!.click(); });
+      act(() => { (host.querySelector(`[role="dialog"] button[aria-label="${n} ${n === 1 ? 'lektion' : 'lektioner'}"]`) as HTMLButtonElement).click(); });
+    };
+    expect(antalKnapp(1)!.textContent).toBe('2 ✏');
+    expect(antalKnapp(1)!.getAttribute('aria-label')).toBe('Ändra antal lektioner på 1.1 Tal');
+    sattAntal(1, 3);
     expect(avsnitten(host).slice(0, 3)).toEqual(['1.1 Tal', '1.1 Tal', '1.1 Tal']);
-    valj(select(host, 'Antal lektioner 1'), '2');
+    sattAntal(1, 2);
     expect(avsnitten(host)).toHaveLength(5);
-    expect(select(host, 'Antal lektioner 5')).toBeNull();   // provet utökas inte
+    expect(antalKnapp(5)).toBeNull();   // provet utökas inte
 
     // Ersätt lektion 2 med en egen lektion, och tillbaka till bokens
     const prompt = vi.spyOn(window, 'prompt').mockReturnValue('Fältstudie');
     valj(select(host, 'Åtgärd lektion 2'), 'egen');
     expect(avsnitten(host)[1]).toBe('Fältstudie · ersatt');
-    expect(select(host, 'Antal lektioner 2')).toBeNull();   // en ersatt lektion har inget delkapitel att utöka
     valj(select(host, 'Åtgärd lektion 2'), 'aterstall');
     expect(avsnitten(host)[1]).toBe('1.1 Tal');
     // Ersätt med en lektion ur boken
@@ -3005,9 +3010,9 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
     expect(select(host, 'Åtgärd lektion 1')).toBeNull();
     expect(select(host, 'Ändra genomförd lektion 1')).not.toBeNull();   // Del 200: genomförda rader har samma meny (med bekräftelse)
     expect(select(host, 'Åtgärd lektion 3')).not.toBeNull();
-    expect(select(host, 'Antal lektioner 2')).toBeNull();   // 1.2 Del 1 är genomförd …
-    expect(select(host, 'Antal lektioner 3')).not.toBeNull(); // … men delkapitlet kan utökas från Del 2
-    expect([...select(host, 'Antal lektioner 3').querySelectorAll('option')].map((o) => o.value)).toEqual(['1', '2', '3', '4']); // bara Del 1 är genomförd — 1 är tillåtet
+    // Del 268: antalet går att ändra också på avsnitt där lektioner har varit — knappen finns på både genomförda och kommande rader
+    expect(antalKnapp(2)!.getAttribute('title')).toContain('nu 2 lektioner, 1 har varit');
+    expect(antalKnapp(3)).not.toBeNull();
     const fore = avsnitten(host);
     act(() => { knapp(host, '🗓 Schema').click(); });
     valj(select(host, 'Lektioner per delkapitel'), '3');
@@ -3028,8 +3033,8 @@ describe('Del 129: lektioner tas bort, ersätts och utökas i Lektionsplan', () 
     act(() => { knapp(host, '🧭 Detaljplanering').click(); });
     expect(select(host, 'Välj lektion').value).toBe('3');
     act(() => { knapp(host, '📝 Lektionsplan').click(); });
-    expect(select(host, 'Antal lektioner 3')).toBeNull();
-    expect([...select(host, 'Antal lektioner 4').querySelectorAll('option')].map((o) => o.value)).toEqual(['2', '3', '4']);
+    expect(antalKnapp(3)!.getAttribute('title')).toContain('2 har varit');
+    expect(antalKnapp(4)).not.toBeNull();
     expect(select(host, 'Åtgärd lektion 4')).not.toBeNull();
     // Lektionsnumret i lektionskortet och detaljplaneringen följer tabellen
     act(() => { [...host.querySelectorAll('table.plan tbody tr')][3].querySelector('td.lekt-avsnitt')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
@@ -3833,7 +3838,7 @@ describe('Del 188: redigera genomförda lektioner — låsta tills läraren lås
     act(() => { (host.querySelector('button[aria-label="Ta bort lektion 1.2 Potenser 2026-08-26"]') as HTMLButtonElement).click(); });
     expect(rader(host)).toEqual(['2026-08-19 1.1 Tal', '2026-08-26 1.3 Bråk']);
     // Välj flera: bocka i båda (en genomförd) och ta bort på en gång
-    act(() => { knapp(host, '☑ Välj flera att ta bort').click(); });
+    act(() => { knapp(host, '☑ Välj flera').click(); });
     expect(host.querySelector('input[aria-label="Lektion 1 avklarad"]')).toBeNull();   // ✓-kolumnen döljs i välj-läget
     act(() => { (host.querySelector('input[aria-label="Välj lektion 1"]') as HTMLInputElement).click(); });
     act(() => { (host.querySelectorAll('table.plan tbody tr')[1] as HTMLTableRowElement).click(); });   // klick på raden väljer också

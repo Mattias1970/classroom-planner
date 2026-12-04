@@ -49,7 +49,7 @@ export function BinogiForslag({ s, amneId, bok, plan, laggPa }: {
         const antal = forslag.reduce((n, d) => n + d.forslag.length, 0);
         return (
           <div key={k.nr} style={{ marginTop: 8 }}>
-            <button type="button" className="chipbtn" onClick={() => setOppet(visa ? null : k.nr)} aria-expanded={visa}>{visa ? '▾' : '▸'} Kapitel {k.nr} {k.namn} <small className="muted">· {antal} förslag</small></button>
+            <button type="button" className="chipbtn" title="Visa eller dölj filmförslagen för kapitlet" onClick={() => setOppet(visa ? null : k.nr)} aria-expanded={visa}>{visa ? '▾' : '▸'} Kapitel {k.nr} {k.namn} <small className="muted">· {antal} förslag</small></button>
             {visa && forslag.map((d) => (
               <div key={d.kod} className="rad small" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, margin: '6px 0 6px 12px' }}>
                 <span><b>{d.kod}</b> {d.namn} {d.forslag.length === 0 && <span className="muted">— inget i katalogen passar.</span>} <a href={binogiSokIAppen(d.sokord.length > 0 ? d.sokord.slice(0, 2) : [d.namn])} target="_blank" rel="noreferrer" title="Sök i Binogi (fungerar utan inloggning)">🔍 sök i Binogi</a></span>
@@ -81,12 +81,12 @@ export function BinogiForslag({ s, amneId, bok, plan, laggPa }: {
         );
       })}
       <details style={{ marginTop: 8 }}>
-        <summary className="small">➕ Egen katalogpost <small className="muted">· en Binogi-lektion som saknas i katalogen — matchas sedan mot alla böcker</small></summary>
+        <summary className="small" title="Lägg till en Binogi-lektion som saknas i katalogen — titel och länk">➕ Egen katalogpost <small className="muted">· en Binogi-lektion som saknas i katalogen — matchas sedan mot alla böcker</small></summary>
         <div className="rad small" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
           <input aria-label="Binogi-lektionens titel" placeholder="Titel" value={nyTitel} onChange={(e) => setNyTitel(e.target.value)} style={{ width: 180 }} />
           <input aria-label="Binogi-adress" placeholder="https://app.binogi.se/l/…" value={nyUrl} onChange={(e) => setNyUrl(e.target.value)} style={{ width: 260 }} />
           <input aria-label="Nyckelord" placeholder="nyckelord, kommaseparerade" value={nyOrd} onChange={(e) => setNyOrd(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-          <button type="button" className="btn sm" disabled={!nyUrl.trim().startsWith('http') || nyTitel.trim() === ''} onClick={laggTillEgen}>Spara</button>
+          <button type="button" className="btn sm" disabled={!nyUrl.trim().startsWith('http') || nyTitel.trim() === ''} title="Spara den egna katalogposten — den matchas sedan mot alla böcker" onClick={laggTillEgen}>Spara</button>
         </div>
         {egna.length > 0 && <p className="small muted" style={{ margin: '4px 0 0' }}>Egna: {egna.map((p) => <span key={p.slug}>{p.titel} <button type="button" className="icon-btn" aria-label={`Ta bort ${p.titel}`} onClick={() => setEgna(egna.filter((x) => x.slug !== p.slug))}>✕</button> </span>)}</p>}
       </details>
