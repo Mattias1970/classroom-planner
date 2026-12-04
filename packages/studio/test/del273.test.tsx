@@ -157,7 +157,7 @@ describe('Del 273 · fliken 👥 Grupper', () => {
   it('gruppens lektioner: E-nivån som förslag, eget arbete sparas, klassens innehåll står som extra, och egna delar', async () => {
     const start = sparaGrupp(bygg(), { klassId: 'b', namn: 'Grupp 1', elevIds: ['e2'] }).s;
     const { s, medd } = fliken(start);
-    await tryck(knapp('Lektioner och arbete'));
+    await tryck(knapp('Lektioner, planering och provlapp'));
     const rader = () => [...q('.grupp-tabell tbody')!.querySelectorAll('tr')];
     expect(rader().map((r) => r.querySelector('td b')!.textContent)).toEqual(['3.1 Omkrets och area', '3.2 Cirkelns area', '3.3 Volym']);
     expect(rader()[1].querySelectorAll('td')[1].textContent).toBe('ETT 1–12 · TVÅ 13–24 · TRE 25–30');

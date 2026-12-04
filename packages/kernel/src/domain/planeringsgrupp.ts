@@ -11,10 +11,12 @@
  *
  * (Ring 1, I2: ren logik.)
  */
-import { amnesPlanFor, elevernaIKlassen, nyttId } from './struktur.js';
+import { amnesPlanFor, elevernaIKlassen, hamtaLektionsplan, lektionsNamn, nyttId } from './struktur.js';
 import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
-import { BAM_TYPNAMN_FLERA, bamGruppFor, bamTypFor, mallensTyp, type LektionensBam } from './bammall.js';
-import { nivaKarta } from './provlapp.js';
+import { BAM_TYPNAMN_FLERA, bamGruppFor, bamTypFor, lektionensBam, mallensTyp, type LektionensBam } from './bammall.js';
+import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
+import { delkapitelKod } from './bok.js';
+import { nivaKarta, provlapp, provlappForOmfang, type Provlapp } from './provlapp.js';
 import type { Amne, BamDel, BamMall, BamTyp, Elev, GruppLektion, LektionsTyp, NivaEtiketter, PlaneringsGrupp, Struktur } from './typer.js';
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -269,4 +271,117 @@ export function kopieraGruppLektioner(s: Struktur, kallAmneId: string, malAmneId
     if (n > 0) { antal += n; grupper.push(mg.namn); }
   }
   return { s: ut, antal, grupper };
+}
+
+// ── Gruppens egna dokument (Del 278) ──────────────────────────────────────────────────────────────────────
+
+export interface GruppPlanLektion {
+  datum: string | null; start: string | null; slut: string | null;
+  namn: string;
+  /** Gruppens arbete: egen text, annars uppgifterna på E-nivå. */
+  arbete: string;
+  egen: boolean;
+  /** Klassens innehåll som extra. */
+  extra: string | null;
+  /** Gruppens tider på passet enligt gruppens BAM: '08:25–08:35 Läxförhör' … */
+  tider: string[];
+  bamKalla: 'egen' | 'gruppmall' | 'klassen';
+  /** Klassens tider när gruppens BAM är en annan än klassens (annars null). */
+  klassensTider: string[] | null;
+}
+
+export interface GruppPlanering {
+  amne: string; klass: string; grupp: string; bok: string;
+  kapitelNr: number; kapitelNamn: string;
+  /** Kapitlets mål — samma som klassens. */
+  mal: string[];
+  /** Kapitlets begrepp — samma som klassens. */
+  begrepp: string[];
+  lektioner: GruppPlanLektion[];
+}
+
+/**
+ * Gruppens planering av ett kapitel: samma lektioner, mål och begrepp som klassen, med gruppens arbete och
+ * gruppens BAM — klassens innehåll står som extra. null när ämnet saknar bok eller planering av kapitlet.
+ */
+export function gruppensPlanering(s: Struktur, gruppId: string, amneId: string, kapitel: number, idag?: string): GruppPlanering | null {
+  const g = (s.planeringsGrupper ?? []).find((x) => x.id === gruppId);
+  const amne = s.amnen.find((a) => a.id === amneId);
+  const bok = s.bocker.find((b) => b.id === amne?.bokId);
+  const klass = s.klasser.find((k) => k.id === amne?.klassId);
+  const plan = amnesPlanFor(s, amneId, idag, false)?.a;
+  const kap = bok?.kapitel.find((k) => k.nr === kapitel);
+  if (g === undefined || amne === undefined || bok === undefined || klass === undefined || plan === undefined || kap === undefined) return null;
+  const tider = (r: typeof plan[number], delar: BamDel[] | undefined) => (r.start === null || r.slutTid === null ? [] : tavelTidslinje(r.lektion, r.start, r.slutTid, delar).map((x) => `${x.start}–${x.slut} ${x.namn}`));
+  const lektioner: GruppPlanLektion[] = [];
+  plan.forEach((r, i) => {
+    if (r.kapitel !== kapitel || r.datum === null) return;
+    const lp = hamtaLektionsplan(s, amneId, i);
+    const nyckel = r.nyckel ?? `i:${i}`;
+    const klassens = lektionensBam(s, amne.namn, r.datum, r.lektion.typ, lp?.bam, { bokId: bok.id, kapitel: r.kapitel, avsnitt: r.lektion.avsnitt });
+    const gb = gruppensBam(s, g, amne, { datum: r.datum, nyckel, typ: r.lektion.typ }, klassens);
+    const arb = gruppensArbete(hamtaGruppLektion(s, g.id, amneId, nyckel)?.arbete, effektivaNivaer(r.lektion, lp), bok.nivaer);
+    lektioner.push({
+      datum: r.datum, start: r.start, slut: r.slutTid, namn: `${lektionsNamn(r.lektion, lp).replace(/^🧪\s*/u, '')}${r.lektion.del > 1 ? ` · del ${r.lektion.del}` : ''}`,
+      arbete: arb.arbete, egen: arb.egen, extra: arb.extra, tider: tider(r, gb.delar), bamKalla: gb.kalla,
+      klassensTider: gb.kalla === 'klassen' ? null : tider(r, klassens.delar),
+    });
+  });
+  if (lektioner.length === 0) return null;
+  return {
+    amne: amne.namn, klass: klass.namn, grupp: g.namn, bok: bok.titel, kapitelNr: kap.nr, kapitelNamn: kap.namn,
+    mal: (kap.mal ?? []).filter((x) => x.trim() !== ''), begrepp: kap.begreppslista, lektioner,
+  };
+}
+
+/** Gruppens planering som ren text. */
+export function gruppPlaneringText(p: GruppPlanering): string {
+  const r: string[] = [`PLANERING · ${p.amne} ${p.klass} · ${p.grupp}`, `Kapitel ${p.kapitelNr}: ${p.kapitelNamn} (${p.bok})`];
+  if (p.mal.length > 0) { r.push('', 'DET HÄR FÅR DU LÄRA DIG'); p.mal.forEach((m) => r.push(`• ${m}`)); }
+  if (p.begrepp.length > 0) r.push('', `BEGREPP: ${p.begrepp.join(', ')}`);
+  r.push('', 'LEKTIONER');
+  for (const l of p.lektioner) {
+    r.push(`${l.datum ?? '—'}${l.start !== null ? ` ${l.start}–${l.slut}` : ''} · ${l.namn}`);
+    if (l.arbete !== '') r.push(`  Arbete: ${l.arbete}`);
+    if (l.extra !== null) r.push(`  Extra: ${l.extra}`);
+    if (l.tider.length > 0) r.push(`  Tider: ${l.tider.join(' · ')}`);
+  }
+  return r.join('\n');
+}
+
+/** Raden som står först på gruppens provlapp. */
+export const GRUPP_PROVLAPP_FOKUS = 'Börja med E-nivån: det som står under E är det viktigaste inför provet. Det som är märkt Extra (C- och A-nivå) gör du när E-nivån är klar.';
+
+/**
+ * Gruppens provlapp ur klassens: **samma mål och begrepp**, med fokus på E-nivån. E-nivåns krav, uppgifter och
+ * checklista står som de är; allt som hör till C- och A-nivå märks ”Extra”, och rutor utan E-nivå läggs sist.
+ */
+export function gruppensProvlapp(p: Provlapp, gruppNamn: string): Provlapp {
+  const extra = (text: string) => (/^Extra\b/.test(text) ? text : `Extra – ${text}`);
+  const ovningar = { E: p.ovningar.E, C: p.ovningar.C.map((o) => ({ ...o, avsnitt: extra(o.avsnitt) })), A: p.ovningar.A.map((o) => ({ ...o, avsnitt: extra(o.avsnitt) })) };
+  const matte = p.matte === null ? null : {
+    ...p.matte,
+    formagor: p.matte.formagor.map((f) => ({ ...f, krav: { ...f.krav, C: extra(f.krav.C), A: extra(f.krav.A) }, typiska: { E: f.typiska.E, C: f.typiska.C.map(extra), A: f.typiska.A.map(extra) } })),
+    avsnitt: p.matte.avsnitt.map((a) => ({ ...a, kryss: [...a.kryss.filter((k) => k.betyg.includes('E')), ...a.kryss.filter((k) => !k.betyg.includes('E')).map((k) => ({ ...k, namn: extra(k.namn) }))] })),
+    repetition: [...p.matte.repetition.filter((k) => k.betyg.includes('E')), ...p.matte.repetition.filter((k) => !k.betyg.includes('E')).map((k) => ({ ...k, namn: extra(k.namn) }))],
+  };
+  return { ...p, klass: `${p.klass} · ${gruppNamn}`, notis: [GRUPP_PROVLAPP_FOKUS, ...(p.notis !== null ? [p.notis] : [])].join('\n'), ovningar, matte };
+}
+
+/**
+ * Provlappen för gruppen i ett kapitel: klassens provlapp för kapitlets prov (eller för kapitlets delkapitel när
+ * provet inte ligger i planen), gjord om med fokus på E-nivån. null när kapitlet inte finns i planeringen.
+ */
+export function provlappForGrupp(s: Struktur, gruppId: string, amneId: string, kapitel: number, idag?: string): Provlapp | null {
+  const g = (s.planeringsGrupper ?? []).find((x) => x.id === gruppId);
+  const plan = amnesPlanFor(s, amneId, idag, false)?.a;
+  if (g === undefined || plan === undefined) return null;
+  const prov = plan.findIndex((r) => r.kapitel === kapitel && r.lektion.typ === 'exam');
+  let p: Provlapp | null = prov === -1 ? null : provlapp(s, amneId, prov, idag);
+  if (p === null) {
+    const koder = [...new Set(plan.filter((r) => r.kapitel === kapitel).map((r) => delkapitelKod(r.lektion.avsnitt)).filter((k): k is string => k !== null))];
+    if (koder.length === 0) return null;
+    p = provlappForOmfang(s, amneId, [{ fran: koder[0], till: koder[koder.length - 1] }], { namn: `Prov kapitel ${kapitel}`, datum: null, vecka: null, notis: null }, idag);
+  }
+  return p === null ? null : gruppensProvlapp(p, g.namn);
 }

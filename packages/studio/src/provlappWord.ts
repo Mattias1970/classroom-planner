@@ -200,10 +200,10 @@ export function provlappDokument(pl: Provlapp, farg: string, figur: Uint8Array |
   });
 }
 
-/** Filnamn: 'Provlapp Matematik 8B kap 1.docx' eller 'Provlapp Biologi 8B 6.1-6.5 7.1-7.5.docx'. */
+/** Filnamn: 'Provlapp Matematik 8B kap 1.docx' eller 'Provlapp Biologi 8B 6.1-6.5 7.1-7.5.docx' — gruppens: 'Provlapp Matematik 8B Grupp 1 kap 3.docx' (Del 278). */
 export function provlappFilnamn(pl: Provlapp): string {
   const del = pl.omfang === null ? `kap ${pl.kapitelNr}` : pl.omfang.replace(/–/g, '-').replace(/ · /g, ' ');
-  return `Provlapp ${pl.amne} ${pl.klass} ${del}`.replace(/[\\/:*?"<>|]/g, '').trim();
+  return `Provlapp ${pl.amne} ${pl.klass.replace(/ · /g, ' ')} ${del}`.replace(/[\\/:*?"<>|]/g, '').trim();
 }
 
 /** Bygger och laddar ner provlappen. */

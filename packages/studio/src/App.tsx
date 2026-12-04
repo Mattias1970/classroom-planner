@@ -1781,7 +1781,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       {flik === 'kortrad' && bok && <Kortrad s={s} amneId={a.id} bok={bok} plan={plan} idag={idag} kor={kor} oppnaLektion={oppnaLektion} />}
       {flik === 'tavla' && bok && <PlaneringsTavla s={s} amneId={a.id} bok={bok} kor={kor} idag={idag} />}
       {flik === 'diagnoser' && bok && <DiagnosVerktyg s={s} amneId={a.id} idag={idag} kor={kor} />}
-      {flik === 'grupper' && <PlaneringsGrupper s={s} amneId={a.id} idag={idag} kor={kor} bok={bok ?? undefined} />}
+      {flik === 'grupper' && <PlaneringsGrupper s={s} amneId={a.id} idag={idag} kor={kor} bok={bok ?? undefined} meddela={(m) => kor(() => lasStruktur(), m)} />}
       {flik === 'bam' && <BamMallar s={s} amnesNamn={a.namn} idag={idag} kor={kor} bok={bok} passLangder={[...new Set(a.schema.map((p) => tillMin(p.slut) - tillMin(p.start)))].sort((x, y) => x - y)} />}
       {flik === 'detalj' && bok && <DetaljFlik s={s} amneId={a.id} plan={plan} bok={bok} amnesNamn={a.namn} kor={kor} idx={detaljIdx} setIdx={setDetaljIdx} meddela={(m) => kor(() => lasStruktur(), m)} />}
       {flik === 'detalj' && !bok && <p className="muted">Koppla en bok till ämnet för att använda detaljplaneringen.</p>}

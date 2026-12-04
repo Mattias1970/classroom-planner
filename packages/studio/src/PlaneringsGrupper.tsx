@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   BAM_TYPER, BAM_TYPNAMN_FLERA, KLUSTER_NAMN, amnesPlanFor, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
-  gruppensElever, gruppensResultatgrupper, hamtaGruppLektion, hamtaLektionsplan, klassensElever, klassensGrupper, ledigtGruppnamn, lektionensBam, lektionsNamn, mallensTyp, resultatgrupper,
+  gruppensElever, gruppensPlanering, gruppensResultatgrupper, hamtaGruppLektion, provlappForGrupp, hamtaLektionsplan, klassensElever, klassensGrupper, ledigtGruppnamn, lektionensBam, lektionsNamn, mallensTyp, resultatgrupper,
   sattGruppBam, sattGruppElevIAmne, sattGruppLektion, sparaGrupp, standardBamDelar, taBortGrupp, tavelTidslinje,
   type Amne, type BamDel, type BamTyp, type Bok, type Kluster, type LektionensBam, type PlaneradLektion, type PlaneringsGrupp, type Struktur,
 } from '@planner/kernel';
@@ -106,7 +106,7 @@ function klassensBamFor(s: Struktur, amne: Amne, r: PlaneradLektion, i: number):
 }
 
 /** Gruppens lektioner i ett kapitel: eget arbete och egen BAM per lektion. */
-function GruppensLektioner({ s, amne, bok, grupp, idag, kor }: { s: Struktur; amne: Amne; bok: Bok; grupp: PlaneringsGrupp; idag: string; kor: (fn: () => Struktur, m: string) => void }) {
+function GruppensLektioner({ s, amne, bok, grupp, idag, kor, meddela }: { s: Struktur; amne: Amne; bok: Bok; grupp: PlaneringsGrupp; idag: string; kor: (fn: () => Struktur, m: string) => void; meddela: (m: string) => void }) {
   const plan = useMemo(() => amnesPlanFor(s, amne.id, idag, false)?.a ?? [], [s, amne.id, idag]);
   const kapitel = [...new Set(plan.map((r) => r.kapitel))];
   const aktuellt = plan.find((r) => r.datum !== null && r.datum >= idag)?.kapitel ?? kapitel[0];
@@ -121,6 +121,23 @@ function GruppensLektioner({ s, amne, bok, grupp, idag, kor }: { s: Struktur; am
         <select aria-label={`Kapitel för ${grupp.namn}`} title="Vilket kapitels lektioner som visas" value={valt} onChange={(e) => setKap(Number(e.target.value))}>
           {kapitel.map((k) => <option key={k} value={k}>Kapitel {k} · {bok.kapitel.find((x) => x.nr === k)?.namn ?? ''}</option>)}
         </select></label>
+      {' '}
+      {/* Del 278 · gruppens egna dokument för kapitlet */}
+      <button className="btn sec sm" aria-label={`Planering för ${grupp.namn} som Word`}
+        title="Ladda ner gruppens planering av kapitlet som Word: samma mål och begrepp som klassen, gruppens arbete per lektion med klassens uppgifter som extra, och gruppens tider"
+        onClick={() => {
+          const pl = gruppensPlanering(s, grupp.id, amne.id, valt, idag);
+          if (pl === null) { meddela('✗ Kapitlet har inga lektioner i planeringen.'); return; }
+          void import('./gruppWord.js').then(({ laddaNerGruppPlanering }) => laddaNerGruppPlanering(pl)).then(() => meddela(`Planeringen för ${grupp.namn} (kapitel ${valt}) är nedladdad som Word.`));
+        }}>📄 Gruppens planering → Word</button>{' '}
+      <button className="btn sec sm" aria-label={`Provlapp för ${grupp.namn} som Word`}
+        title="Ladda ner gruppens provlapp för kapitlet som Word: samma mål och begrepp som klassens provlapp, med fokus på E-nivån — C- och A-nivån är märkt Extra"
+        onClick={() => {
+          const pl = provlappForGrupp(s, grupp.id, amne.id, valt, idag);
+          if (pl === null) { meddela('✗ Det gick inte att bygga provlappen — kapitlet saknar delkapitel i planeringen.'); return; }
+          const farg = bok.kapitel.find((x) => x.nr === valt)?.farg ?? '#4a3f9f';
+          void import('./provlappWord.js').then(({ laddaNerProvlapp }) => laddaNerProvlapp(pl, farg)).then(() => meddela(`Provlappen för ${grupp.namn} (kapitel ${valt}, fokus E-nivå) är nedladdad som Word.`));
+        }}>📝 Gruppens provlapp → Word</button>
       <table className="tbl small grupp-tabell">
         <thead><tr><th>Lektion</th><th title="Klassens uppgifter på lektionen">Klassen</th><th title="Gruppens arbete: egen text, annars uppgifterna på E-nivå. Klassens övriga innehåll står som extra">{grupp.namn}: arbete</th><th title="Gruppens BAM: egna delar, gruppens mall eller klassens BAM">BAM</th></tr></thead>
         <tbody>
@@ -165,9 +182,11 @@ function GruppensLektioner({ s, amne, bok, grupp, idag, kor }: { s: Struktur; am
   );
 }
 
-export function PlaneringsGrupper({ s, amneId, idag, kor, bok }: {
+export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
   s: Struktur; amneId: string; idag: string; bok?: Bok;
   kor: (fn: () => Struktur, m: string) => void;
+  /** Del 278 · besked om nedladdade dokument */
+  meddela?: (m: string) => void;
 }) {
   const [redigerar, setRedigerar] = useState<string | null>(null);          // grupp-id, eller 'ny'
   const [lektioner, setLektioner] = useState<string | null>(null);
@@ -220,8 +239,8 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok }: {
               <b className="grupp-namn">{g.namn}</b>
               <span className="small muted">{elevOrd(rg.elever.length)} i {amne.namn}{rg.elever.length !== g.elevIds.length || !g.elevIds.every((id) => iAmnet.has(id)) ? ` · ${elevOrd(g.elevIds.length)} i gruppen i övrigt` : ''}</span>
               <span className="spacer" />
-              <button className="btn sec sm" aria-expanded={lektioner === g.id} title="Visa gruppens lektioner i ämnet: skriv gruppens eget arbete och ge gruppen egna delar på enskilda lektioner" disabled={bok === undefined}
-                onClick={() => setLektioner(lektioner === g.id ? null : g.id)}>📋 Lektioner och arbete</button>
+              <button className="btn sec sm" aria-expanded={lektioner === g.id} title="Visa gruppens lektioner i ämnet: skriv gruppens eget arbete, ge gruppen egna delar på enskilda lektioner, och ladda ner gruppens planering och provlapp som Word" disabled={bok === undefined}
+                onClick={() => setLektioner(lektioner === g.id ? null : g.id)}>📋 Lektioner, planering och provlapp</button>
               <button className="btn sec sm" aria-label={`Ändra gruppen ${g.namn}`} title="Ändra gruppens namn och vilka elever som är med i alla ämnen" onClick={() => { setFel(''); setRedigerar(redigerar === g.id ? null : g.id); }}>✏ Ändra</button>
               <button className="icon-btn" aria-label={`Ta bort gruppen ${g.namn}`} title="Ta bort gruppen och dess egna delar och arbete — eleverna och klassens planering ändras inte. Ångra med ↩ eller Ctrl+Z"
                 onClick={() => { if (window.confirm(`Ta bort gruppen ”${g.namn}”?\n\nGruppens egna delar och eget arbete på lektionerna tas också bort. Eleverna och klassens planering ändras inte. Du kan ångra med ↩.`)) kor(() => taBortGrupp(lasStruktur(), g.id), `Gruppen ”${g.namn}” är borttagen.`); }}>🗑</button>
@@ -269,7 +288,7 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok }: {
             </div>
             {bg !== null && mallar.length === 0 && <p className="small muted">Inga BAM-mallar finns än — lägg in dem under fliken ⏱ BAM, så kan gruppen få en egen mall.</p>}
             {redigerar === g.id && <GruppRedigering s={s} klassId={amne.klassId} amneId={amne.id} grupp={g} kor={kor} onKlar={() => setRedigerar(null)} />}
-            {lektioner === g.id && bok !== undefined && <GruppensLektioner s={s} amne={amne} bok={bok} grupp={g} idag={idag} kor={kor} />}
+            {lektioner === g.id && bok !== undefined && <GruppensLektioner s={s} amne={amne} bok={bok} grupp={g} idag={idag} kor={kor} meddela={(m) => meddela?.(m)} />}
           </section>
         );
       })}
