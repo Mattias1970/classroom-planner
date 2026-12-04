@@ -18,12 +18,14 @@ import { Ikon, amnesIkon } from './ikoner.js';
 import { DataSaknas, Kort, Kpi, type Filter, type V3Vy } from './Skal.js';
 import { ProvLarmOversikt } from '../ProvLarm.js';
 
-export function Oversikt({ s, filter, setVy, struktur, lasaret }: {
+export function Oversikt({ s, filter, setVy, struktur, lasaret, vikarie }: {
   s: Struktur; filter: Filter; setVy: (v: V3Vy) => void;
   /** v2:s strukturträd + paneler, renderade av App. */
   struktur: React.ReactNode;
   /** Del 205 · Läsåret-menyn (lov, temadagar, tid som försvinner, NO-perioder), renderad av App. */
   lasaret?: React.ReactNode;
+  /** Del 272 · Knappen Vikarieplanering, renderad av App. */
+  vikarie?: React.ReactNode;
 }) {
   const idag = new Date().toISOString().slice(0, 10);
   const klasser = filter.klassId === '' ? s.klasser : s.klasser.filter((k) => k.id === filter.klassId);
@@ -103,7 +105,7 @@ export function Oversikt({ s, filter, setVy, struktur, lasaret }: {
           <div className="v3-legend"><span><i className="lax" /> Läxförhör</span><span><i className="exit" /> Exit tickets</span></div>
         </Kort>
 
-        <Kort rubrik="Kommande aktiviteter" under="de närmaste 14 dagarna" hoger={<button className="v3-lank" onClick={() => setVy({ typ: 'kalender' })}>Kalender →</button>}>
+        <Kort rubrik="Kommande aktiviteter" under="de närmaste 14 dagarna" hoger={<span className="rad" style={{ gap: 8 }}>{vikarie}<button className="v3-lank" onClick={() => setVy({ typ: 'kalender' })}>Kalender →</button></span>}>
           {kommande.length === 0 ? <DataSaknas text="Inga planerade lektioner de närmaste två veckorna. Skapa en planering under Planering." atgard={{ text: 'Öppna planering', onKlick: () => setVy({ typ: 'planering' }) }} /> : (
             <ul className="v3-lista">{kommande.map((h, i) => {
               const I = amnesIkon(h.amnesNamn);

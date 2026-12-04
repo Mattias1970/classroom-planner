@@ -63,6 +63,7 @@ import { PedagogiskPlaneringKnapp } from './PedagogiskPlaneringKnapp.js';
 import { BamRedigering } from './BamRedigering.js';
 import { BamMallar } from './BamMallar.js';
 import { DiagnosVerktyg } from './DiagnosVerktyg.js';
+import { VikarieKnapp } from './VikariePlanering.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
 import { dagOchDatum, flyttaMedFragor } from './flytt.js';
@@ -291,10 +292,10 @@ export function App() {
           <QuizVakt s={s} kor={kor} />
           {arkivBevakning}
           {vy.typ !== 'elever' && <VeckorapportLarm s={s} kor={kor} onOppna={() => setVy({ typ: 'elever' })} />}
-          {vy.typ === 'oversikt' && <Oversikt s={s} filter={filter} setVy={setVy} struktur={struktur} lasaret={<Lasaret s={s} skolarId={filter.skolarId} kor={kor} />} />}
+          {vy.typ === 'oversikt' && <Oversikt s={s} filter={filter} setVy={setVy} struktur={struktur} lasaret={<Lasaret s={s} skolarId={filter.skolarId} kor={kor} />} vikarie={<VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} />} />}
           {vy.typ === 'planering' && (
             <div className="v3-sida-innehall">
-              <Kort rubrik="Planering" under="årsplanering, veckoplanering, lektionskort och begrepp — samma verktyg som förut" hoger={<button className="v3-lank" title={menyBeskrivning('kalender')} onClick={() => setVy({ typ: 'kalender' })}>Kalender →</button>}>
+              <Kort rubrik="Planering" under="årsplanering, veckoplanering, lektionskort och begrepp — samma verktyg som förut" hoger={<span className="rad" style={{ gap: 8 }}><VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} /><button className="v3-lank" title={menyBeskrivning('kalender')} onClick={() => setVy({ typ: 'kalender' })}>Kalender →</button></span>}>
                 <PlaneringVy s={s} kor={kor} setVald={setVald} hopp={lektionsHopp} amneIdIn={filter.amneId} klassIdIn={filter.klassId} meddela={setMsg}
                   onAmneVald={(id) => { const a = s.amnen.find((x) => x.id === id); setFilter((f) => (id === f.amneId && (a === undefined || a.klassId === f.klassId) ? f : { ...f, amneId: id, klassId: a?.klassId ?? f.klassId })); }} />
               </Kort>
@@ -303,7 +304,7 @@ export function App() {
           {vy.typ === 'amne' && <Amnessida s={s} amneNamn={vy.amneNamn} filter={filter} setVy={setVy} kor={kor}
             oppnaLektion={(amneId, i) => setLektionsHopp({ amneId, i, n: Date.now() })}
             planering={(amneId) => <Kort rubrik="Planering och lektioner" under="lektionsplan, detaljplanering, begrepp, filmer, Word"><PlaneringVy s={s} kor={kor} setVald={setVald} hopp={lektionsHopp} amneIdIn={amneId} dolAmnesval meddela={setMsg} /></Kort>} />}
-          {vy.typ === 'kalender' && <Kort rubrik="Kalender" hoger={<button className="v3-lank" onClick={() => setVy({ typ: 'planering' })}>Planering →</button>}><KalenderVy s={s} kor={kor} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} onOppnaLektion={(amneId, i) => { setLektionsHopp({ amneId, i, n: Date.now() }); setVy({ typ: 'planering' }); }} /></Kort>}
+          {vy.typ === 'kalender' && <Kort rubrik="Kalender" hoger={<span className="rad" style={{ gap: 8 }}><VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} /><button className="v3-lank" onClick={() => setVy({ typ: 'planering' })}>Planering →</button></span>}><KalenderVy s={s} kor={kor} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} onOppnaLektion={(amneId, i) => { setLektionsHopp({ amneId, i, n: Date.now() }); setVy({ typ: 'planering' }); }} /></Kort>}
           {vy.typ === 'classroom' && <Classroom s={s} filter={filter} setVy={setVy} />}
           {vy.typ === 'resultat' && <SuperTeachVy s={s} kor={kor} meddela={setMsg} klassIdIn={filter.klassId} amneIdIn={filter.amneId} periodIn={filter.periodText} sokIn={filter.sok} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}
           {vy.typ === 'elever' && <RapportVy s={s} kor={kor} meddela={setMsg} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}

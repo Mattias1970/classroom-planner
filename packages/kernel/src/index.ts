@@ -57,3 +57,4 @@ export * from './domain/samtalsperiod.js';
 export * from './domain/veckorapport.js';
 export * from './domain/resultatarkiv.js';
 export * from './domain/bammall.js';
+export * from './domain/vikarieplanering.js';

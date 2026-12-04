@@ -1567,3 +1567,19 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .bam-lista li .btn { white-space: nowrap; }
 .bam-delkapitel { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
 .bam-delkapitel label { font-weight: normal; }
+
+/* Del 272 · Vikarieplanering */
+.vikarie-ruta { background: #fff; border-radius: 14px; padding: 16px 20px 20px; max-width: 860px; width: 100%; max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); font-size: 14px; }
+.vikarie-topp { gap: 8px; flex-wrap: wrap; position: sticky; top: -16px; background: #fff; padding: 8px 0; z-index: 1; border-bottom: 1px solid var(--ram, #e2e6ec); }
+.vikarie-topp > b { font-size: 17px; }
+.vikarie-dagar { margin: 10px 0; }
+.vikarie-ruta textarea { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.45; padding: 8px 10px; border: 1px solid #c9d2dd; border-radius: 8px; resize: vertical; }
+.vikarie-intro, .vikarie-obs { display: block; margin-top: 8px; }
+.vikarie-dag h3 { margin: 18px 0 8px; font-size: 18px; border-bottom: 2px solid #1f4e79; padding-bottom: 4px; }
+.vikarie-pass { margin-bottom: 14px; }
+.vikarie-passhuvud { display: flex; align-items: center; gap: 10px; background: #dce6f1; border-radius: 8px; overflow: hidden; margin-bottom: 6px; padding-right: 8px; }
+.vikarie-tid { background: #1f4e79; color: #fff; font-weight: 700; padding: 7px 12px; white-space: nowrap; }
+.vikarie-vad { flex: 1; padding: 4px 0; }
+.vikarie-vad i { color: #404040; }
+.vikarie-tips { margin: 0 0 6px; color: #7a5200; background: #fff7e0; border-radius: 6px; padding: 4px 8px; }
+.vikarie-obs textarea { background: #fffaf0; border-color: #d9b34c; }

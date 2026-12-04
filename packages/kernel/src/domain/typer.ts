@@ -520,6 +520,8 @@ export interface LektionsPlan {
 }
 
 export interface Struktur {
+  /** Del 272 · Vikarieplaneringen: lärarens egna texter per dag och pass ('datum|ämne|start|grupp'), 'datum|obs' och 'intro'. */
+  vikarieTexter?: Record<string, string>;
   /** Del 265 · BAM-mallar per ämnesgrupp, och vilken som gäller från vilket datum. */
   bamMallar?: BamMall[];
   bamVal?: BamVal[];
