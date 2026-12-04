@@ -35,7 +35,7 @@ import {
   elevKurva, elevMatris, elevNarvaro, frageKort, gruppSnitt, klassKurva, narvaroKort, periodDelta, sambandNarvaro, sambandsanalys,
   tidPaDagen, tolkaVeckor, trendKluster, veckoSerier, sokElever, lektionsDagar, kortDatum, klassSpridning, spridningsOpacitet,
   elevrapport, elevrapportText, tillfalleEtiketter, normeradSpridning, klusterKurvor, normeraBand, taBortFil, rensaResultat,
-  ledigtGruppnamn, sparaGrupp,
+  ledigtGruppnamn, sparaGrupp, kortetPassarRaden,
   NORM_BAND, NORM_MAX, amnesKallor, lektionstester, elevLektionstest, larmonster, LARMONSTER_MIN_LEKTIONER, tillfalleKortEtikett, KLUSTER_NAMN, TID_PASS, type Kluster,
   begransaTillElever, elevUrval, klassensElever, type ElevUrvalVal, arSocrative, elevIKlassen, sattElevStatus, rattaNamnordning, slaIhopSakraDubbletter,
   byggSittplatser, foreslaSittplatsDatum, sittplatsAnalys, sparaSittplatsering, taBortSittplatsering, tolkaSlideRutor,
@@ -66,6 +66,7 @@ import { BamMallar } from './BamMallar.js';
 import { DiagnosVerktyg } from './DiagnosVerktyg.js';
 import { VikarieKnapp } from './VikariePlanering.js';
 import { BamMeny } from './BamMeny.js';
+import { korMedKort } from './kortfolj.js';
 import { GrupperPaLektion, PlaneringsGrupper } from './PlaneringsGrupper.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
@@ -765,7 +766,7 @@ function SkolarPanelInner(props: {
 }) {
   const { s, la, kor, text, setText } = props;
   const id = la.id;
-  const laggTillDagar = (nya: Skolar['dagar'], källa: string) => kor(
+  const laggTillDagar = (nya: Skolar['dagar'], källa: string) => korMedKort(kor,
     () => uppdateraSkolar(lasStruktur(), id, { dagar: normaliseraDagar([...la.dagar, ...nya]) }),
     `${nya.length} dagar tillagda från ${källa} — berörda lektioner utgår ur planeringarna.`,
   );
@@ -798,7 +799,7 @@ function SkolarPanelInner(props: {
               <td>{d.datum}</td>
               <td>{d.typ === 'lov' ? 'Lov' : d.typ === 'heldag' ? 'Heldag' : `Halvdag — slutar ${d.slut}`}</td>
               <td>{d.label}</td>
-              <td><button className="icon-btn" title="Ta bort" onClick={() => kor(
+              <td><button className="icon-btn" title="Ta bort" onClick={() => korMedKort(kor,
                 () => uppdateraSkolar(lasStruktur(), id, { dagar: la.dagar.filter((x) => x.datum !== d.datum) }), 'Dag borttagen.')}>🗑</button></td>
             </tr>
           ))}</tbody>
@@ -944,7 +945,7 @@ function SkolarRedigerare({ la, kor }: { la: Skolar; kor: (fn: () => Struktur, m
       <button className="btn" disabled={!andrad || !giltigt}
         title={!giltigt ? 'Namn krävs och slutdatum måste vara efter start' : !andrad ? 'Inga osparade ändringar' : ''}
         onClick={() => {
-          kor(() => uppdateraSkolar(lasStruktur(), la.id, { namn: namn.trim(), start, slut }),
+          korMedKort(kor, () => uppdateraSkolar(lasStruktur(), la.id, { namn: namn.trim(), start, slut }),
             'Skolåret uppdaterat — planeringarna följer de nya datumen.');
           setSparat(true); setTimeout(() => setSparat(false), 2500);
         }}>{sparat ? '✓ Sparat!' : '💾 Spara skolår'}</button>
@@ -1546,7 +1547,7 @@ function LaborationsPanel({ s, amne, sessioner, kor, oppnaLektion }: {
 }) {
   const labbar = amne.laborationer ?? [];
   const [oppen, setOppen] = useState<string | null>(null);
-  const spara = (lista: Laboration[], m: string) => kor(() => sparaLaborationer(lasStruktur(), amne.id, lista), m);
+  const spara = (lista: Laboration[], m: string) => korMedKort(kor, () => sparaLaborationer(lasStruktur(), amne.id, lista), m);
   const andra = (id: string, patch: Partial<Laboration>) => spara(labbar.map((l) => (l.id === id ? { ...l, ...patch } : l)), 'Laboration uppdaterad.');
   const flytta = (i: number, dir: -1 | 1) => {
     const j = i + dir; if (j < 0 || j >= labbar.length) return;
@@ -1568,15 +1569,15 @@ function LaborationsPanel({ s, amne, sessioner, kor, oppnaLektion }: {
         <tbody>{sessioner.map((x) => {
           const valKod = x.val === null ? 'standard' : `${x.val.typ}-${x.val.kalla}`;
           const satt = (kod: string) => {
-            if (kod === 'standard') { kor(() => sattPassVal(lasStruktur(), amne.id, x.nyckel, null), `${dag(x.a.datum)}: standard igen.`); return; }
+            if (kod === 'standard') { korMedKort(kor, () => sattPassVal(lasStruktur(), amne.id, x.nyckel, null), `${dag(x.a.datum)}: standard igen.`); return; }
             const [typ, kalla] = kod.split('-') as ['teori' | 'lab', 'nasta' | 'egen'];
             if (kalla === 'egen') {
               const rubrik = window.prompt(typ === 'lab' ? 'Rubrik på den nya laborationen:' : 'Rubrik på den nya teorilektionen:', x.val?.rubrik ?? '');
               if (rubrik === null || rubrik.trim() === '') return;
-              kor(() => sattPassVal(lasStruktur(), amne.id, x.nyckel, { typ, kalla, rubrik: rubrik.trim() }), `${dag(x.a.datum)}: ${typ === 'lab' ? 'ny laboration' : 'ny teorilektion'} "${rubrik.trim()}" — planera den under Detaljplanering.`);
+              korMedKort(kor, () => sattPassVal(lasStruktur(), amne.id, x.nyckel, { typ, kalla, rubrik: rubrik.trim() }), `${dag(x.a.datum)}: ${typ === 'lab' ? 'ny laboration' : 'ny teorilektion'} "${rubrik.trim()}" — planera den under Detaljplanering.`);
               return;
             }
-            kor(() => sattPassVal(lasStruktur(), amne.id, x.nyckel, { typ, kalla }), `${dag(x.a.datum)}: ${typ === 'lab' ? 'nästa laboration ur planeringen' : 'nästa teorilektion ur planeringen'}.`);
+            korMedKort(kor, () => sattPassVal(lasStruktur(), amne.id, x.nyckel, { typ, kalla }), `${dag(x.a.datum)}: ${typ === 'lab' ? 'nästa laboration ur planeringen' : 'nästa teorilektion ur planeringen'}.`);
           };
           if (x.fryst || x.genomford) {
             return (
@@ -1816,7 +1817,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
         {halv && (
           <label className="small" style={{ display: 'block', marginTop: 8 }}>
             <input type="checkbox" checked={a.laborationsstandard !== false}
-              onChange={(e) => kor(() => sattLaborationsstandard(lasStruktur(), a.id, e.target.checked, new Date().toISOString().slice(0, 10)), e.target.checked ? 'Halvklasspassen är laborationer för grupp A och B — från idag; det som redan genomförts ändras inte.' : 'Halvklasspassen följer bokens lektioner igen.')} />
+              onChange={(e) => korMedKort(kor, () => sattLaborationsstandard(lasStruktur(), a.id, e.target.checked, new Date().toISOString().slice(0, 10)), e.target.checked ? 'Halvklasspassen är laborationer för grupp A och B — från idag; det som redan genomförts ändras inte.' : 'Halvklasspassen följer bokens lektioner igen.')} />
             {' '}Halvklasspass är laborationer (grupp A och B) — bokens lektioner läggs på helklasspassen
           </label>
         )}
@@ -1828,7 +1829,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       {flik === 'laborationer' && halv && bok && la && (
         halvklassPlan === null
           ? <div className="card"><p className="note">Laborationerna är avstängda för det här ämnet. Slå på <b>Halvklasspass är laborationer</b> under 🗓 Schema, så blir varje halvklasspass en laboration för grupp A och B.</p>
-              <button className="btn" onClick={() => kor(() => sattLaborationsstandard(lasStruktur(), a.id, true, new Date().toISOString().slice(0, 10)), 'Halvklasspassen är laborationer för grupp A och B — från idag.')}>🧪 Slå på laborationer</button></div>
+              <button className="btn" onClick={() => korMedKort(kor, () => sattLaborationsstandard(lasStruktur(), a.id, true, new Date().toISOString().slice(0, 10)), 'Halvklasspassen är laborationer för grupp A och B — från idag.')}>🧪 Slå på laborationer</button></div>
           : <LaborationsPanel s={s} amne={a} sessioner={halvklassPlan} kor={kor} oppnaLektion={(datum) => { const i = plan.findIndex((r) => r.datum === datum); if (i >= 0) oppnaLektion(i); }} />
       )}
       {flik === 'planering' && (<>
@@ -2190,6 +2191,14 @@ function DetaljFlik({ s, amneId, plan, bok, amnesNamn, kor, idx, setIdx, meddela
           )}
           <span className="ls-nr">Lektion {i + 1} av {plan.length}</span>
         </div>
+        {/* Del 275 · kortets eget namn pekar på en annan lektion än planeringens rad: säg det, och låt läraren rensa */}
+        {lp !== null && !kortetPassarRaden(rad.lektion, lp.avsnittText) && (
+          <p className="status warn small no-print" role="alert" aria-label="Lektionskortet passar inte lektionen">
+            ⚠ Lektionskortet heter ”{lp.avsnittText}”, men planeringen har <b>{rad.lektion.avsnitt.replace(/^🧪\s*/u, '')}</b> på det här passet. Kortets namn{(lp.labFraga ?? '') !== '' || (lp.labLank ?? '') !== '' ? ' och laborationsuppgifter' : ''} hör troligen till en annan lektion.{' '}
+            <button className="btn sec sm" title="Tar bort kortets eget namn, frågeställning och laborationslänk — filmer, genomgång och allt annat på kortet står kvar. Ångra med ↩ eller Ctrl+Z"
+              onClick={() => kor(() => { const { avsnittText: _n, labFraga: _f, labLank: _l, ...rest } = bas() as LektionsPlan; void _n; void _f; void _l; return sattLektionsplan(lasStruktur(), rest as LektionsPlan); }, `Namnet ”${lp.avsnittText}” och laborationsuppgifterna är borttagna från kortet — lektionen heter ${rad.lektion.avsnitt} igen.`)}>🧹 Ta bort namnet och laborationsuppgifterna</button>
+          </p>
+        )}
         <p className="muted small">📖 Teorisidor: <input aria-label="Teorisidor" value={lp?.sidorTeori ?? ''}
           placeholder={rad.lektion.sidorTeori} onChange={(e) => satt('sidorTeori', e.target.value)} style={{ width: 110 }} />
           {rad.datum !== null ? ` · ${dagN} ${rad.datum} · v.${rad.vecka}` : ' · ryms ej i skolåret'}</p>
@@ -2681,7 +2690,7 @@ function NoOrdningRedigerare({ s, syskon, kor }: {
         ))}
       </div>
       <button className="btn sec sm" disabled={!andrad} style={{ marginTop: 6 }}
-        onClick={() => kor(() => {
+        onClick={() => korMedKort(kor, () => {
           let st = lasStruktur();
           // Sätt noOrder efter den nya ordningen (matcha på delämnets namn inom gruppen)
           ordning.forEach((namn, order) => {
@@ -3573,7 +3582,7 @@ function AmneSchemaRedigerare({ s, amne, kor, falt, rubrik }: {
           if (krock.length > 0 && konfliktSteg < 2) {
             const steg = konfliktSteg + 1; setKonfliktSteg(steg); setKonfliktMsg(konfliktText(krock, steg)); return;
           }
-          kor(() => uppdateraAmne(lasStruktur(), amne.id, { [falt]: rows.map((p) => ({ ...p })) }),
+          korMedKort(kor, () => uppdateraAmne(lasStruktur(), amne.id, { [falt]: rows.map((p) => ({ ...p })) }),
             `Schema sparat (${rows.length} pass/vecka)${krock.length > 0 ? ' — trots schemakrock' : ''} — planeringen har räknats om.`);
           setSparat(true); setKonfliktSteg(0); setKonfliktMsg(''); setTimeout(() => setSparat(false), 2500);
         }}>{sparat ? '✓ Sparat!' : konfliktSteg > 0 ? `⚠ Spara ändå (${konfliktSteg}/2)` : '💾 Spara schema'}</button>
@@ -3610,7 +3619,7 @@ function HalvklassSchemaRedigerare({ s, amne, kor }: {
           if (krock.length > 0 && konfliktSteg < 2) {
             const steg = konfliktSteg + 1; setKonfliktSteg(steg); setKonfliktMsg(konfliktText(krock, steg)); return;
           }
-          kor(() => uppdateraAmne(lasStruktur(), amne.id, { schema: delade.schema, schemaB: delade.schemaB }),
+          korMedKort(kor, () => uppdateraAmne(lasStruktur(), amne.id, { schema: delade.schema, schemaB: delade.schemaB }),
             `Schema sparat (${rader.length} pass/vecka)${krock.length > 0 ? ' — trots schemakrock' : ''} — planeringen har räknats om.`);
           setSparat(true); setKonfliktSteg(0); setKonfliktMsg(''); setTimeout(() => setSparat(false), 2500);
         }}>{sparat ? '✓ Sparat!' : konfliktSteg > 0 ? `⚠ Spara ändå (${konfliktSteg}/2)` : '💾 Spara schema'}</button>

@@ -15,6 +15,7 @@ import {
   type Amne, type Skolar, type SkolarDag, type Struktur,
 } from '@planner/kernel';
 import { lasStruktur } from './store.js';
+import { korMedKort } from './kortfolj.js';
 import { SchemaBortfall } from './App.js';
 
 type Kor = (fn: () => Struktur, m: string) => void;
@@ -64,18 +65,18 @@ function Dagar({ s, la, kor }: { s: Struktur; la: Skolar; kor: Kor }) {
       try {
         const r = laggTillSchemaPeriod(lasStruktur(), la.id, { fran, till, start, slut, label }, idag, true);
         const ber = r.berorda.filter((b) => b.pass > 0);
-        kor(() => r.s, `${label.trim()} ${fran}${till !== fran ? ` – ${till}` : ''} kl. ${start}–${slut}: ${ber.length === 0 ? 'inga lektionspass berörs' : ber.map((b) => `${b.amne} ${b.pass} pass`).join(', ')} — visas under 🚫 Tid som försvinner från schemat.`);
+        korMedKort(kor, () => r.s, `${label.trim()} ${fran}${till !== fran ? ` – ${till}` : ''} kl. ${start}–${slut}: ${ber.length === 0 ? 'inga lektionspass berörs' : ber.map((b) => `${b.amne} ${b.pass} pass`).join(', ')} — visas under 🚫 Tid som försvinner från schemat.`);
         setLabel(''); setOppen(false);
       } catch (e) { kor(() => { throw e; }, ''); }
       return;
     }
-    kor(() => laggTillSkolarDagar(lasStruktur(), la.id, { fran, till, typ, label, ...(typ === 'halvdag' ? { slut } : {}) }),
+    korMedKort(kor, () => laggTillSkolarDagar(lasStruktur(), la.id, { fran, till, typ, label, ...(typ === 'halvdag' ? { slut } : {}) }),
       `${TYP_TEXT[typ]} ${label.trim()} ${fran}${till !== fran ? ` – ${till}` : ''} tillagd${bakat ? ' (bakåt i tiden — lektionerna är omräknade)' : ' — berörda lektioner utgår ur planeringarna'}.`);
     setLabel(''); setOppen(false);
   };
   const taBort = (r: { fran: string; till: string; n: number; d: SkolarDag }) => {
     if (r.fran < idag && !window.confirm(`Ta bort ${r.d.label} (${r.fran}${r.till !== r.fran ? ` – ${r.till}` : ''}) som redan varit? Dagarna blir skoldagar igen och planeringen räknas om.`)) return;
-    kor(() => { const nu = lasStruktur().skolar.find((x) => x.id === la.id)!; return uppdateraSkolar(lasStruktur(), la.id, { dagar: nu.dagar.filter((x) => !(x.datum >= r.fran && x.datum <= r.till && x.label === r.d.label)) }); },
+    korMedKort(kor, () => { const nu = lasStruktur().skolar.find((x) => x.id === la.id)!; return uppdateraSkolar(lasStruktur(), la.id, { dagar: nu.dagar.filter((x) => !(x.datum >= r.fran && x.datum <= r.till && x.label === r.d.label)) }); },
       `${r.d.label} borttagen — ${r.n} dag${r.n === 1 ? '' : 'ar'} är skoldagar igen.`);
   };
   return (
@@ -172,7 +173,7 @@ function NoPeriodRad({ s, la, a, kor, idag }: { s: Struktur; la: Skolar; a: Amne
   const spara = () => {
     const bakat = fran < idag || (nu !== null && nu.fran < idag);
     if (bakat && !window.confirm(`${a.namn}s period rör datum som redan varit. Lektionerna läggs om efter den nya perioden — även genomförda. Fortsätt?`)) return;
-    kor(() => sattNoPeriod(lasStruktur(), a.id, { fran, till }), `${a.namn}: period ${fran} – ${till} (${pass} pass).`);
+    korMedKort(kor, () => sattNoPeriod(lasStruktur(), a.id, { fran, till }), `${a.namn}: period ${fran} – ${till} (${pass} pass).`);
   };
   return (
     <tr>
@@ -184,7 +185,7 @@ function NoPeriodRad({ s, la, a, kor, idag }: { s: Struktur; la: Skolar; a: Amne
         <button className="btn sm" disabled={!andrad || till < fran} onClick={spara}>Spara</button>
         {nu?.egen && <button className="btn sec sm" title="Tillbaka till fyra lika block" onClick={() => {
           if (!window.confirm(`Ta bort ${a.namn}s egna period och gå tillbaka till lika block? Lektionerna räknas om.`)) return;
-          kor(() => sattNoPeriod(lasStruktur(), a.id, null), `${a.namn}: tillbaka till block ${(a.noOrder ?? 0) + 1}.`);
+          korMedKort(kor, () => sattNoPeriod(lasStruktur(), a.id, null), `${a.namn}: tillbaka till block ${(a.noOrder ?? 0) + 1}.`);
         }}>↺ Lika block</button>}
       </td>
     </tr>

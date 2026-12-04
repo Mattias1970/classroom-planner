@@ -12,7 +12,7 @@ import { binogiFilmerFor } from './binogifilmer.js';
 import { delkapitelKod } from './bok.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
 import { begreppForLektion, effektivaNivaer, tavelTidslinje } from './lektionskort.js';
-import { amnesPlanFor, hamtaLektionsplan, lektionsNamn } from './struktur.js';
+import { amnesPlanFor, hamtaLektionsplan, kortetPassarRaden, lektionsNamn } from './struktur.js';
 import { arMatematik } from './provlappmatematik.js';
 import type { Bok, LektionsPlan, PlaneradLektion, Struktur } from './typer.js';
 
@@ -181,7 +181,7 @@ function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: st
   // hör kortet inte till den här lektionen — då följer förslaget planeringen och kortet lämnas utanför.
   const kortet = hamtaLektionsplan(s, amne.id, h.lektionsIndex!);
   const eget = kortet?.avsnittText?.trim() ?? '';
-  const kortetPassar = eget === '' || (delkapitelKod(eget) === delkapitelKod(r.lektion.avsnitt) && (!/laboration/i.test(eget) || r.lektion.typ === 'laboration'));
+  const kortetPassar = kortetPassarRaden(r.lektion, eget);
   const lp = kortetPassar ? kortet : null;
   const kortTips = kortetPassar ? null : `Lektionskortet på passet heter ”${eget}”, men planeringen har ${r.lektion.avsnitt.replace(/^🧪\s*/u, '')} — förslaget följer planeringen och kortet används inte. Kontrollera lektionskortet.`;
   const medKort = (tips: string | null) => [tips, kortTips].filter((x): x is string => x !== null).join(' ') || null;

@@ -1349,6 +1349,43 @@ export function kopplaOmLektionsplaner(s: Struktur, amneId: string, fore: Planer
   return { ...s, lektionsplaner: [...andra, ...omkopplade] };
 }
 
+export interface KortFoljd { s: Struktur; /** Lektionskort som bytte plats för att följa sin lektion. */ flyttade: number; /** Lektionskort vars lektion inte längre finns i planeringen — de togs bort. */ borttagna: number }
+
+/**
+ * Del 275 · Lektionskorten ligger lagrade per plats i planeringen. En ändring som lägger om passen — schemat,
+ * valet teori/laboration på ett pass, laborationslistan, NO-perioden eller läsårets dagar — byter vilken lektion
+ * som ligger på vilken plats, framför allt i halvklassämnen där laborationer och teorilektioner varvas. Här får
+ * korten följa sina lektioner via radnyckeln, i alla ämnen där följden ändrades. `fore` är strukturen före
+ * ändringen och `efter` den ändrade; `idag` måste vara samma dag som appen visar planeringen med.
+ */
+export function foljKortenMed(fore: Struktur, efter: Struktur, idag?: string): KortFoljd {
+  let ut = efter; let flyttade = 0; let borttagna = 0;
+  for (const amne of efter.amnen) {
+    const antalFore = efter.lektionsplaner.filter((p) => p.amneId === amne.id).length;
+    if (antalFore === 0 || !fore.amnen.some((a) => a.id === amne.id)) continue;
+    const f = amnesPlanFor(fore, amne.id, idag, false)?.a;
+    const e = amnesPlanFor(efter, amne.id, idag, false)?.a;
+    if (f === undefined || e === undefined) continue;          // utan plan före eller efter finns inget att följa
+    if (f.length === e.length && f.every((r, i) => r.nyckel === e[i].nyckel)) continue;      // samma följd — korten ligger rätt
+    const gamla = new Map(ut.lektionsplaner.filter((p) => p.amneId === amne.id).map((p) => [p.id, p.lektionsIndex]));
+    ut = kopplaOmLektionsplaner(ut, amne.id, f, e);
+    const nya = ut.lektionsplaner.filter((p) => p.amneId === amne.id);
+    flyttade += nya.filter((p) => gamla.get(p.id) !== p.lektionsIndex).length;
+    borttagna += antalFore - nya.length;
+  }
+  return { s: ut, flyttade, borttagna };
+}
+
+/**
+ * Del 275 · Passar lektionskortets eget namn raden det ligger på? Namnet får rätta en stavning, men ett kort som
+ * heter ”Laboration 6” på en teorilektion — eller bär ett annat delkapitel — hör till en annan lektion.
+ */
+export function kortetPassarRaden(lektion: Pick<Lektion, 'avsnitt' | 'typ'>, egetNamn: string | undefined): boolean {
+  const eget = egetNamn?.trim() ?? '';
+  const kod = (x: string) => /^([1-9]\d?)\.(\d{1,2})\b/.exec(x)?.[0] ?? null;
+  return eget === '' || (kod(eget) === kod(lektion.avsnitt) && (!/laboration/i.test(eget) || lektion.typ === 'laboration'));
+}
+
 /** Ändrar ämnets planeringsfält och låter lektionsplanerna följa sina lektioner. */
 export function andraPlanering(s: Struktur, amneId: string, patch: Partial<PlanInstallning>, idag?: string): Struktur {
   const fore = amnesPlanFor(s, amneId, idag, false)?.a ?? [];

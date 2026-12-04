@@ -164,7 +164,9 @@ function LabbRad({ l, vaxla, spara }: { l: PlanLaboration; vaxla: () => void; sp
   const [namn, setNamn] = useState(l.namn);
   const [fraga, setFraga] = useState(l.fraga ?? '');
   useEffect(() => { setNamn(l.namn); setFraga(l.fraga ?? ''); }, [l.namn, l.fraga]);
-  const sparaNu = () => { if (spara !== undefined && (namn.trim() !== l.namn || fraga.trim() !== (l.fraga ?? ''))) spara(l.lektionsIndex, namn.trim(), fraga.trim()); };
+  // Del 275 · namnet sparas bara när läraren har ändrat det — annars låstes platshållarnamnet (”Laboration 6”) fast
+  // på lektionskortet och följde med kortet till andra lektioner
+  const sparaNu = () => { if (spara !== undefined && (namn.trim() !== l.namn || fraga.trim() !== (l.fraga ?? ''))) spara(l.lektionsIndex, namn.trim() !== l.namn ? namn.trim() : '', fraga.trim()); };
   return (
     <div className="rad small pp-labb" style={{ gap: 6, alignItems: 'center', margin: '3px 0', flexWrap: 'wrap' }}>
       <input type="checkbox" aria-label={`Laboration genomförd ${l.namn}`} checked={l.genomford} onChange={vaxla} />

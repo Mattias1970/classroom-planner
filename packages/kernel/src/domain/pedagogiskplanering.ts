@@ -320,7 +320,11 @@ function pedagogiskPlaneringKapitel(s: Struktur, amneId: string, kapitelNr: numb
   const aDatum = new Set(ap.a.map((r) => `${r.datum}|${r.start}`));
   const rader: Array<{ r: PlaneradLektion; index: number; grupp?: 'A' | 'B' }> = [];
   ap.a.forEach((r, index) => { if (r.kapitel === nr && r.datum !== null) rader.push({ r, index, ...(amne.halvklass === true && ap.b.some((x) => x.datum === r.datum && x.start === r.start) ? {} : amne.halvklass === true ? { grupp: 'A' as const } : {}) }); });
-  ap.b.forEach((r, index) => { if (r.kapitel === nr && r.datum !== null && !aDatum.has(`${r.datum}|${r.start}`)) rader.push({ r, index, grupp: 'B' }); });
+  // Del 275 · lektionskorten ligger per plats i grupp A:s följd: en rad ur grupp B pekar på samma lektions plats där
+  // (via radnyckeln) — inte på sin plats i grupp B:s lista, som kan vara en annan lektion
+  const platsIA = new Map<string, number>();
+  ap.a.forEach((r, i) => { if (r.nyckel !== undefined && !platsIA.has(r.nyckel)) platsIA.set(r.nyckel, i); });
+  ap.b.forEach((r, index) => { if (r.kapitel === nr && r.datum !== null && !aDatum.has(`${r.datum}|${r.start}`)) rader.push({ r, index: (r.nyckel !== undefined ? platsIA.get(r.nyckel) : undefined) ?? index, grupp: 'B' }); });
   rader.sort((x, y) => x.r.datum!.localeCompare(y.r.datum!) || (x.r.start ?? '').localeCompare(y.r.start ?? ''));
   if (inom !== null) {
     // Del 217: bara valda delkapitel; laborationer, repetition och prov tas med från första valda lektion t.o.m. kapitlets prov
