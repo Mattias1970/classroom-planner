@@ -79,7 +79,7 @@ describe('Del 271 · mallar per lektionstyp på fliken ⏱ BAM', () => {
   it('mallarna står under sin lektionstyp, och varje mall visar hur den ryms på ämnets pass', () => {
     montera(bygg());
     expect([...div.querySelectorAll('.bam-typ')].map((g) => `${g.querySelector('.bam-typ-rubrik')!.textContent}: ${[...g.querySelectorAll('li b')].map((b) => b.textContent).join(', ')}`)).toEqual([
-      'Teorilektion: Matematik – teorilektion, Matematik – räknelektion', 'Diagnos: Matematik – diagnos', 'Prov: Matematik – prov', 'Laboration: Matematik – laboration',
+      'Teorilektion: Matematik – teorilektion, Matematik – räknelektion', 'Diagnos: Matematik – diagnos', 'Prov: Matematik – prov', 'Laboration: Matematik – laboration', 'Vikarie: Matematik – vikarie',
     ]);
     // De sju avsnitten tar 60 minuter utan Arbete: 10 för mycket på 50, inget arbete på 60, 10 minuters arbete på 70
     expect(q('[aria-label="Så ryms Matematik – teorilektion på passen"]')!.textContent).toBe('50 min: 10 min för mycket · 60 min: Arbete 0 min · 70 min: Arbete 10 min');
@@ -119,7 +119,7 @@ describe('Del 271 · en mall för ett helt kapitel eller vissa delkapitel', () =
     const s0 = bygg();
     const { s, medd } = montera(sattBamVal(s0, { grupp: 'matematik', fran: '2026-11-09', mallId: mall(s0, 'Matematik – teorilektion') }));
     expect(alternativ('[aria-label="Mall för kapitlet"]')).toEqual([
-      'Matematik – teorilektion (teorilektion)', 'Matematik – räknelektion (teorilektion)', 'Matematik – diagnos (diagnos)', 'Matematik – prov (prov)', 'Matematik – laboration (laboration)',
+      'Matematik – teorilektion (teorilektion)', 'Matematik – räknelektion (teorilektion)', 'Matematik – diagnos (diagnos)', 'Matematik – prov (prov)', 'Matematik – laboration (laboration)', 'Matematik – vikarie (vikarie)',
     ]);
     expect(alternativ('[aria-label="Kapitel för mallen"]')).toEqual(['Kapitel 2 · Samband och förändring', 'Kapitel 3 · Geometri']);
     await valj(q('[aria-label="Mall för kapitlet"]'), mall(s(), 'Matematik – räknelektion'));
@@ -187,7 +187,7 @@ describe('Del 271 · avsnitten i en mall', () => {
     const { s, medd } = montera(bygg());
     await tryck(knapp('Ny mall'));
     const red = q('[aria-label="Redigera BAM-mall"]')!;
-    expect(alternativ('[aria-label="Mallens lektionstyp"]')).toEqual(['Teorilektion', 'Diagnos', 'Prov', 'Laboration']);
+    expect(alternativ('[aria-label="Mallens lektionstyp"]')).toEqual(['Teorilektion', 'Diagnos', 'Prov', 'Laboration', 'Vikarie']);
     // Avsnitten som mallen inte har än går att lägga till
     const snabb = () => [...red.querySelectorAll('[aria-label="Lägg till avsnitt"] button')].map((b) => b.textContent);
     expect(snabb()).toEqual(['🚀 Startuppgift', '🎬 Film', '👋 Avslutning', '➕ Ny del']);

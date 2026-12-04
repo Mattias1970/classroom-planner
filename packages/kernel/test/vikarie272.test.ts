@@ -133,6 +133,35 @@ describe('Del 272 · vikarieplanering', () => {
     expect(fre[0].nyckel).not.toBe(fre[1].nyckel);
   });
 
+  it('planeringen avgör vad passet är — ett lektionskort som heter något annat byter inte lektion', () => {
+    // Kortet på kemilektionen heter ”Laboration 6” (det hör till en laboration), men planeringen har teorilektionen 7.5 i helklass
+    const fel = sattLektionsplan(bygg(), { id: 'lp', amneId: 'keB', lektionsIndex: 0, avsnittText: 'Laboration 6', labFraga: 'Hur framställs en ester?', filmer: ['Labbfilm|https://exempel.se/labb'] });
+    const p = vikarieplanering(fel, 'la', TIS, TIS).dagar[0].pass[2];
+    expect(p).toMatchObject({ lektion: '7.5 Organiska syror i frukt och din kropp', marke: null });
+    expect(p.text.split('\n').slice(0, 2)).toEqual(['Kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)', 'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.']);
+    expect(p.text).not.toContain('Labbfilm');          // kortet hör inte till lektionen och används inte
+    expect(p.tips).toBe('Lektionskortet på passet heter ”Laboration 6”, men planeringen har 7.5 Organiska syror i frukt och din kropp — förslaget följer planeringen och kortet används inte. Kontrollera lektionskortet.');
+    // Ett annat delkapitel i namnet är också en annan lektion
+    const annat = sattLektionsplan(bygg(), { id: 'lp', amneId: 'keB', lektionsIndex: 0, avsnittText: '7.2 Alkoholer' });
+    expect(vikarieplanering(annat, 'la', TIS, TIS).dagar[0].pass[2].lektion).toBe('7.5 Organiska syror i frukt och din kropp');
+    // En rättad stavning (samma delkapitel) används
+    const rattad = sattLektionsplan(bygg(), { id: 'lp', amneId: 'keB', lektionsIndex: 0, avsnittText: '7.5 Organiska syror i frukt och i din kropp' });
+    expect(vikarieplanering(rattad, 'la', TIS, TIS).dagar[0].pass[2]).toMatchObject({ lektion: '7.5 Organiska syror i frukt och i din kropp', tips: null });
+  });
+
+  it('stödtid och ämnen som inte är matematik eller NO får en enkel text', () => {
+    let s = bygg();
+    s = sparaBok(s, bokFromImport(JSON.stringify({ schema: 'classroom-planner-bok', version: 1, bok: { id: 'fri', titel: 'Planering', ämne: 'Stöd', årskurs: 8, kapitelMeta: { '1': { name: 'Planering' } } }, lektioner: { '1': [{ id: 1, type: 'regular', avsnitt: 'Tillfälle 1', del: 1 }, { id: 2, type: 'regular', avsnitt: 'Tillfälle 2', del: 1 }] } })));
+    s = laggTillAmne(s, { id: 'stod', klassId: 'b', namn: 'MaNOTk-stöd', bokId: 'fri', schema: [{ dag: 2, start: '14:55', slut: '15:45' }] });
+    s = laggTillAmne(s, { id: 'sv', klassId: 'b', namn: 'Svenska', bokId: 'fri', schema: [{ dag: 2, start: '15:50', slut: '16:30' }] });
+    for (const id of ['stod', 'sv']) s = registreraPlanering(s, { id: `p-${id}`, amneId: id, bokId: 'fri', skapad: '2026-11-01' });
+    const pass = vikarieplanering(s, 'la', TIS, TIS).dagar[0].pass.slice(-2);
+    expect(pass.map((p) => [vikariePassRubrik(p), p.lektion, p.text])).toEqual([
+      ['14:55 – 15:45 8B MaNOTk-stöd', 'Stödtid', 'Stödtid: eleverna arbetar med det de behöver hjälp med.'],
+      ['15:50 – 16:30 8B Svenska', 'Tillfälle 1', 'Tillfälle 1\nEleverna ska: Arbeta med Tillfälle 1.'],
+    ]);
+  });
+
   it('flera dagar: en rubrik per dag med pass, och dagar utan pass tas inte med', () => {
     const p = vikarieplanering(bygg(), 'la', TIS, '2026-12-04');
     expect(p.dagar.map((d) => `${d.rubrik}: ${d.pass.length}`)).toEqual(['Tisdag 1/12: 3', 'Torsdag 3/12: 1']);

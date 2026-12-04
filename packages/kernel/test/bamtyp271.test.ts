@@ -41,7 +41,7 @@ describe('Del 271 · matematikens avsnitt och tider', () => {
   it('varje lektionstyp har sin sorts mall', () => {
     expect((['regular', 'repetition', 'review', 'ovaformagor', 'test', 'exam', 'laboration'] as const).map(bamTypFor)).toEqual(['teori', 'teori', 'teori', 'teori', 'diagnos', 'prov', 'laboration']);
     const { s } = bygg();
-    expect(bamMallarFor(s, 'matematik').map((m) => mallensTyp(m))).toEqual(['teori', 'teori', 'diagnos', 'prov', 'laboration']);
+    expect(bamMallarFor(s, 'matematik').map((m) => mallensTyp(m))).toEqual(['teori', 'teori', 'diagnos', 'prov', 'laboration', 'vikarie']);
     // En äldre mall utan typ: laboration om namnet säger det, annars teori
     expect([mallensTyp({ id: 'x', grupp: 'no', namn: 'NO – laboration', delar: [] }), mallensTyp({ id: 'y', grupp: 'no', namn: 'Min mall', delar: [] })]).toEqual(['laboration', 'teori']);
   });

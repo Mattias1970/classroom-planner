@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 import {
-  BAM_GRUPPNAMN, BAM_TYPER, BAM_TYPNAMN, BAM_TYPNAMN_FLERA, amnesPlanFor, bamAvsnitt, bamGruppFor, bamMallarFor, bamMedResten, bamOmfangFor, bamSammanfattning, bamValFor, bokLektioner, delkapitelKod, gallandeBamVal,
+  BAM_GRUPPNAMN, BAM_TYPER, BAM_TYPNAMN, BAM_TYPNAMN_FLERA, BAM_VALFALT, amnesPlanFor, bamAvsnitt, bamGruppFor, bamMallarFor, bamMedResten, bamOmfangFor, bamSammanfattning, bamValFor, bokLektioner, delkapitelKod, gallandeBamVal,
   hamtaLektionsplan, laggInBamForslag, lektionensBam, mallensTyp, sattBamOmfang, sattBamVal, sparaBamMall, taBortBamMall, taBortBamOmfang, taBortBamVal,
   type BamDel, type BamGrupp, type BamMall, type BamTyp, type BamVal, type Bok, type Struktur,
 } from '@planner/kernel';
@@ -20,8 +20,8 @@ const MAN = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt
 const dagText = (d: string) => `${DAG[new Date(`${d}T00:00:00Z`).getUTCDay()]} ${Number(d.slice(8, 10))} ${MAN[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 
 /** Fältet i ett datumval som bär lektionstypens mall. */
-const VALFALT: Record<BamTyp, 'mallId' | 'diagnosMallId' | 'provMallId' | 'labMallId'> = { teori: 'mallId', diagnos: 'diagnosMallId', prov: 'provMallId', laboration: 'labMallId' };
-const VALETIKETT: Record<BamTyp, string> = { teori: 'Mall som ska gälla', diagnos: 'Mall för diagnoser', prov: 'Mall för prov', laboration: 'Mall för laborationer' };
+const VALFALT = BAM_VALFALT;
+const VALETIKETT: Record<BamTyp, string> = { teori: 'Mall som ska gälla', diagnos: 'Mall för diagnoser', prov: 'Mall för prov', laboration: 'Mall för laborationer', vikarie: 'Mall för vikariepass' };
 const TYP_FLERA = BAM_TYPNAMN_FLERA;
 
 /**
@@ -118,6 +118,7 @@ export function BamMallar({ s, amnesNamn, idag, kor, bok, passLangder = [] }: {
       <p className="small muted" style={{ marginTop: 0 }}>
         En BAM är lektionens avsnitt i ordning, med tider. {no ? 'NO-ämnena (biologi, fysik, kemi och teknik) delar den här listan' : 'All matematik delar den här listan'}, och valen gäller alla klasser.
         Varje mall hör till en lektionstyp — teorilektion, diagnos, prov eller laboration — och används bara på lektioner av den typen och bara i {no ? 'NO-ämnena' : 'matematik'}.
+        <b> Vikarie har sin egen mall</b>: den används i 🧑‍🏫 Vikarieplaneringen för pass som en vikarie har, aldrig på dina egna lektioner.
         En enskild lektion kan ha sin egen BAM: öppna lektionen och tryck ✏ Ändra BAM.
       </p>
 
@@ -132,7 +133,7 @@ export function BamMallar({ s, amnesNamn, idag, kor, bok, passLangder = [] }: {
             <tbody>{val.map((v: BamVal) => (
               <tr key={v.id} className={nu?.id === v.id ? 'bam-nu' : undefined}>
                 <td>{dagText(v.fran)}{v.fran > idag ? ' (kommande)' : nu?.id === v.id ? ' (gäller nu)' : ''}</td>
-                {BAM_TYPER.map((t) => <td key={t}>{v[VALFALT[t]] !== undefined ? namnPa(v[VALFALT[t]]) : <span className="muted">standard</span>}</td>)}
+                {BAM_TYPER.map((t) => <td key={t}>{v[VALFALT[t]] !== undefined ? namnPa(v[VALFALT[t]]) : <span className="muted">{t === 'vikarie' ? 'ingen mall' : 'standard'}</span>}</td>)}
                 <td><button className="icon-btn" aria-label={`Ta bort valet från ${v.fran}`} title="Tar bort valet — det tidigare valet gäller då vidare"
                   onClick={() => { if (window.confirm(`Ta bort valet som gäller från ${dagText(v.fran)}?\n\nLektioner från det datumet följer då det tidigare valet (eller standard-BAM). Lektioner med egna delar ändras inte.`)) kor(() => taBortBamVal(lasStruktur(), v.id), 'Valet av BAM är borttaget.'); }}>🗑</button></td>
               </tr>
@@ -142,9 +143,9 @@ export function BamMallar({ s, amnesNamn, idag, kor, bok, passLangder = [] }: {
         <div className="rad bam-nyttval" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 10 }}>
           {BAM_TYPER.map((t) => (
             <label key={t} className="small">{TYP_FLERA[t][0].toUpperCase() + TYP_FLERA[t].slice(1)}<br />
-              <select aria-label={VALETIKETT[t]} title={`Standardmallen för ${TYP_FLERA[t]} från datumet — bara mallar gjorda för ${TYP_FLERA[t]} går att välja`} value={vald(t)} disabled={avTyp(t).length === 0}
+              <select aria-label={VALETIKETT[t]} title={t === 'vikarie' ? 'Mallen för pass som en vikarie har, från datumet — tiderna skrivs ut i vikarieplaneringen. Bara vikariemallar går att välja' : `Standardmallen för ${TYP_FLERA[t]} från datumet — bara mallar gjorda för ${TYP_FLERA[t]} går att välja`} value={vald(t)} disabled={avTyp(t).length === 0}
                 onChange={(e) => setValMall({ ...valMall, [t]: e.target.value })}>
-                {t === 'teori' ? (avTyp(t).length === 0 && <option value="">— inga mallar än —</option>) : <option value="">appens standard</option>}
+                {t === 'teori' ? (avTyp(t).length === 0 && <option value="">— inga mallar än —</option>) : <option value="">{t === 'vikarie' ? 'ingen mall' : 'appens standard'}</option>}
                 {avTyp(t).map((m) => <option key={m.id} value={m.id}>{m.namn}</option>)}
               </select></label>
           ))}
@@ -153,7 +154,7 @@ export function BamMallar({ s, amnesNamn, idag, kor, bok, passLangder = [] }: {
             onClick={() => forsok(() => {
               const ny = sattBamVal(lasStruktur(), {
                 grupp, fran: valFran, mallId: vald('teori'),
-                ...(vald('laboration') !== '' ? { labMallId: vald('laboration') } : {}), ...(vald('diagnos') !== '' ? { diagnosMallId: vald('diagnos') } : {}), ...(vald('prov') !== '' ? { provMallId: vald('prov') } : {}),
+                ...(vald('laboration') !== '' ? { labMallId: vald('laboration') } : {}), ...(vald('diagnos') !== '' ? { diagnosMallId: vald('diagnos') } : {}), ...(vald('prov') !== '' ? { provMallId: vald('prov') } : {}), ...(vald('vikarie') !== '' ? { vikarieMallId: vald('vikarie') } : {}),
               });
               // Lektioner som har varit ändras bara på lärarens uttryckliga val
               if (valFran < idag && !window.confirm(`${dagText(valFran)} ligger före idag.\n\nLektioner som har varit från det datumet visas då med ”${namnPa(vald('teori'))}” i stället för den BAM de hade (lektioner med egna delar ändras inte).\n\nVälj dagens datum eller senare om bara kommande lektioner ska ändras. Fortsätta ändå? Du kan ångra med ↩.`)) return;
@@ -225,7 +226,7 @@ export function BamMallar({ s, amnesNamn, idag, kor, bok, passLangder = [] }: {
       <section className="bam-ruta" aria-label="Lista av BAM-mallar">
         <div className="rad" style={{ gap: 8, flexWrap: 'wrap' }}>
           <b>Mallar för {BAM_GRUPPNAMN[grupp].toLowerCase()}</b><span className="spacer" />
-          <button title="Lägg in färdiga mallar för teorilektion, diagnos, prov och laboration att börja med — du kan ändra dem efteråt" className="btn sec sm" onClick={() => kor(() => laggInBamForslag(lasStruktur(), grupp), 'Förslag på BAM-mallar inlagda — ändra dem som du vill.')}>➕ Lägg in förslag</button>
+          <button title="Lägg in färdiga mallar för teorilektion, diagnos, prov, laboration och vikarie att börja med — du kan ändra dem efteråt" className="btn sec sm" onClick={() => kor(() => laggInBamForslag(lasStruktur(), grupp), 'Förslag på BAM-mallar inlagda — ändra dem som du vill.')}>➕ Lägg in förslag</button>
           <button title="Skapa en egen BAM-mall från början: namn, lektionstyp, avsnitt och minuter" className="btn sm" onClick={() => { setFel(''); setRedigerar({ namn: '', typ: 'teori', delar: [{ namn: 'Läxförhör', minuter: 10, ikon: '📱' }, { namn: 'Genomgång', minuter: 15, ikon: '🧑‍🏫' }, { namn: 'Arbete', minuter: 25, ikon: '✏️', resten: true }, { namn: 'Exit ticket', minuter: 10, ikon: '🎫' }] }); }}>➕ Ny mall</button>
         </div>
         {mallar.length === 0

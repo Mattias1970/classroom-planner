@@ -4,7 +4,7 @@
  * att ångra. Planeringen laddas ner som Word eller kopieras som text.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { forstaDagMedPass, sattVikarieText, vikariePassRubrik, vikarieText, vikarieplanering, type Struktur } from '@planner/kernel';
+import { bamGruppFor, forstaDagMedPass, sattVikarieText, vikariePassRubrik, vikarieText, vikarieplanering, type Struktur } from '@planner/kernel';
 import { lasStruktur } from './store.js';
 
 const plusDagar = (datum: string, n: number) => { const d = new Date(`${datum}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -84,6 +84,7 @@ export function VikarieKnapp({ s, skolarId, kor, meddela, idag: idagIn, classNam
                       {p.egen && <button className="btn sec sm" aria-label={`Tillbaka till förslaget för ${vikariePassRubrik(p)}`} title="Ta bort din egen text och visa förslaget ur planeringen igen. Ångra med ↩ eller Ctrl+Z"
                         onClick={() => spara(p.nyckel, null, `Förslaget ur planeringen gäller igen för ${vikariePassRubrik(p)}.`)}>↺ Förslaget</button>}
                     </div>
+                    {(p.bamMall !== null || bamGruppFor(p.amnesNamn) !== null) && <p className="small vikarie-tider" aria-label={`Tider för ${vikariePassRubrik(p)}`}>⏱ {p.bamMall !== null ? <>Vikariemallen ”{p.bamMall}”: {p.tider.join(' · ')}</> : <span className="muted">Ingen vikariemall är vald för {p.amnesNamn} — välj en under BAM i menyn så skrivs passets tider ut.</span>}</p>}
                     {p.tips !== null && <p className="small vikarie-tips" role="note">💡 {p.tips}</p>}
                     <Falt etikett={`Text till vikarien: ${vikariePassRubrik(p)}`} title="Det vikarien ska göra med klassen. En rad som börjar med en etikett och kolon (Eleverna ska: …) får etiketten i fetstil i Word; länkar skrivs [Titel](https://…). Texten sparas när du lämnar fältet"
                       rader={Math.max(3, p.text.split('\n').length + 1)} varde={p.text} platshallare="Skriv vad eleverna ska göra"

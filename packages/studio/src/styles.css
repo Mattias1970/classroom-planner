@@ -1612,3 +1612,10 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .st-gruppknapp { margin-left: 6px; white-space: nowrap; }
 .kap-klasser-grupper { margin: 2px 0 4px 22px; color: #4b5866; }
 .grupp-tabell td:first-child { min-width: 190px; }
+.vikarie-tider { margin: 0 0 6px; color: #1f4e79; }
+
+/* Del 274 · Menyn BAM */
+.bam-meny-tabell td, .bam-meny-tabell th { vertical-align: middle; }
+.bam-meny-tabell tr.vald td { background: #eef4fb; }
+.bam-meny-tabell .btn { white-space: nowrap; min-width: 110px; }
+.bam-meny-rubrik { margin: 18px 0 6px; font-size: 17px; border-bottom: 2px solid #1f4e79; padding-bottom: 4px; }

@@ -42,6 +42,7 @@ export const Ikon = {
   elever: (p: IkonProps) => <Bas {...p}><circle cx="9" cy="8.5" r="3.2" /><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" /><circle cx="17" cy="9.5" r="2.4" /><path d="M16.5 14.5c2.6 0 4.5 1.9 4.5 4.5" /></Bas>,
   /** Föräldrakontakt — kuvert. */
   kuvert: (p: IkonProps) => <Bas {...p}><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="m3.5 7 8.5 6.5L20.5 7" /></Bas>,
+  tid: (p: IkonProps) => <Bas {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3.2 2" /></Bas>,
   sok: (p: IkonProps) => <Bas {...p}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></Bas>,
   klocka: (p: IkonProps) => <Bas {...p}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></Bas>,
   pil: (p: IkonProps) => <Bas {...p}><path d="m6 9 6 6 6-6" /></Bas>,

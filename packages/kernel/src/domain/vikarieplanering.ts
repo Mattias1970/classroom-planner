@@ -7,11 +7,13 @@
  * etiketten i fetstil i Word, och länkar skrivs som [Titel](https://…).  (Ring 1, I2: ren logik.)
  */
 import { NO_TK_AMNEN, begreppsRum, delkapitelUrAvsnitt } from './amnen.js';
+import { vikarieBam } from './bammall.js';
 import { binogiFilmerFor } from './binogifilmer.js';
 import { delkapitelKod } from './bok.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
-import { begreppForLektion, effektivaNivaer } from './lektionskort.js';
+import { begreppForLektion, effektivaNivaer, tavelTidslinje } from './lektionskort.js';
 import { amnesPlanFor, hamtaLektionsplan, lektionsNamn } from './struktur.js';
+import { arMatematik } from './provlappmatematik.js';
 import type { Bok, LektionsPlan, PlaneradLektion, Struktur } from './typer.js';
 
 export const VIKARIE_INTRO = 'Nedan följer en instruktion för vikarie.';
@@ -42,6 +44,10 @@ export interface VikariePass {
   egen: boolean;
   /** Något läraren bör tänka på för just det här passet (visas i appen, inte i dokumentet), eller null. */
   tips: string | null;
+  /** Del 274 · Passets tider enligt ämnets vikariemall: '08:25–08:35 Närvaro och instruktion' … Tom när ingen vikariemall är vald. */
+  tider: string[];
+  /** Del 274 · Vikariemallens namn, eller null. */
+  bamMall: string | null;
 }
 
 export interface VikarieDag {
@@ -161,7 +167,7 @@ function noRader(bok: Bok, amnesNamn: string, r: PlaneradLektion, lp: LektionsPl
 }
 
 /** Förslaget för ett pass ur planeringen. */
-function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: string; marke: string | null; lektion: string; tips: string | null } {
+function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: string; marke: string | null; lektion: string; tips: string | null; plats?: { bokId: string; kapitel: number; avsnitt: string } } {
   const grupp = h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null;
   if (h.amneId === undefined) return { text: 'Öppen stödtid: eleverna arbetar med det de behöver hjälp med.', marke: null, lektion: 'Stödtid', tips: null };
   const amne = s.amnen.find((a) => a.id === h.amneId);
@@ -170,9 +176,19 @@ function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: st
   const plan = ap === null ? [] : h.grupp === 'B' ? ap.b : ap.a;
   const r = h.lektionsIndex === undefined ? undefined : plan[h.lektionsIndex];
   if (amne === undefined || bok === undefined || r === undefined || h.oplanerad === true) return { text: '', marke: grupp, lektion: 'Ingen planering', tips: 'Passet har ingen planering — skriv vad eleverna ska göra.' };
-  const lp = hamtaLektionsplan(s, amne.id, h.lektionsIndex!);
+  // Planeringens rad avgör vad passet är (teori, laboration, prov …). Lektionskortets eget namn får rätta en
+  // stavning men aldrig byta lektion: heter kortet något annat än raden (t.ex. ”Laboration 6” på en teorilektion)
+  // hör kortet inte till den här lektionen — då följer förslaget planeringen och kortet lämnas utanför.
+  const kortet = hamtaLektionsplan(s, amne.id, h.lektionsIndex!);
+  const eget = kortet?.avsnittText?.trim() ?? '';
+  const kortetPassar = eget === '' || (delkapitelKod(eget) === delkapitelKod(r.lektion.avsnitt) && (!/laboration/i.test(eget) || r.lektion.typ === 'laboration'));
+  const lp = kortetPassar ? kortet : null;
+  const kortTips = kortetPassar ? null : `Lektionskortet på passet heter ”${eget}”, men planeringen har ${r.lektion.avsnitt.replace(/^🧪\s*/u, '')} — förslaget följer planeringen och kortet används inte. Kontrollera lektionskortet.`;
+  const medKort = (tips: string | null) => [tips, kortTips].filter((x): x is string => x !== null).join(' ') || null;
   const namn = lektionsNamn(r.lektion, lp);
+  const plats = { bokId: bok.id, kapitel: r.kapitel, avsnitt: r.lektion.avsnitt };
   const no = (NO_TK_AMNEN as readonly string[]).includes(amne.namn.trim());
+  const matte = arMatematik(bok.amne, amne.namn);
   const tavlan = har(lp?.vadGora) ? [`På tavlan: ${lp.vadGora.trim()}`] : [];
 
   if (r.lektion.typ === 'laboration') {
@@ -183,12 +199,17 @@ function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: st
     const labb = namn.replace(/^🧪\s*/u, '');
     const rader = [`Planerad laboration: ${labb}`];
     if (teori !== undefined) rader.push(...noRader(bok, amne.namn, teori, null, 'Om laborationen inte genomförs: Arbeta med frågor och begrepp i boken, '));
-    return { text: [...rader, ...tavlan].join('\n'), marke: `Laboration${h.grupp !== undefined ? `/halvklass, grupp ${h.grupp}` : ''}`, lektion: labb, tips: 'Laboration — bestäm om vikarien ska genomföra den eller om eleverna ska arbeta i boken.' };
+    return { text: [...rader, ...tavlan].join('\n'), marke: `Laboration${h.grupp !== undefined ? `/halvklass, grupp ${h.grupp}` : ''}`, lektion: labb, tips: medKort('Laboration — bestäm om vikarien ska genomföra den eller om eleverna ska arbeta i boken.'), plats };
   }
-  if (r.lektion.typ === 'exam') return { text: [`Prov: ${namn}`, ...tavlan].join('\n'), marke: ['Prov', grupp].filter((x) => x !== null).join(' · '), lektion: namn, tips: 'Prov — skriv hur provet ska genomföras (hjälpmedel, tid, var proven lämnas).' };
-  const rader = no && delkapitelKod(namn) !== null ? noRader(bok, amne.namn, r, lp, '') : no ? [`${namn}`, `Eleverna ska: Arbeta med ${namn}.`, ...filmRad(bok, r, lp)] : [...matteRader(bok, r, lp), ...filmRad(bok, r, lp)];
+  if (r.lektion.typ === 'exam') return { text: [`Prov: ${namn}`, ...tavlan].join('\n'), marke: ['Prov', grupp].filter((x) => x !== null).join(' · '), lektion: namn, tips: medKort('Prov — skriv hur provet ska genomföras (hjälpmedel, tid, var proven lämnas).'), plats };
+  const teoriSidor = sidor(lp?.sidorTeori ?? r.lektion.sidorTeori);
+  const rader = /stöd/i.test(amne.namn) ? ['Stödtid: eleverna arbetar med det de behöver hjälp med.']
+    : no && delkapitelKod(namn) !== null ? noRader(bok, amne.namn, r, lp, '')
+      : matte ? [...matteRader(bok, r, lp), ...filmRad(bok, r, lp)]
+        // Avsnitt utan delkapitel (Perspektiv, Finalen …) och ämnen utan egen form: namnet och sidorna
+        : [`${namn}${teoriSidor !== null ? ` (${teoriSidor})` : ''}`, `Eleverna ska: Arbeta med ${namn}.`, ...filmRad(bok, r, lp)];
   const marke = [r.lektion.typ === 'test' ? 'Diagnos' : null, grupp].filter((x) => x !== null).join(' · ');
-  return { text: [...rader, ...tavlan].join('\n'), marke: marke === '' ? null : marke, lektion: namn, tips: null };
+  return { text: [...rader, ...tavlan].join('\n'), marke: marke === '' ? null : marke, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, tips: medKort(null), plats };
 }
 
 /**
@@ -216,9 +237,12 @@ export function vikarieplanering(s: Struktur, skolarId: string, fran: string, ti
     const f = forslagFor(s, h, idag);
     const nyckel = passNyckel(h);
     const egen = egna[nyckel];
+    // Del 274 · ämnets vikariemall ger passets tider
+    const vb = h.amneId === undefined ? null : vikarieBam(s, h.amnesNamn, h.datum, f.plats);
     const pass: VikariePass = {
       nyckel, start: h.start, slut: h.slut, klassNamn: h.klassNamn, amnesNamn: h.amnesNamn, marke: f.marke, lektion: f.lektion,
       forslag: f.text, text: egen ?? f.text, egen: egen !== undefined, tips: f.tips,
+      tider: vb === null ? [] : tavelTidslinje({ typ: 'regular' }, h.start, h.slut, vb.delar).map((x) => `${x.start}–${x.slut} ${x.namn}`), bamMall: vb?.mall.namn ?? null,
     };
     perDag.set(h.datum, [...(perDag.get(h.datum) ?? []), pass]);
   }
@@ -243,7 +267,7 @@ export function vikarieText(p: VikariePlan): string {
   const r: string[] = [p.intro];
   for (const d of p.dagar) {
     r.push('', d.rubrik);
-    for (const x of d.pass) { r.push('', vikariePassRubrik(x)); if (x.text.trim() !== '') r.push(x.text.trim()); }
+    for (const x of d.pass) { r.push('', vikariePassRubrik(x)); if (x.tider.length > 0) r.push(`Tider: ${x.tider.join(' · ')}`); if (x.text.trim() !== '') r.push(x.text.trim()); }
     if (d.obs.trim() !== '') r.push('', 'OBS!', d.obs.trim());
   }
   return r.join('\n');

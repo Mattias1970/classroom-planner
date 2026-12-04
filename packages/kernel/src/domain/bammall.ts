@@ -18,10 +18,12 @@ const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 export const BAM_GRUPPNAMN: Record<BamGrupp, string> = { matematik: 'Matematik', no: 'NO-ämnen' };
 
 /** Del 271 · Lektionstyperna som har egna mallar, i den ordning de visas. */
-export const BAM_TYPER: BamTyp[] = ['teori', 'diagnos', 'prov', 'laboration'];
-export const BAM_TYPNAMN: Record<BamTyp, string> = { teori: 'Teorilektion', diagnos: 'Diagnos', prov: 'Prov', laboration: 'Laboration' };
+export const BAM_TYPER: BamTyp[] = ['teori', 'diagnos', 'prov', 'laboration', 'vikarie'];
+export const BAM_TYPNAMN: Record<BamTyp, string> = { teori: 'Teorilektion', diagnos: 'Diagnos', prov: 'Prov', laboration: 'Laboration', vikarie: 'Vikarie' };
 /** Lektionstyperna i flertal, för löpande text: 'standardmall för teorilektioner'. */
-export const BAM_TYPNAMN_FLERA: Record<BamTyp, string> = { teori: 'teorilektioner', diagnos: 'diagnoser', prov: 'prov', laboration: 'laborationer' };
+export const BAM_TYPNAMN_FLERA: Record<BamTyp, string> = { teori: 'teorilektioner', diagnos: 'diagnoser', prov: 'prov', laboration: 'laborationer', vikarie: 'vikariepass' };
+/** Del 274 · Fältet i ett datumval (BamVal) som bär lektionstypens mall. */
+export const BAM_VALFALT: Record<BamTyp, 'mallId' | 'diagnosMallId' | 'provMallId' | 'labMallId' | 'vikarieMallId'> = { teori: 'mallId', diagnos: 'diagnosMallId', prov: 'provMallId', laboration: 'labMallId', vikarie: 'vikarieMallId' };
 
 /** Vilken sorts mall en lektion följer: diagnoser, prov och laborationer har sina egna — allt annat är teori. */
 export function bamTypFor(typ: LektionsTyp): BamTyp {
@@ -70,18 +72,22 @@ export function forslagBamMallar(grupp: BamGrupp): Array<Omit<BamMall, 'id'>> {
   const laboration: Omit<BamMall, 'id'> = { grupp, typ: 'laboration', namn: `${namn} – laboration`, delar: [
     { namn: 'Instruktion', minuter: 10, ikon: '📋' }, { namn: 'Laboration', minuter: 30, ikon: '🧪', resten: true }, { namn: 'Sammanfattning', minuter: 10, ikon: '💬' },
   ] };
+  // Del 274 · Vikariens pass: närvaro och instruktion, arbete resten av tiden, avslutning
+  const vikarie: Omit<BamMall, 'id'> = { grupp, typ: 'vikarie', namn: `${namn} – vikarie`, delar: [
+    { namn: 'Närvaro och instruktion', minuter: 10, ikon: '📋' }, { namn: 'Arbete', minuter: 0, ikon: '✏️', resten: true }, { namn: 'Avslutning', minuter: 5, ikon: '👋' },
+  ] };
   if (grupp === 'matematik') return [
     { grupp, typ: 'teori', namn: 'Matematik – teorilektion', delar: bamAvsnitt('matematik') },
     { grupp, typ: 'teori', namn: 'Matematik – räknelektion', delar: [
       { namn: 'Läxförhör', minuter: 10, ikon: '📱' }, { namn: 'Kort repetition', minuter: 5, ikon: '🧑‍🏫' }, { namn: 'Arbete', minuter: 35, ikon: '✏️', resten: true }, { namn: 'Exit ticket', minuter: 10, ikon: '🎫' },
     ] },
-    diagnos, prov, laboration,
+    diagnos, prov, laboration, vikarie,
   ];
   return [
     { grupp, typ: 'teori', namn: 'NO – teorilektion', delar: [
       { namn: 'Läxförhör', minuter: 10, ikon: '📱' }, { namn: 'Genomgång', minuter: 20, ikon: '🧑‍🏫' }, { namn: 'Arbete', minuter: 20, ikon: '✏️', resten: true }, { namn: 'Exit ticket', minuter: 10, ikon: '🎫' },
     ] },
-    laboration, diagnos, prov,
+    laboration, diagnos, prov, vikarie,
   ];
 }
 
@@ -125,14 +131,14 @@ export function laggInBamForslag(s: Struktur, grupp: BamGrupp): Struktur {
 /** Var en mall är vald: datumval ('från 2026-11-30') och kapitelval ('kapitel 3'). */
 function mallAnvands(s: Struktur, id: string): string[] {
   return [
-    ...(s.bamVal ?? []).filter((v) => v.mallId === id || v.labMallId === id || v.diagnosMallId === id || v.provMallId === id).map((v) => v.fran).sort().map((d) => `från ${d}`),
+    ...(s.bamVal ?? []).filter((v) => BAM_TYPER.some((t) => v[BAM_VALFALT[t]] === id)).map((v) => v.fran).sort().map((d) => `från ${d}`),
     ...(s.bamOmfang ?? []).filter((o) => o.mallId === id).map((o) => `kapitel ${o.kapitel}${o.delkapitel !== undefined ? ` (${o.delkapitel.join(', ')})` : ''}`),
   ];
 }
 
 /** Tar bort en mall. En mall som är vald att gälla — från ett datum eller i ett kapitel — tas inte bort: byt eller ta bort valet först. */
 export function taBortBamMall(s: Struktur, id: string): Struktur {
-  const datum = (s.bamVal ?? []).filter((v) => v.mallId === id || v.labMallId === id || v.diagnosMallId === id || v.provMallId === id).map((v) => v.fran).sort();
+  const datum = (s.bamVal ?? []).filter((v) => BAM_TYPER.some((t) => v[BAM_VALFALT[t]] === id)).map((v) => v.fran).sort();
   const kapitel = (s.bamOmfang ?? []).filter((o) => o.mallId === id).map((o) => `kapitel ${o.kapitel}${o.delkapitel !== undefined ? ` (${o.delkapitel.join(', ')})` : ''}`);
   if (datum.length > 0 || kapitel.length > 0) {
     throw new Error(`Mallen är vald att gälla ${[...(datum.length > 0 ? [`från ${datum.join(', ')}`] : []), ...(kapitel.length > 0 ? [`i ${kapitel.join(', ')}`] : [])].join(' och ')} — byt mall eller ta bort det valet först.`);
@@ -150,7 +156,7 @@ export function bamValFor(s: Struktur, grupp: BamGrupp): BamVal[] {
  * en var för laborationer, diagnoser och prov. Varje mall måste vara gjord för sin lektionstyp. Ett val på samma
  * datum ersätts; tidigare val gäller fram till detta datum, senare val tar över från sina datum.
  */
-export function sattBamVal(s: Struktur, val: { grupp: BamGrupp; fran: string; mallId: string; labMallId?: string; diagnosMallId?: string; provMallId?: string }): Struktur {
+export function sattBamVal(s: Struktur, val: { grupp: BamGrupp; fran: string; mallId: string; labMallId?: string; diagnosMallId?: string; provMallId?: string; vikarieMallId?: string }): Struktur {
   if (!DATUM.test(val.fran)) throw new Error('Ange från vilket datum mallen ska gälla (ÅÅÅÅ-MM-DD).');
   const mallar = bamMallarFor(s, val.grupp);
   const kontroll = (id: string | undefined, typ: BamTyp, saknas: string) => {
@@ -163,10 +169,12 @@ export function sattBamVal(s: Struktur, val: { grupp: BamGrupp; fran: string; ma
   kontroll(val.labMallId, 'laboration', 'Välj en laborationsmall ur ämnesgruppens lista.');
   kontroll(val.diagnosMallId, 'diagnos', 'Välj en diagnosmall ur ämnesgruppens lista.');
   kontroll(val.provMallId, 'prov', 'Välj en provmall ur ämnesgruppens lista.');
+  kontroll(val.vikarieMallId, 'vikarie', 'Välj en vikariemall ur ämnesgruppens lista.');
   const ovriga = (s.bamVal ?? []).filter((v) => !(v.grupp === val.grupp && v.fran === val.fran));
   const ny: BamVal = {
     id: nyttId('bamval'), grupp: val.grupp, fran: val.fran, mallId: val.mallId,
     ...(val.labMallId !== undefined ? { labMallId: val.labMallId } : {}), ...(val.diagnosMallId !== undefined ? { diagnosMallId: val.diagnosMallId } : {}), ...(val.provMallId !== undefined ? { provMallId: val.provMallId } : {}),
+    ...(val.vikarieMallId !== undefined ? { vikarieMallId: val.vikarieMallId } : {}),
   };
   return { ...s, bamVal: [...ovriga, ny] };
 }
@@ -247,13 +255,38 @@ export function lektionensBam(s: Struktur, amnesNamn: string, datum: string | nu
   }
   if (mall === null && grupp !== null && datum !== null) {
     const val = gallandeBamVal(s, grupp, datum);
-    const id = val === null ? undefined : bt === 'laboration' ? val.labMallId : bt === 'diagnos' ? val.diagnosMallId : bt === 'prov' ? val.provMallId : val.mallId;
+    const id = val === null ? undefined : val[BAM_VALFALT[bt]];
     mall = mallAv(id);
     if (mall !== null) mallFran = val!.fran;
   }
   if (egen !== undefined) return { delar: egen, kalla: 'egen', mall, mallFran, mallOmfang, typ: bt };
   if (mall !== null) return { delar: mall.delar, kalla: 'mall', mall, mallFran, mallOmfang, typ: bt };
   return { delar: undefined, kalla: 'standard', mall: null, mallFran: null, mallOmfang: null, typ: bt };
+}
+
+export interface VikarieBam { mall: BamMall; delar: BamDel[]; mallFran: string | null; mallOmfang: BamOmfang | null }
+
+/**
+ * Del 274 · Vikariemallen för ett pass i ämnet: en vikariemall vald för lektionens delkapitel eller kapitel, annars
+ * ämnesgruppens vikariemall på passets datum. null när ingen vikariemall är vald (eller ämnet saknar mallista).
+ * Vikariemallen gäller passet oavsett vilken sorts lektion läraren hade planerat.
+ */
+export function vikarieBam(s: Struktur, amnesNamn: string, datum: string, plats?: BamPlats): VikarieBam | null {
+  const grupp = bamGruppFor(amnesNamn);
+  if (grupp === null) return null;
+  const mallAv = (id: string | undefined): BamMall | null => {
+    const m = id === undefined ? undefined : (s.bamMallar ?? []).find((x) => x.id === id);
+    return m !== undefined && m.grupp === grupp && mallensTyp(m) === 'vikarie' ? m : null;
+  };
+  if (plats !== undefined && plats.bokId !== undefined) {
+    const kod = delkapitelKod(plats.avsnitt);
+    const kandidater = bamOmfangFor(s, grupp, plats.bokId).filter((o) => o.kapitel === plats.kapitel && mallAv(o.mallId) !== null);
+    const o = (kod === null ? undefined : kandidater.filter((x) => x.delkapitel?.includes(kod) === true).pop()) ?? kandidater.filter((x) => x.delkapitel === undefined).pop();
+    if (o !== undefined) { const m = mallAv(o.mallId)!; return { mall: m, delar: m.delar, mallFran: null, mallOmfang: o }; }
+  }
+  const val = gallandeBamVal(s, grupp, datum);
+  const m = mallAv(val?.vikarieMallId);
+  return m === null ? null : { mall: m, delar: m.delar, mallFran: val!.fran, mallOmfang: null };
 }
 
 /** Del 271 · 'mallen ”X” (vald för kapitel 3 · 3.1, 3.2)' eller '… (standardmall för teorilektioner från 2026-11-30)' — vad lektionen följer. */

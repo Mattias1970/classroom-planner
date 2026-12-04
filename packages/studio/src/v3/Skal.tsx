@@ -19,7 +19,7 @@ import { Ikon, amnesIkon } from './ikoner.js';
 
 export type V3Vy =
   | { typ: 'oversikt' } | { typ: 'planering' } | { typ: 'amne'; amneNamn: string }
-  | { typ: 'classroom' } | { typ: 'resultat' } | { typ: 'elever' } | { typ: 'foraldrakontakt' } | { typ: 'kalender' } | { typ: 'datarepo' };
+  | { typ: 'classroom' } | { typ: 'resultat' } | { typ: 'elever' } | { typ: 'foraldrakontakt' } | { typ: 'kalender' } | { typ: 'datarepo' } | { typ: 'bam' };
 
 export function vyNyckel(v: V3Vy): string { return v.typ === 'amne' ? `amne:${v.amneNamn}` : v.typ; }
 
@@ -96,6 +96,7 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
           <Nav v={{ typ: 'oversikt' }} ikon={Ikon.hus} text="Översikt" />
           <Nav v={{ typ: 'planering' }} ikon={Ikon.kalender} text="Planering" />
           {amnesNamn.map((namn) => <Nav key={namn} v={{ typ: 'amne', amneNamn: namn }} ikon={amnesIkon(namn)} text={namn} />)}
+          <Nav v={{ typ: 'bam' }} ikon={Ikon.tid} text="BAM" />
           <Nav v={{ typ: 'classroom' }} ikon={Ikon.klassrum} text="Classroom" />
           <Nav v={{ typ: 'resultat' }} ikon={Ikon.staplar} text="Resultat" />
           <Nav v={{ typ: 'elever' }} ikon={Ikon.elever} text="Elever" />

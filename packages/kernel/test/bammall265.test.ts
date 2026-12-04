@@ -43,8 +43,8 @@ describe('Del 265 · en lista för matematik och en för NO-ämnena', () => {
     let s = laggInBamForslag(tomStruktur(), 'matematik');
     s = laggInBamForslag(s, 'matematik');
     s = laggInBamForslag(s, 'no');
-    expect(bamMallarFor(s, 'matematik').map((m) => m.namn)).toEqual(['Matematik – teorilektion', 'Matematik – räknelektion', 'Matematik – diagnos', 'Matematik – prov', 'Matematik – laboration']);
-    expect(bamMallarFor(s, 'no').map((m) => m.namn)).toEqual(['NO – teorilektion', 'NO – laboration', 'NO – diagnos', 'NO – prov']);
+    expect(bamMallarFor(s, 'matematik').map((m) => m.namn)).toEqual(['Matematik – teorilektion', 'Matematik – räknelektion', 'Matematik – diagnos', 'Matematik – prov', 'Matematik – laboration', 'Matematik – vikarie']);
+    expect(bamMallarFor(s, 'no').map((m) => m.namn)).toEqual(['NO – teorilektion', 'NO – laboration', 'NO – diagnos', 'NO – prov', 'NO – vikarie']);
     for (const g of ['matematik', 'no'] as const) for (const f of forslagBamMallar(g)) expect(f.delar.filter((d) => d.resten === true)).toHaveLength(1);
     expect(bamSammanfattning(bamMallarFor(s, 'no')[1].delar)).toBe('📋 Instruktion 10 min · 🧪 Laboration resten · 💬 Sammanfattning 10 min');
   });
@@ -129,7 +129,7 @@ describe('Del 265 · vilken mall som gäller framöver', () => {
     expect(() => sattBamVal(s0, { grupp: 'no', fran: '2026-11-30', mallId: no[0], labMallId: ma[0] })).toThrow('Välj en laborationsmall ur ämnesgruppens lista.');
     const s = sattBamVal(sattBamVal(s0, { grupp: 'no', fran: '2026-11-30', mallId: no[0], labMallId: no[1] }), { grupp: 'no', fran: '2027-01-11', mallId: no[0], labMallId: no[1] });
     expect(() => taBortBamMall(s, no[1])).toThrow('Mallen är vald att gälla från 2026-11-30, 2027-01-11 — byt mall eller ta bort det valet först.');
-    expect(taBortBamMall(s, ma[1]).bamMallar).toHaveLength(8);
+    expect(taBortBamMall(s, ma[1]).bamMallar).toHaveLength(10);
   });
 
   it('en ändrad mall ändrar lektionerna som följer den', () => {

@@ -424,7 +424,8 @@ export interface BamMall {
 }
 
 /** Del 271 · Lektionstyperna som har egna BAM-mallar. */
-export type BamTyp = 'teori' | 'diagnos' | 'prov' | 'laboration';
+/** Del 274 · 'vikarie' = mallen för pass som en vikarie har — används i vikarieplaneringen, aldrig på lärarens egna lektioner. */
+export type BamTyp = 'teori' | 'diagnos' | 'prov' | 'laboration' | 'vikarie';
 
 /**
  * Del 271 · En mall som gäller ett helt kapitel eller vissa delkapitel i en bok — för lektionerna av mallens typ,
@@ -454,6 +455,8 @@ export interface BamVal {
   /** Del 271 · Standardmall för diagnoser och för prov (saknas = appens standard för den typen). */
   diagnosMallId?: string;
   provMallId?: string;
+  /** Del 274 · Mallen för pass med vikarie. */
+  vikarieMallId?: string;
 }
 
 export interface LektionsPlan {

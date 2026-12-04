@@ -107,6 +107,8 @@ export function vikarieDokument(p: VikariePlan): Document {
     ut.push(oversikt(d), luft(200));
     for (const x of d.pass) {
       ut.push(passHuvud(x), new Paragraph({ keepNext: true, spacing: { after: 60 }, children: [] }));
+      // Del 274 · passets tider enligt ämnets vikariemall
+      if (x.tider.length > 0) ut.push(new Paragraph({ keepLines: true, keepNext: true, spacing: { after: 90 }, indent: { left: 120 }, children: [t('Tider: ', { bold: true, color: '1F4E79' }), t(x.tider.join('   ·   '), { color: '1F4E79' })] }));
       ut.push(...(x.text.trim() === '' ? [new Paragraph({ spacing: { after: 70 }, indent: { left: 120 }, children: [t('—')] })] : textStycken(x.text.trim())));
       ut.push(luft(160));
     }

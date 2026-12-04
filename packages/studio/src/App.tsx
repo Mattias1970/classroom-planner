@@ -65,6 +65,7 @@ import { BamRedigering } from './BamRedigering.js';
 import { BamMallar } from './BamMallar.js';
 import { DiagnosVerktyg } from './DiagnosVerktyg.js';
 import { VikarieKnapp } from './VikariePlanering.js';
+import { BamMeny } from './BamMeny.js';
 import { GrupperPaLektion, PlaneringsGrupper } from './PlaneringsGrupper.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
@@ -312,6 +313,13 @@ export function App() {
           {vy.typ === 'elever' && <RapportVy s={s} kor={kor} meddela={setMsg} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}
           {vy.typ === 'foraldrakontakt' && <Foraldrakontakt s={s} filter={filter} setVy={setVy} />}
           {vy.typ === 'datarepo' && <Datarepo s={s} spara={spara} kor={kor} meddela={setMsg} />}
+          {vy.typ === 'bam' && (
+            <div className="v3-sida-innehall">
+              <Kort rubrik="⏱ BAM" under="lektionens avsnitt och tider — välj mall per ämne och lektionstyp, och vikariens egen mall" hoger={<VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} />}>
+                <BamMeny s={s} skolarId={filter.skolarId} amneId={filter.amneId} kor={kor} />
+              </Kort>
+            </div>
+          )}
         </Skal>
       </div>
       </AngraContext.Provider>

@@ -246,7 +246,7 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok }: {
                   <option value="">— välj elev —</option>
                   {kanLaggas.map((e) => <option key={e.id} value={e.id}>{e.namn}</option>)}
                 </select></label>
-              {bg !== null && BAM_TYPER.filter((t) => mallar.some((m) => mallensTyp(m) === t)).map((t: BamTyp) => {
+              {bg !== null && BAM_TYPER.filter((t) => t !== 'vikarie' && mallar.some((m) => mallensTyp(m) === t)).map((t: BamTyp) => {
                 const val = (g.bamVal ?? []).find((v) => v.amneId === amne.id && v.typ === t);
                 return (
                   <label key={t} className="small">Gruppens BAM: {BAM_TYPNAMN_FLERA[t]}<br />
