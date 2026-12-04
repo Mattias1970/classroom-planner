@@ -82,7 +82,7 @@ describe('Del 272 · knappen Vikarieplanering', () => {
     expect(q('.vikarie-dag h3')!.textContent).toBe('Tisdag 1/12');
     expect(passen()).toEqual(['08:25 – 09:15 8A Matematik', '10:15 – 11:20 8B Matematik', '12:50 – 14:05 8B Kemi']);
     expect((q('[aria-label="Text till vikarien: 08:25 – 09:15 8A Matematik"]') as HTMLTextAreaElement).value.split('\n')).toEqual([
-      'Geometri – Cirkelns area (kapitel 3.2, teori s. 104–105)',
+      '3.2 Geometri – Cirkelns area (kapitel 3.2, teori s. 104–105)',
       'Eleverna ska: Arbeta med uppgifterna i avsnitt ETT (1–12) och TVÅ (13–24).',
       'Redovisning: Utförliga redovisningar som innehåller bilder med beteckningar, samband och lösningar.',
       'Om de blir klara: Fortsätt med avsnitt TRE (25–30).',
@@ -166,7 +166,9 @@ describe('Del 272 · vikarieplaneringen som Word', () => {
     expect(rader.slice(8, 12)).toEqual(['08:25 – 09:15', '8A', 'Matematik', '3.2 Cirkelns area']);
     // Blocket för ett pass
     const i = rader.lastIndexOf('12:50 – 14:05');
-    expect(rader.slice(i, i + 4)).toEqual(['12:50 – 14:05', '8B Kemi', 'Kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)', 'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.']);
+    expect(rader.slice(i, i + 6)).toEqual(['12:50 – 14:05', '8B Kemi', 'Kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)', 'Visa film', 'Film: Organiska syror (Binogi)', 'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.']);
+    expect(dokument).toMatch(/<w:b\/>[^<]*(<[^>]+>)*<w:t[^>]*>Visa film<\/w:t>/);          // stegrubriken i fetstil
+    expect(dokument).not.toMatch(/<w:b\/>[^<]*(<[^>]+>)*<w:t[^>]*>Kap 7\.5/);                  // lektionens rad i vanlig stil
     expect(dokument).toMatch(/<w:b\/>[^<]*(<[^>]+>)*<w:t[^>]*>Eleverna ska: <\/w:t>/);          // etiketten i fetstil
     expect(text(dokument)).toContain('Film: Organiska syror');                                       // länken visas med sin titel
     expect(lankar).toContain('https://app.binogi.se/l/organiska-syror');

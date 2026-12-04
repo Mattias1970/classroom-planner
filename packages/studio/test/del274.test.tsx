@@ -125,7 +125,7 @@ describe('Del 274 · vikarieplaneringen visar vikariemallens tider', () => {
     const xml = await (await JSZip.loadAsync(await Packer.toBuffer(dok))).file('word/document.xml')!.async('string');
     const rader = xml.replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').split('\n').map((r) => r.trim()).filter((r) => r !== '');
     const i = rader.lastIndexOf('08:25 – 09:15');
-    expect(rader.slice(i, i + 4)).toEqual(['08:25 – 09:15', '8A Matematik', 'Tider: 08:25–08:35 Närvaro och instruktion   ·   08:35–09:10 Arbete   ·   09:10–09:15 Avslutning', 'Geometri – Cirkelns area (kapitel 3.2)']);
+    expect(rader.slice(i, i + 4)).toEqual(['08:25 – 09:15', '8A Matematik', 'Tider: 08:25–08:35 Närvaro och instruktion   ·   08:35–09:10 Arbete   ·   09:10–09:15 Avslutning', '3.2 Geometri – Cirkelns area (kapitel 3.2)']);
     const k = rader.lastIndexOf('12:50 – 14:05');
     expect(rader[k + 2]).toBe('Kap 7.5 Organiska syror');          // kemin har ingen vikariemall — inga tider
   });

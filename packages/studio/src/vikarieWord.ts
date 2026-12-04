@@ -7,7 +7,7 @@
 import {
   AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType,
 } from 'docx';
-import { vikarieLankar, vikariePassRubrik, vikarieRad, type VikarieDag, type VikariePass, type VikariePlan } from '@planner/kernel';
+import { vikarieArRubrik, vikarieLankar, vikariePassRubrik, vikarieRad, type VikarieDag, type VikariePass, type VikariePlan } from '@planner/kernel';
 
 const FONT = 'Calibri';
 const BRED = 9638; // A4 minus 2 cm marginaler (DXA)
@@ -26,7 +26,7 @@ function medLankar(text: string, o: { bold?: boolean } = {}): Array<TextRun | Ex
     : new ExternalHyperlink({ link: b.url, children: [new TextRun({ text: b.text, font: FONT, size: 22, style: 'Hyperlink', color: '0563C1', underline: {} })] })));
 }
 
-/** Passets text som stycken: första raden är lektionens rubrik, etiketter i fetstil, tomma rader blir luft. */
+/** Passets text som stycken: lektionens rad, stegrubriker ('Visa film') och etiketter i fetstil, tomma rader blir luft. */
 function textStycken(text: string): Paragraph[] {
   const rader = text.split('\n').map((r) => r.trimEnd());
   const ut: Paragraph[] = [];
@@ -36,7 +36,8 @@ function textStycken(text: string): Paragraph[] {
     const { etikett, text: rest } = vikarieRad(rad);
     // keepLines + keepNext: passets rader hålls ihop med passets färgade rad, så ett pass inte delas mellan två sidor
     if (etikett !== null) ut.push(new Paragraph({ keepLines: true, keepNext: true, spacing: { after: 70 }, indent: { left: 120 }, children: [t(`${etikett}: `, { bold: true }), ...medLankar(rest)] }));
-    else ut.push(new Paragraph({ keepLines: true, keepNext: true, spacing: { after: 70 }, indent: { left: 120 }, children: medLankar(rad, forsta ? { bold: true } : {}) }));
+    // Del 277 · en stegrubrik ('Visa film') står i fetstil med lite luft över; lektionens rad står i vanlig stil
+    else ut.push(new Paragraph({ keepLines: true, keepNext: true, spacing: { before: vikarieArRubrik(rad) && !forsta ? 80 : 0, after: 70 }, indent: { left: 120 }, children: medLankar(rad, vikarieArRubrik(rad) ? { bold: true } : {}) }));
     forsta = false;
   }
   return ut;

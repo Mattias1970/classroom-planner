@@ -57,7 +57,7 @@ describe('Del 272 · vikarieplanering', () => {
   it('matematik: kapitel, delkapitel, uppgifter per nivå med sidor och redovisningskravet', () => {
     const p = vikarieplanering(bygg(), 'la', TIS, TIS);
     expect(p.dagar[0].pass[0].text.split('\n')).toEqual([
-      'Geometri – Cirkelns area (kapitel 3.2, teori s. 104–105)',
+      '3.2 Geometri – Cirkelns area (kapitel 3.2, teori s. 104–105)',
       'Eleverna ska: Arbeta med uppgifterna i avsnitt ETT (1–12, s. 106) och TVÅ (13–24, s. 107).',
       'Redovisning: Utförliga redovisningar som innehåller bilder med beteckningar, samband och lösningar.',
       'Om de blir klara: Fortsätt med avsnitt TRE (25–30, s. 108).',
@@ -80,18 +80,18 @@ describe('Del 272 · vikarieplanering', () => {
     const p = vikarieplanering(bygg(), 'la', TIS, TIS);
     expect(p.dagar[0].pass[2].text.split('\n')).toEqual([
       'Kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)',
+      'Visa film',
+      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.',
       'Begrepp: organisk syra, ättiksyra',
       'Om de blir klara: Börja med kap 7.6 Estrar.',
-      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Quiz: socrative.com · Roomname: Kemi75',
     ]);
     // Lärarens egna filmer, rum och text på tavlan tas med
     const s = sattLektionsplan(bygg(), { id: 'lp', amneId: 'keB', lektionsIndex: 0, filmer: ['Estrar|https://app.binogi.se/l/fetter-aer-estrar'], laxforhorRum: 'Kemi7456', vadGora: 'Besvara frågorna på sidan 176' });
-    expect(vikarieplanering(s, 'la', TIS, TIS).dagar[0].pass[2].text.split('\n').slice(4)).toEqual([
-      'Film: [Estrar](https://app.binogi.se/l/fetter-aer-estrar) (Binogi) · [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
-      'Quiz: socrative.com · Roomname: Kemi7456', 'På tavlan: Besvara frågorna på sidan 176',
-    ]);
+    const egna = vikarieplanering(s, 'la', TIS, TIS).dagar[0].pass[2].text.split('\n');
+    expect(egna.slice(1, 3)).toEqual(['Visa film', 'Film: [Estrar](https://app.binogi.se/l/fetter-aer-estrar) (Binogi) · [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)']);
+    expect(egna.slice(-2)).toEqual(['Quiz: socrative.com · Roomname: Kemi7456', 'På tavlan: Besvara frågorna på sidan 176']);
   });
 
   it('läraren skriver om ett pass, lägger till OBS och ändrar inledningen — och kan gå tillbaka till förslaget', () => {
@@ -124,9 +124,10 @@ describe('Del 272 · vikarieplanering', () => {
     expect(fre[0].text.split('\n')).toEqual([
       'Planerad laboration: Framställ en ester',
       'Om laborationen inte genomförs: Arbeta med frågor och begrepp i boken, kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)',
+      'Visa film',
+      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Begrepp: organisk syra, ättiksyra',
       'Om de blir klara: Börja med kap 7.6 Estrar.',
-      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Quiz: socrative.com · Roomname: Kemi75',
     ]);
     expect(fre[0].tips).toBe('Laboration — bestäm om vikarien ska genomföra den eller om eleverna ska arbeta i boken.');
@@ -138,7 +139,7 @@ describe('Del 272 · vikarieplanering', () => {
     const fel = sattLektionsplan(bygg(), { id: 'lp', amneId: 'keB', lektionsIndex: 0, avsnittText: 'Laboration 6', labFraga: 'Hur framställs en ester?', filmer: ['Labbfilm|https://exempel.se/labb'] });
     const p = vikarieplanering(fel, 'la', TIS, TIS).dagar[0].pass[2];
     expect(p).toMatchObject({ lektion: '7.5 Organiska syror i frukt och din kropp', marke: null });
-    expect(p.text.split('\n').slice(0, 2)).toEqual(['Kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)', 'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.']);
+    expect(p.text.split('\n').slice(0, 4)).toEqual(['Kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)', 'Visa film', 'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)', 'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.']);
     expect(p.text).not.toContain('Labbfilm');          // kortet hör inte till lektionen och används inte
     expect(p.tips).toBe('Lektionskortet på passet heter ”Laboration 6”, men planeringen har 7.5 Organiska syror i frukt och din kropp — förslaget följer planeringen och kortet används inte. Kontrollera lektionskortet.');
     // Ett annat delkapitel i namnet är också en annan lektion
@@ -172,7 +173,7 @@ describe('Del 272 · vikarieplanering', () => {
   it('som text, och raderna delade i etikett och länkar för Word', () => {
     const s = sattVikarieText(bygg(), `${TIS}|obs`, 'Ring expeditionen vid frågor.');
     const text = vikarieText(vikarieplanering(s, 'la', TIS, TIS)).split('\n');
-    expect(text.slice(0, 6)).toEqual([VIKARIE_INTRO, '', 'Tisdag 1/12', '', '08:25 – 09:15 8A Matematik', 'Geometri – Cirkelns area (kapitel 3.2, teori s. 104–105)']);
+    expect(text.slice(0, 6)).toEqual([VIKARIE_INTRO, '', 'Tisdag 1/12', '', '08:25 – 09:15 8A Matematik', '3.2 Geometri – Cirkelns area (kapitel 3.2, teori s. 104–105)']);
     expect(text.slice(-2)).toEqual(['OBS!', 'Ring expeditionen vid frågor.']);
     expect(vikarieRad('Eleverna ska: Arbeta med uppgifterna.')).toEqual({ etikett: 'Eleverna ska', text: 'Arbeta med uppgifterna.' });
     expect(vikarieRad('Geometri – Cirkelns area (kapitel 3.2)').etikett).toBeNull();

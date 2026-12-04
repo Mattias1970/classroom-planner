@@ -81,6 +81,6 @@ describe('Del 274 · vikarieplaneringen följer vikariemallen', () => {
     const rader = vikarieText(plan).split('\n');
     const i = rader.indexOf('08:25 – 09:15 8A Matematik');
     expect(rader[i + 1]).toBe('Tider: 08:25–08:35 Närvaro och instruktion · 08:35–09:10 Arbete · 09:10–09:15 Avslutning');
-    expect(rader[i + 2]).toBe('Geometri – Cirkelns area (kapitel 3.2)');
+    expect(rader[i + 2]).toBe('3.2 Geometri – Cirkelns area (kapitel 3.2)');
   });
 });

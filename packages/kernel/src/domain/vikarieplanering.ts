@@ -17,6 +17,8 @@ import { arMatematik } from './provlappmatematik.js';
 import type { Bok, LektionsPlan, PlaneradLektion, Struktur } from './typer.js';
 
 export const VIKARIE_INTRO = 'Nedan följer en instruktion för vikarie.';
+/** Del 277 · Rubriken för filmsteget i ett pass. */
+export const VIKARIE_VISA_FILM = 'Visa film';
 /** Redovisningskravet i matematik — geometri har bilder med beteckningar. */
 export const VIKARIE_REDOVISNING = { geometri: 'Utförliga redovisningar som innehåller bilder med beteckningar, samband och lösningar.', annars: 'Utförliga redovisningar där sambandet, beräkningarna och svaret syns.' };
 
@@ -132,11 +134,24 @@ export function laggFilmITexten(text: string, film: Pick<VikarieFilm, 'titel' | 
   if (film.titel.trim() === '') throw new Error('Skriv filmens namn.');
   if (!/^https?:\/\/\S+$/i.test(url)) throw new Error('Ange filmens länk (börjar med https://).');
   if (text.includes(`(${url})`)) return text;
-  const rader = text.replace(/\s+$/, '').split('\n');
-  const i = rader.map((r) => /^Film(er)?:\s/.test(r)).lastIndexOf(true);
-  if (i === -1) return [...rader.filter((r, j) => j < rader.length - 1 || r !== ''), `Film: ${vikarieFilmLank(film)}`].join('\n');
-  rader[i] = `${rader[i]} · ${vikarieFilmLank(film)}`;
-  return rader.join('\n');
+  const rader = text.replace(/\s+$/, '').split('\n').filter((r, j, alla) => !(alla.length === 1 && r === ''));
+  const arFilm = (r: string | undefined) => r !== undefined && /^Film(er)?:\s/.test(r);
+  // Filmraden under rubriken 'Visa film' i första hand, annars textens sista filmrad
+  const rubrik = rader.findIndex((r) => r.trim().toLowerCase() === VIKARIE_VISA_FILM.toLowerCase());
+  const i = rubrik !== -1 && arFilm(rader[rubrik + 1]) ? rubrik + 1 : rader.map(arFilm).lastIndexOf(true);
+  if (i !== -1) { rader[i] = `${rader[i]} · ${vikarieFilmLank(film)}`; return rader.join('\n'); }
+  // Ingen filmrad än: blocket 'Visa film' läggs direkt efter lektionens rad (textens första rad)
+  const block = rubrik !== -1 ? [`Film: ${vikarieFilmLank(film)}`] : [VIKARIE_VISA_FILM, `Film: ${vikarieFilmLank(film)}`];
+  const plats = rubrik !== -1 ? rubrik + 1 : Math.min(1, rader.length);
+  return [...rader.slice(0, plats), ...block, ...rader.slice(plats)].join('\n');
+}
+
+/**
+ * Del 277 · En rad som är en rubrik för ett steg i passet ('Visa film', 'Arbete i boken'): kort, utan etikett,
+ * siffror eller parenteser. Rubriker står i fetstil i dokumentet; lektionens rad ('Kap 7.6 … (s. 177–179)') gör det inte.
+ */
+export function vikarieArRubrik(rad: string): boolean {
+  return /^[^():\d[\]]{2,40}$/.test(rad.trim()) && !/[.!?]$/.test(rad.trim());
 }
 
 function filmer(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): VikarieFilm[] {
@@ -152,10 +167,13 @@ function filmer(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): VikarieF
   return ut.filter((f) => (sedda.has(f.url) ? false : (sedda.add(f.url), true))).map((f) => ({ titel: f.titel, url: f.url, kalla: filmKalla(f.url), avsnitt }));
 }
 
-/** Filmerna på en rad med var de finns: 'Film: [A](…) (Binogi) · [B](…) (YouTube)' — ingen rad när lektionen saknar filmer. */
+/**
+ * Del 277 · Filmblocket: rubriken 'Visa film' och raden med filmerna och var de finns —
+ * 'Film: [A](…) (Binogi) · [B](…) (YouTube)'. Inget block när lektionen saknar filmer.
+ */
 function filmRad(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): string[] {
   const f = filmer(bok, r, lp);
-  return f.length === 0 ? [] : [`Film: ${f.map(vikarieFilmLank).join(' · ')}`];
+  return f.length === 0 ? [] : [VIKARIE_VISA_FILM, `Film: ${f.map(vikarieFilmLank).join(' · ')}`];
 }
 
 /** Nästa delkapitel i boken efter `kod` i samma kapitel: '7.6 Namn', eller null. */
@@ -184,17 +202,29 @@ function matteRader(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): stri
   const extra = ([1, 2, 3] as const).filter((i) => !valda.includes(i) && i > valda[0]).map(niva).filter((x): x is string => x !== null);
   const teori = sidor(lp?.sidorTeori ?? r.lektion.sidorTeori);
   const ut: string[] = [];
+  // Del 277 · delkapitlets begrepp står med också i matematik
+  const begrepp = begreppRad(bok, r, lp);
   if (kod !== null) {
-    ut.push(`${kap?.namn ?? `Kapitel ${r.kapitel}`} – ${namnUtanKod(namn)} (kapitel ${kod}${teori !== null ? `, teori ${teori}` : ''})`);
+    ut.push(`${kod} ${kap?.namn ?? `Kapitel ${r.kapitel}`} – ${namnUtanKod(namn)} (kapitel ${kod}${teori !== null ? `, teori ${teori}` : ''})`);
+    ut.push(...filmRad(bok, r, lp));
     ut.push(`Eleverna ska: Arbeta med ${gor.length > 0 ? `uppgifterna i avsnitt ${gor.join(' och ')}` : `uppgifterna i kapitel ${kod}`}.`);
     ut.push(`Redovisning: ${/geometri/i.test(kap?.namn ?? '') ? VIKARIE_REDOVISNING.geometri : VIKARIE_REDOVISNING.annars}`);
+    ut.push(...begrepp);
     if (extra.length > 0) ut.push(`Om de blir klara: Fortsätt med avsnitt ${extra.join(' och ')}.`);
   } else {
     const alla = ([1, 2, 3] as const).map(niva).filter((x): x is string => x !== null);
     ut.push(`${kap?.namn ?? `Kapitel ${r.kapitel}`} – ${namn}${teori !== null ? ` (${teori})` : ''}`);
+    ut.push(...filmRad(bok, r, lp));
     ut.push(`Eleverna ska: Arbeta med ${namn}${alla.length > 0 ? `: ${alla.join(' · ')}` : ''}.`);
+    ut.push(...begrepp);
   }
   return ut;
+}
+
+/** Raden med lektionens begrepp: lärarens egna (lektionskortet) eller delkapitlets ur boken. Ingen rad utan begrepp. */
+function begreppRad(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): string[] {
+  const begrepp = har(lp?.begreppText) ? lp.begreppText.split(',').map((b) => b.trim()).filter((b) => b !== '') : begreppForLektion(bok, r.kapitel, r.lektion);
+  return begrepp.length > 0 ? [`Begrepp: ${begrepp.join(', ')}`] : [];
 }
 
 /** Bokarbete i ett NO-ämne för ett delkapitel: läsa, beskriva begreppen, besvara frågorna — plus nästa delkapitel, filmer och quiz. */
@@ -204,12 +234,11 @@ function noRader(bok: Bok, amnesNamn: string, r: PlaneradLektion, lp: LektionsPl
   const teori = sidor(lp?.sidorTeori ?? r.lektion.sidorTeori);
   const ut: string[] = [];
   ut.push(`${inledning}${kod !== null ? `${inledning === '' ? 'Kap' : 'kap'} ${namn}` : namn}${teori !== null ? ` (${teori})` : ''}`);
+  ut.push(...filmRad(bok, r, lp));
   if (inledning === '') ut.push('Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.');
-  const begrepp = har(lp?.begreppText) ? lp.begreppText.split(',').map((b) => b.trim()).filter((b) => b !== '') : begreppForLektion(bok, r.kapitel, r.lektion);
-  if (begrepp.length > 0) ut.push(`Begrepp: ${begrepp.join(', ')}`);
+  ut.push(...begreppRad(bok, r, lp));
   const nasta = kod === null ? null : nastaDelkapitel(bok, r.kapitel, kod);
   if (nasta !== null) ut.push(`Om de blir klara: Börja med kap ${nasta}.`);
-  ut.push(...filmRad(bok, r, lp));
   const dk = delkapitelUrAvsnitt(namn);
   const rum = har(lp?.laxforhorRum) ? lp.laxforhorRum.trim() : dk !== null ? begreppsRum(amnesNamn, dk.kap, [dk.del]) : null;
   if (rum !== null) ut.push(`Quiz: socrative.com · Roomname: ${rum}`);
@@ -268,9 +297,9 @@ function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: st
   const teoriSidor = sidor(lp?.sidorTeori ?? r.lektion.sidorTeori);
   const rader = /stöd/i.test(amne.namn) ? ['Stödtid: eleverna arbetar med det de behöver hjälp med.']
     : no && delkapitelKod(namn) !== null ? noRader(bok, amne.namn, r, lp, '')
-      : matte ? [...matteRader(bok, r, lp), ...filmRad(bok, r, lp)]
+      : matte ? matteRader(bok, r, lp)
         // Avsnitt utan delkapitel (Perspektiv, Finalen …) och ämnen utan egen form: namnet och sidorna
-        : [`${namn}${teoriSidor !== null ? ` (${teoriSidor})` : ''}`, `Eleverna ska: Arbeta med ${namn}.`, ...filmRad(bok, r, lp)];
+        : [`${namn}${teoriSidor !== null ? ` (${teoriSidor})` : ''}`, ...filmRad(bok, r, lp), `Eleverna ska: Arbeta med ${namn}.`];
   const marke = [r.lektion.typ === 'test' ? 'Diagnos' : null, grupp].filter((x) => x !== null).join(' · ');
   return { text: [...rader, ...tavlan].join('\n'), marke: marke === '' ? null : marke, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, tips: medKort(null), plats, filmer: /stöd/i.test(amne.namn) ? [] : omradetsFilmer(s, amne.id, bok, plan, r) };
 }

@@ -55,8 +55,9 @@ describe('Del 276 · filmerna i planeringen för området', () => {
     const med = laggFilmITexten(text, { titel: 'Fetter är estrar', url: 'https://app.binogi.se/l/fetter-aer-estrar' });
     expect(med.split('\n').filter((r) => r.startsWith('Film:'))).toEqual(['Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi) · [Fetter är estrar](https://app.binogi.se/l/fetter-aer-estrar) (Binogi)']);
     expect(laggFilmITexten(med, { titel: 'Fetter är estrar', url: 'https://app.binogi.se/l/fetter-aer-estrar' })).toBe(med);
-    // Utan filmrad blir det en ny rad sist; en egen film från YouTube får sitt namn och sin källa
-    expect(laggFilmITexten('Eleverna ska: Läsa.\n', { titel: ' Estrar – så funkar det ', url: ' https://www.youtube.com/watch?v=abc ' })).toBe('Eleverna ska: Läsa.\nFilm: [Estrar – så funkar det](https://www.youtube.com/watch?v=abc) (YouTube)');
+    // Utan filmrad läggs blocket ”Visa film” direkt efter lektionens rad; en egen film från YouTube får sitt namn och sin källa
+    expect(laggFilmITexten('Kap 7.7 Fetter\nEleverna ska: Läsa.\n', { titel: ' Estrar – så funkar det ', url: ' https://www.youtube.com/watch?v=abc ' })).toBe('Kap 7.7 Fetter\nVisa film\nFilm: [Estrar – så funkar det](https://www.youtube.com/watch?v=abc) (YouTube)\nEleverna ska: Läsa.');
+    expect(laggFilmITexten('', { titel: 'Estrar', url: 'https://youtu.be/abc' })).toBe('Visa film\nFilm: [Estrar](https://youtu.be/abc) (YouTube)');
     expect(() => laggFilmITexten(text, { titel: '', url: 'https://youtu.be/x' })).toThrow('Skriv filmens namn.');
     expect(() => laggFilmITexten(text, { titel: 'Film', url: 'youtube.com/x' })).toThrow('Ange filmens länk (börjar med https://).');
   });
