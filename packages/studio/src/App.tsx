@@ -62,6 +62,7 @@ import { ProvlappPanel } from './Provlapp.js';
 import { PedagogiskPlaneringKnapp } from './PedagogiskPlaneringKnapp.js';
 import { BamRedigering } from './BamRedigering.js';
 import { BamMallar } from './BamMallar.js';
+import { DiagnosVerktyg } from './DiagnosVerktyg.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
 import { dagOchDatum, flyttaMedFragor } from './flytt.js';
@@ -1657,7 +1658,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       kor(() => sattPlanFrystTill(lasStruktur(), a.id, idag), `${a.namn}: genomförd planering till och med igår är låst; laborationerna gäller från ${idag}.`);
     }
   }, [a?.id, a?.planFrystTill, a?.laborationsstandard, harPlanering]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'bam'>('planering');
+  const [flik, setFlik] = useState<'planering' | 'kortrad' | 'tavla' | 'detalj' | 'oversikt' | 'uppgifter' | 'begrepp' | 'filmer' | 'magma' | 'anteckningar' | 'arsoversikt' | 'installningar' | 'laborationer' | 'provlapp' | 'diagnoser' | 'bam'>('planering');
   // Del 262 · räknar klicken på fliken Lektionsplan: varje öppning går till aktuell lektion, också när fliken redan är öppen
   const [planOppnad, setPlanOppnad] = useState(0);
   // Om planen krymper (t.ex. laboration borttagen) får detaljindex inte peka utanför
@@ -1702,6 +1703,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
         ))}
         {halv && <button className={`flik ${flik === 'laborationer' ? 'act' : ''}`} onClick={() => setFlik('laborationer')} disabled={!bok} title={menyBeskrivning('laborationer', !bok ? 'Koppla en bok först' : undefined)}>🧪 Laborationer</button>}
         <button className={`flik ${flik === 'provlapp' ? 'act' : ''}`} onClick={() => setFlik('provlapp')} disabled={!bok} title={menyBeskrivning('provlapp', !bok ? 'Koppla en bok först' : undefined)}>📄 Provlapp</button>
+        <button className={`flik ${flik === 'diagnoser' ? 'act' : ''}`} onClick={() => setFlik('diagnoser')} disabled={!bok} title={menyBeskrivning('diagnoser', !bok ? 'Koppla en bok först' : undefined)}>🩺 Diagnoser</button>
         <button className={`flik ${flik === 'bam' ? 'act' : ''}`} onClick={() => setFlik('bam')} title={menyBeskrivning('bam')}>⏱ BAM</button>
         <button className={`flik ${flik === 'installningar' ? 'act' : ''}`} onClick={() => setFlik('installningar')} title={menyBeskrivning('installningar')}>🗓 Schema</button>
         <button className={`flik ${flik === 'arsoversikt' ? 'act' : ''}`} onClick={() => setFlik('arsoversikt')} title={menyBeskrivning('arsoversikt')}>📊 Årsöversikt</button>
@@ -1765,6 +1767,7 @@ function AmnePanel({ s, id, kor, setVald, hopp }: { s: Struktur; id: string; kor
       {flik === 'arsoversikt' && !bok && <p className="muted">Koppla en bok för att se årsöversikten.</p>}
       {flik === 'kortrad' && bok && <Kortrad s={s} amneId={a.id} bok={bok} plan={plan} idag={idag} kor={kor} oppnaLektion={oppnaLektion} />}
       {flik === 'tavla' && bok && <PlaneringsTavla s={s} amneId={a.id} bok={bok} kor={kor} idag={idag} />}
+      {flik === 'diagnoser' && bok && <DiagnosVerktyg s={s} amneId={a.id} idag={idag} kor={kor} />}
       {flik === 'bam' && <BamMallar s={s} amnesNamn={a.namn} idag={idag} kor={kor} />}
       {flik === 'detalj' && bok && <DetaljFlik s={s} amneId={a.id} plan={plan} bok={bok} amnesNamn={a.namn} kor={kor} idx={detaljIdx} setIdx={setDetaljIdx} meddela={(m) => kor(() => lasStruktur(), m)} />}
       {flik === 'detalj' && !bok && <p className="muted">Koppla en bok till ämnet för att använda detaljplaneringen.</p>}

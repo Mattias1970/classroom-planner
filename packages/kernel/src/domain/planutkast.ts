@@ -311,7 +311,7 @@ export function nyttKortIUtkast(u: PlanFranUtkast, kort: Omit<UtkastKort, 'id'> 
   if (rubrik === '') throw new Error('Kortet behöver en rubrik.');
   if (ko === 'labbar' && kort.typ !== 'lab') throw new Error('Halvklasspassen tar bara laborationer.');
   const id = kort.id ?? nyttId('uk');
-  const nytt: UtkastKort = { id, rubrik, typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}), ...(kort.kopia !== undefined ? { kopia: kort.kopia } : {}) };
+  const nytt: UtkastKort = { id, rubrik, typ: kort.typ, ...(kort.beskrivning !== undefined && kort.beskrivning.trim() !== '' ? { beskrivning: kort.beskrivning.trim() } : {}), ...(kort.kopia !== undefined ? { kopia: kort.kopia } : {}), ...(kort.foljer !== undefined ? { foljer: kort.foljer } : {}), ...(kort.kapitel !== undefined ? { kapitel: kort.kapitel } : {}) };
   const nyckel = `u:${id}`;
   return { utkast: infogaIUtkast({ ...u, egna: [...u.egna.filter((k) => k.id !== id), nytt] }, ko, nyckel, index), nyckel };
 }
@@ -653,7 +653,7 @@ export function foljPlanering(s: Struktur, malAmneId: string, kallAmneId: string
   const fastTyp = (n: string): UtkastKort['typ'] | null => {
     if (n.startsWith('er:')) return 'annat';
     const e = malEgna.find((x) => `u:${x.id}` === n);
-    return e !== undefined && e.typ !== 'lektion' && e.typ !== 'ovning' ? e.typ : null;
+    return e !== undefined && e.typ !== 'lektion' && e.typ !== 'ovning' && e.foljer !== true ? e.typ : null;
   };
   const fasta = new Map<string, { nyckel: string; typ: UtkastKort['typ'] }>();
   for (const r of malPlan) {
@@ -870,7 +870,7 @@ const passNyckelFor = (datum: string, start: string | null) => `${datum}|${start
 function arFastKort(a: Amne, nyckel: string): boolean {
   if (nyckel.startsWith('er:')) return true;
   const e = (a.planFranUtkast?.egna ?? []).find((x) => `u:${x.id}` === nyckel);
-  return e !== undefined && e.typ !== 'lektion' && e.typ !== 'ovning';
+  return e !== undefined && e.typ !== 'lektion' && e.typ !== 'ovning' && e.foljer !== true;
 }
 
 /** De fasta korten från startdatumet med sina pass (datum|start → nyckel). */
@@ -1976,4 +1976,133 @@ export function anvandKapitelIKlass(s: Struktur, kallAmneId: string, malAmneId: 
     s: ut, kapitel, andrad: true, orsak: null, lektioner: efter.length, fran: efter[0]?.datum ?? null, till: efter[efter.length - 1]?.datum ?? null,
     redanGjorda, nya, borttagna, kort: andradeKort.length,
   };
+}
+
+// ── Del 270 · Diagnosverktyget: diagnoser efter ett antal delkapitel ───────────
+
+export interface DiagnosDelkapitel {
+  /** Delkapitlets kod, t.ex. '3.2'. */
+  kod: string;
+  namn: string;
+  /** Antal lektioner på delkapitlet och sista lektionens datum. */
+  lektioner: number;
+  sista: string | null;
+  /** Delkapitlets sista lektion har varit — då läggs ingen diagnos in efter det. */
+  harVarit: boolean;
+  /** Diagnosen som ligger direkt efter delkapitlet, om det finns en. `auto` = inlagd av diagnosverktyget. */
+  diagnos: { rubrik: string; datum: string | null; auto: boolean } | null;
+}
+
+export interface DiagnosOversikt {
+  kapitel: number;
+  namn: string;
+  delkapitel: DiagnosDelkapitel[];
+  /** En diagnos som redan ligger efter sista delkapitlet men inte direkt efter (t.ex. bokens Diagnos efter Blandade uppgifter). */
+  slutdiagnos: { rubrik: string; datum: string | null } | null;
+}
+
+const autoDiagnosId = (kapitel: number, kod: string) => `dg${kapitel}-${kod.replace(/[^a-z0-9]/gi, '-')}`;
+const arAutoDiagnos = (kapitel: number, nyckel: string) => nyckel.startsWith(`u:dg${kapitel}-`);
+
+/** Kapitlets delkapitel i planeringens ordning, med sina lektioner och diagnosen direkt efter. */
+export function diagnosOversikt(s: Struktur, amneId: string, kapitel: number, idag?: string): DiagnosOversikt {
+  const a = hittaAmne(s, amneId);
+  const bok = s.bocker.find((b) => b.id === a.bokId);
+  const plan = (amnesPlanFor(s, amneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kapitel && r.datum !== null && r.nyckel !== undefined && !arLab(r.nyckel) && !arPass(r.nyckel));
+  const kodFor = (r: PlaneradLektion) => (r.lektion.typ === 'regular' ? delkapitelKod(r.lektion.avsnitt) : null);
+  const delkapitel: DiagnosDelkapitel[] = [];
+  const sistaIndex = new Map<string, number>();
+  plan.forEach((r, i) => {
+    const kod = kodFor(r);
+    if (kod === null) return;
+    let d = delkapitel.find((x) => x.kod === kod);
+    if (d === undefined) { d = { kod, namn: r.lektion.avsnitt, lektioner: 0, sista: null, harVarit: false, diagnos: null }; delkapitel.push(d); }
+    d.lektioner += 1; d.sista = r.datum; d.harVarit = idag !== undefined && r.datum! < idag;
+    sistaIndex.set(kod, i);
+  });
+  for (const d of delkapitel) {
+    const nasta = plan[sistaIndex.get(d.kod)! + 1];
+    if (nasta !== undefined && nasta.lektion.typ === 'test') d.diagnos = { rubrik: nasta.lektion.avsnitt, datum: nasta.datum, auto: arAutoDiagnos(kapitel, nasta.nyckel!) };
+  }
+  const sist = delkapitel[delkapitel.length - 1];
+  const efterSista = sist === undefined ? [] : plan.slice(sistaIndex.get(sist.kod)! + 1);
+  const senare = sist?.diagnos === null ? efterSista.find((r) => r.lektion.typ === 'test') : undefined;
+  return {
+    kapitel, namn: bok?.kapitel.find((k) => k.nr === kapitel)?.namn ?? `Kapitel ${kapitel}`, delkapitel,
+    slutdiagnos: senare === undefined ? null : { rubrik: senare.lektion.avsnitt, datum: senare.datum },
+  };
+}
+
+/**
+ * Förslaget: en diagnos efter vart `varje`:e delkapitel (0 = inga sådana) och — om `efterSista` — en efter det sista.
+ * Svaret är delkapitlens koder som ska följas av en diagnos.
+ */
+export function forslagDiagnosPlatser(koder: string[], varje: number, efterSista: boolean): string[] {
+  const n = Math.round(varje);
+  const ut = new Set<string>();
+  if (n >= 1) koder.forEach((k, i) => { if ((i + 1) % n === 0 && i < koder.length - 1) ut.add(k); });
+  if (efterSista && koder.length > 0) ut.add(koder[koder.length - 1]);
+  return koder.filter((k) => ut.has(k));
+}
+
+export interface InlagdaDiagnoser {
+  s: Struktur;
+  /** Diagnoserna som lades in, med passet de hamnade på. */
+  inlagda: Array<{ rubrik: string; datum: string | null; efter: string }>;
+  /** Verktygets tidigare diagnoser (kommande) som togs bort för att de inte längre är valda. */
+  borttagna: number;
+  /** Valda platser där ingen diagnos lades in, och varför. */
+  hoppade: Array<{ kod: string; orsak: 'harVarit' | 'finns' | 'slutdiagnos' }>;
+}
+
+/**
+ * Lägger in en diagnos direkt efter vart och ett av delkapitlen `efterKoder` — på passet efter delkapitlets sista
+ * lektion, så att lektionerna efter flyttas ett pass senare. Diagnosen **följer lektionsföljden**: får delkapitlet
+ * fler lektioner flyttas diagnosen med. Verktygets egna kommande diagnoser i kapitlet som inte längre är valda tas
+ * bort; diagnoser som har varit, bokens diagnos och lärarens egna diagnoser rörs aldrig. Efter ett delkapitel som
+ * har varit läggs ingen diagnos in, och inte heller där det redan ligger en diagnos.
+ */
+export function laggInDiagnoser(s: Struktur, amneId: string, kapitel: number, efterKoder: string[], idag: string): InlagdaDiagnoser {
+  hittaAmne(s, amneId);
+  const fore = diagnosOversikt(s, amneId, kapitel, idag);
+  if (fore.delkapitel.length === 0) throw new Error(`Kapitel ${kapitel} har inga delkapitel i planeringen.`);
+  const valda = new Set(efterKoder);
+  for (const k of valda) if (!fore.delkapitel.some((d) => d.kod === k)) throw new Error(`Delkapitel ${k} finns inte i kapitel ${kapitel}.`);
+
+  // 1. Verktygets kommande diagnoser som inte längre är valda tas bort
+  let ut = s; let borttagna = 0;
+  const planNu = () => (amnesPlanFor(ut, amneId, idag, false)?.a ?? []).filter((r) => r.kapitel === kapitel && r.datum !== null && r.nyckel !== undefined);
+  const bort = planNu().filter((r) => arAutoDiagnos(kapitel, r.nyckel!) && r.datum! >= idag && ![...valda].some((k) => r.nyckel === `u:${autoDiagnosId(kapitel, k)}`)).map((r) => r.nyckel!);
+  if (bort.length > 0) { ut = taBortLektioner(ut, amneId, bort, idag).s; borttagna = bort.length; }
+
+  // 2. En diagnos efter varje valt delkapitel
+  const inlagda: InlagdaDiagnoser['inlagda'] = []; const hoppade: InlagdaDiagnoser['hoppade'] = [];
+  const koder = fore.delkapitel.map((d) => d.kod);
+  let forra = -1;          // index för delkapitlet före den här diagnosens omfång
+  for (const kod of koder) {
+    const i = koder.indexOf(kod);
+    if (!valda.has(kod)) continue;
+    const nu = diagnosOversikt(ut, amneId, kapitel, idag);
+    const d = nu.delkapitel.find((x) => x.kod === kod)!;
+    const sist = i === koder.length - 1;
+    const start = forra + 1; forra = i;
+    const omfang = `${koder[start]}${start < i ? `–${kod}` : ''}`;
+    const rubrik = sist ? `Diagnos kapitel ${kapitel}` : `Diagnos ${omfang}`;
+    const beskrivning = sist ? `Diagnos på hela kapitel ${kapitel}: ${koder[0]}–${kod}.` : `Diagnos på ${omfang}.`;
+    const id = autoDiagnosId(kapitel, kod);
+    if (d.diagnos !== null) {
+      // Verktygets egen kommande diagnos står kvar — men får rätt namn om omfånget har ändrats
+      if (d.diagnos.auto && d.diagnos.datum !== null && d.diagnos.datum >= idag && d.diagnos.rubrik !== rubrik) {
+        ut = { ...ut, amnen: ut.amnen.map((x) => (x.id !== amneId || x.planFranUtkast === undefined ? x : { ...x, planFranUtkast: { ...x.planFranUtkast, egna: x.planFranUtkast.egna.map((k) => (k.id === id ? { ...k, rubrik, beskrivning } : k)) } })) };
+      }
+      hoppade.push({ kod, orsak: 'finns' }); continue;
+    }
+    if (d.harVarit) { hoppade.push({ kod, orsak: 'harVarit' }); continue; }
+    if (sist && nu.slutdiagnos !== null) { hoppade.push({ kod, orsak: 'slutdiagnos' }); continue; }
+    const sistaRad = planNu().filter((r) => r.lektion.typ === 'regular' && delkapitelKod(r.lektion.avsnitt) === kod).pop()!;
+    const kort: UtkastKort = { id, rubrik, typ: 'diagnos', foljer: true, kapitel, beskrivning };
+    const r = laggInEfter(ut, amneId, sistaRad.nyckel!, [`u:${id}`], [kort], idag);
+    ut = r.s; inlagda.push({ rubrik, datum: r.datum, efter: kod });
+  }
+  return { s: ut, inlagda, borttagna, hoppade };
 }

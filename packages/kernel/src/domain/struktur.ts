@@ -873,7 +873,7 @@ export function radensKapitel(rad: { kapitel: number; lektion: { avsnitt: string
  * (så extra lektioner, ersättningar och egna rader följer med), egna kort blir egna
  * lektioner. Okända nycklar hoppas över.
  */
-export function utkastTeoriRader(rader: PlanRad[], u: PlanFranUtkast, bok?: Bok): PlanRad[] {
+export function utkastTeoriRader(rader: PlanRad[], u: PlanFranUtkast, bok?: Bok, foreKapitel?: number): PlanRad[] {
   const perNyckel = new Map(rader.map((r) => [r.nyckel, r]));
   // Del 267: en kopia hämtar sitt innehåll ur boken — också när förlagan är borttagen eller ersatt i planeringen
   const iBoken = bok === undefined ? null : bokLektioner(bok);
@@ -889,11 +889,12 @@ export function utkastTeoriRader(rader: PlanRad[], u: PlanFranUtkast, bok?: Bok)
     if (k !== undefined) {
       const ur = k.kopia === undefined || k.typ === 'lab' ? undefined : forlaga(k.kopia.kapitel, k.kopia.lektionId);
       if (ur !== undefined) { ut.push({ kapitel: ur.kapitel, lektion: { ...ur.lektion, del: k.kopia!.del }, nyckel: n }); continue; }
-      const arvt = ut[ut.length - 1]?.kapitel ?? rader[0]?.kapitel ?? 1;
+      // Del 270: utkastets första egna kort ärver kapitlet av lektionen närmast före utkastet — inte av bokens första rad
+      const arvt = ut[ut.length - 1]?.kapitel ?? foreKapitel ?? rader[0]?.kapitel ?? 1;
       const lektion = k.typ === 'lab' ? laborationTillLektion({ id: n, rubrik: k.rubrik }, 0)
         : egenRadTillLektion({ id: k.id, position: 0, rubrik: k.rubrik, typ: k.typ === 'lektion' ? 'annat' : k.typ, ...(k.beskrivning !== undefined && k.beskrivning !== '' ? { beskrivning: k.beskrivning } : {}) });
       // Del 258: ett eget kort med delkapitelkod i rubriken hör till det kapitlet — inte till kapitlet före
-      ut.push({ kapitel: radensKapitel({ kapitel: arvt, lektion }, bokensKapitel), lektion, nyckel: n });
+      ut.push({ kapitel: k.kapitel ?? radensKapitel({ kapitel: arvt, lektion }, bokensKapitel), lektion, nyckel: n });
     }
   }
   return ut;
@@ -927,7 +928,7 @@ export function skapaPlanering(skolar: Skolar, schema: Pass[], bok: Bok, offset 
   if (u === undefined) return laggPaSlots(rader, slots);
   // Del 158: passen före utkastets startdatum behåller sina lektioner; därefter utkastets ordning
   const fore = slots.filter((x) => x.datum < u.fran).length;
-  return laggPaSlots([...rader.slice(0, fore), ...utkastTeoriRader(rader, u, bok)], slots);
+  return laggPaSlots([...rader.slice(0, fore), ...utkastTeoriRader(rader, u, bok, rader[fore - 1]?.kapitel)], slots);
 }
 
 /** Sätter tjänstens stödpass (t.ex. Ma/NO-stöd). */
@@ -1136,7 +1137,7 @@ export function skapaHalvklassPlanering(skolar: Skolar, amne: Amne, bok: Bok, of
   const lektionsNycklar = new Set(lektioner.map((r) => r.nyckel));
   const teoriFore = forsta.a.filter((r) => r.datum !== null && r.datum < u.fran && r.nyckel !== undefined && lektionsNycklar.has(r.nyckel)).length;
   const labFore = forsta.sessioner.filter((x) => !x.fryst && x.a.datum < u.fran && x.typ === 'lab' && x.val?.kalla !== 'egen').length;
-  return halvklassPlan(skolar, amne, [...lektioner.slice(0, teoriFore), ...utkastTeoriRader(lektioner, u, bok)], [...labbar.slice(0, labFore), ...utkastLabbar(labbar, u)], offset, idag);
+  return halvklassPlan(skolar, amne, [...lektioner.slice(0, teoriFore), ...utkastTeoriRader(lektioner, u, bok, lektioner[teoriFore - 1]?.kapitel)], [...labbar.slice(0, labFore), ...utkastLabbar(labbar, u)], offset, idag);
 }
 
 /**

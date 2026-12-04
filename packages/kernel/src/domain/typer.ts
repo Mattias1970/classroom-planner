@@ -177,6 +177,13 @@ export interface UtkastKort {
    * bokens innehåll (uppgifter, sidor, begrepp …) följer med, bara delnumret är kortets eget.
    */
   kopia?: { kapitel: number; lektionId: number; del: number };
+  /**
+   * Del 270 · Kortet följer lektionsföljden i stället för sitt datum: flyttas lektionerna före, flyttas kortet med.
+   * Används för diagnoser som ska ligga direkt efter ett avsnitt (egna prov och diagnoser ligger annars kvar på sitt datum).
+   */
+  foljer?: boolean;
+  /** Del 270 · Kapitlet kortet hör till, när det inte ska ärvas av lektionen före (t.ex. en diagnos på kapitlets delkapitel). */
+  kapitel?: number;
 }
 
 /** Del 158 · Lektionskortets delar i ett utkast — samma fält som en lektionsplan. */

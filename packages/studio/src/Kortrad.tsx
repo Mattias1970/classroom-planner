@@ -15,6 +15,7 @@ import { flyttaMedFragor } from './flytt.js';
 import { AntalLektionerKnapp, andraAntalMedFraga } from './AntalLektioner.js';
 import { klippUtTillUrklipp, klistraInFranUrklipp, kopieraTillUrklipp, tangentenGallerText, urklippText, useUrklipp } from './urklipp.js';
 import { UrklippRuta } from './UrklippRuta.js';
+import { kapitelFarg } from './kapitelfarg.js';
 import { lasInstallning, lasStruktur, sparaInstallning } from './store.js';
 
 const DAG = ['sön', 'mån', 'tis', 'ons', 'tor', 'fre', 'lör'];
@@ -70,7 +71,15 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
     e.preventDefault();
     return true;
   };
-  const farg = (kapitel: number) => bok.kapitel.find((k) => k.nr === kapitel)?.farg ?? '#5c6b7a';
+  // Del 270: tydligt olika färger per kapitel — efter kapitlets plats i boken, inte bokens egna (ofta lika) färger
+  const kapFarg = (kapitel: number) => kapitelFarg(bok.kapitel.findIndex((k) => k.nr === kapitel));
+  const farg = (kapitel: number) => kapFarg(kapitel).stark;
+  /** Kapitlen som finns i raden, i ordning — för färgförklaringen. */
+  const kapitelIRaden = useMemo(() => {
+    const ut: number[] = [];
+    for (const x of rader) if (!ut.includes(x.r.kapitel) && bok.kapitel.some((k) => k.nr === x.r.kapitel)) ut.push(x.r.kapitel);
+    return ut;
+  }, [rader, bok]);
   const aktuell = rader.find((x) => x.r.datum! >= idag)?.i ?? rader[rader.length - 1]?.i ?? 0;
 
   // Synligt fönster för kartan
@@ -160,6 +169,14 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
         ))}
       </div>
 
+      <div className="kortrad-farger no-print" role="list" aria-label="Kapitlens färger">
+        {kapitelIRaden.map((nr) => (
+          <span key={nr} role="listitem" className="kortrad-farg" style={{ '--kap': kapFarg(nr).stark, '--kap-ljus': kapFarg(nr).ljus } as React.CSSProperties}>
+            <span className="kortrad-kap">Kap {nr}</span> {bok.kapitel.find((k) => k.nr === nr)?.namn ?? ''}
+          </span>
+        ))}
+      </div>
+
       {/* Raden */}
       <div className="kortrad-rull" ref={rullRef}>
         <div className={`kortrad-slapp forst${over === '__forst__' ? ' over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver('__forst__'); }} onDragLeave={() => setOver(null)} onDrop={(e) => onDrop(e, null)} title="Släpp här för att lägga lektionen först">⇤ först</div>
@@ -177,12 +194,12 @@ export function Kortrad({ s, amneId, bok, plan, idag, kor, oppnaLektion }: {
                   <div key={x.i} className="kortrad-post">
                     <div ref={(el) => { if (el) kortRef.current.set(x.i, el); else kortRef.current.delete(x.i); }}
                       className={`kortrad-kort${urklipp !== null && urklipp.amneId === amneId && x.r.nyckel !== undefined && urklipp.nycklar.includes(x.r.nyckel) ? ' kopierad' : ''}${varit ? ' varit' : ''}${lp?.klar === true ? ' klar' : ''}${x.i === aktuell ? ' aktuell' : ''}${drag === x.r.nyckel ? ' dras' : ''}${over === x.r.nyckel ? ' over' : ''}${fast ? ' fast' : ''}`}
-                      style={{ borderTopColor: farg(x.r.kapitel) }} role="button" tabIndex={0} aria-label={`Lektion ${x.i + 1}: ${namn}`}
+                      style={{ '--kap': kapFarg(x.r.kapitel).stark, '--kap-ljus': kapFarg(x.r.kapitel).ljus } as React.CSSProperties} data-kapitel={x.r.kapitel} role="button" tabIndex={0} aria-label={`Lektion ${x.i + 1}: ${namn}`}
                       draggable={!fast} onDragStart={(e) => !fast && x.r.nyckel !== undefined && onDragStart(e, x.r.nyckel)} onDragEnd={() => { setDrag(null); setOver(null); }}
                       onDragOver={(e) => { if (fast || x.r.nyckel === undefined) return; e.preventDefault(); setOver(x.r.nyckel); }} onDragLeave={() => setOver(null)} onDrop={(e) => !fast && x.r.nyckel !== undefined && onDrop(e, x.r.nyckel)}
                       onClick={() => oppnaLektion(x.i)} onKeyDown={(e) => { if (kortTangent(e, x.r)) return; if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); oppnaLektion(x.i); } }}>
                       <div className="kortrad-kort-dag"><span>{dagText(x.r.datum!)}</span><span className="muted">{x.r.start !== null ? `${x.r.start}–${x.r.slutTid}` : ''}</span></div>
-                      <div className="kortrad-kort-nr muted small">{x.i + 1} · kap {x.r.kapitel}{varit ? ' · genomförd' : ''}{lp?.klar === true ? ' ✓' : ''}</div>
+                      <div className="kortrad-kort-nr small"><span className="kortrad-kap">Kap {x.r.kapitel}</span> <span className="muted">{x.i + 1}{varit ? ' · genomförd' : ''}{lp?.klar === true ? ' ✓' : ''}</span></div>
                       <div className="kortrad-kort-rubrik">{namn}</div>
                       {genomgang !== '' && genomgang !== '—' && <div className="kortrad-kort-text muted small">{genomgang.length > 90 ? `${genomgang.slice(0, 90)}…` : genomgang}</div>}
                       {!fast && (
