@@ -59,3 +59,4 @@ export * from './domain/resultatarkiv.js';
 export * from './domain/bammall.js';
 export * from './domain/vikarieplanering.js';
 export * from './domain/planeringsgrupp.js';
+export * from './domain/anonymt.js';

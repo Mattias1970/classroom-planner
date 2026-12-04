@@ -11,7 +11,7 @@
  * i den stora lagringen, i backupfilen och i datarepot. Äldre, opackade dokument och filer läses som förut.
  */
 import { useSyncExternalStore } from 'react';
-import { arPackad, packaStruktur, packaUpp, radvisJson, saneraIdn, tomStruktur, uppdateraAmnesnamn, type PackadStruktur, type Struktur } from '@planner/kernel';
+import { arPackad, avanonymisera, packaStruktur, packaUpp, radvisJson, saneraIdn, tomStruktur, uppdateraAmnesnamn, type PackadStruktur, type Struktur } from '@planner/kernel';
 import { bedOmSkydd, oppnaIndexedDb, webblasarensUtrymme, type Dokumentlager } from './storlagring.js';
 
 const KEY = 'classroom-planner.studio.v2';
@@ -345,17 +345,36 @@ export function lasStruktur(): Struktur {
   return minns(raw, tolkad.s);
 }
 
-export function sparaStruktur(s: Struktur): void {
-  if (stor !== null) { minns(null, s); planeraSkrivning(); return; }
+// ── Del 279 · Anonymt läge ────────────────────────────────────────────────────────────────
+// Lagringen bär ALLTID den riktiga strukturen. I anonymt läge visar appen en kopia med elevernas namn utbytta
+// (kärnans anonymisera); det som sparas går genom avanonymisera, så att en beteckning ('Elev 07') som följt med
+// från skärmen aldrig hamnar i lagringen, backupfilen eller datarepot. Läget är en inställning per webbläsare.
+const ANONYMT = 'cp.anonymt';
+const anonymtLyssnare = new Set<() => void>();
+/** true = appen visas med elevernas namn utbytta. */
+export function anonymtLage(): boolean { return lasInstallning<boolean>(ANONYMT, false) === true; }
+export function sattAnonymtLage(pa: boolean): void {
+  sparaInstallning(ANONYMT, pa);
+  for (const l of anonymtLyssnare) l();
+}
+export function useAnonymt(): boolean {
+  return useSyncExternalStore((cb) => { anonymtLyssnare.add(cb); return () => anonymtLyssnare.delete(cb); }, anonymtLage, anonymtLage);
+}
+
+/** Sparar strukturen och lämnar tillbaka det som sparades — i anonymt läge med de riktiga namnen tillbaka. */
+export function sparaStruktur(inn: Struktur): Struktur {
+  const s = anonymtLage() ? avanonymisera(inn, lasStruktur()) : inn;
+  if (stor !== null) { minns(null, s); planeraSkrivning(); return s; }
   const text = JSON.stringify(s);
-  if (lsSet(KEY, text)) { minns(text, s); sattSparfel(null); return; }
+  if (lsSet(KEY, text)) { minns(text, s); sattSparfel(null); return s; }
   // Del 255: den lilla lagringen tog inte emot dokumentet som det är — packat ryms det oftast
   const packad = lagringstext(s);
-  if (packad.length < text.length && lsSet(KEY, packad)) { minns(packad, s); sattSparfel(null); return; }
+  if (packad.length < text.length && lsSet(KEY, packad)) { minns(packad, s); sattSparfel(null); return s; }
   // Lagringen tog inte emot strukturen (full). Minnet gäller resten av sessionen — annars skulle nästa
   // läsning ge den äldre, lagrade versionen och det senast gjorda försvinna utan ett ord — och felet visas.
   minns(lsGet(KEY), s);
   sattSparfel({ tecken: text.length });
+  return s;
 }
 
 /**
@@ -363,7 +382,9 @@ export function sparaStruktur(s: Struktur): void {
  * per rad. Innan filen lämnas ut packas den upp igen och jämförs med strukturen; stämmer det inte skrivs den
  * i det äldre formatet (version 2) i stället.
  */
-export function exportJson(s: Struktur): string {
+export function exportJson(inn: Struktur): string {
+  // Del 279: backupfilen och datarepot får alltid de riktiga namnen, också när appen visas anonymt
+  const s = anonymtLage() ? avanonymisera(inn, lasStruktur()) : inn;
   const exportedAt = new Date().toISOString();
   try {
     const packad = packaStruktur(s);

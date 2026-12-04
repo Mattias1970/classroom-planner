@@ -5,11 +5,11 @@
  * eller .ics), tjänst (lärare valfri), klass, ämne med eget schema, bok på
  * ämnet → "Skapa planering" ger datumsatt planering. Sidregister → Excel.
  */
-import { Fragment, createContext, useContext, useMemo, useRef, useState, useEffect } from 'react';
+import { Fragment, createContext, useCallback, useContext, useMemo, useRef, useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import {
-  NO_TK, NO_TK_AMNEN, STANDARD_AMNEN, amneBakgrund, antalSlots, arbetsNivaer, arHalvklass,
+  NO_TK, NO_TK_AMNEN, STANDARD_AMNEN, amneBakgrund, anonymText, anonymisera, antalSlots, arbetsNivaer, arHalvklass,
   begreppsRum, delaHalvklassPass, delkapitelUrAvsnitt, foreslagnaRum, hamtaLektionsplan,
   effektivaNivaer, kombineraHalvklassPass, slaIhopSchema, tolkaSchemaPdf,
   aterstallLektionsregler, harEgnaLektionsregler, lektionsreglerFor, sattLektionsregler, type Lektionsregel,
@@ -48,7 +48,8 @@ import {
   vagTyp,
   amnesflikBeskrivning, menyBeskrivning, radensKapitel, laggInEgenRadIPlan, laggTillEgenRadIPlan, osynligaEgnaRader,
 } from '@planner/kernel';
-import { exportJson, importJson, lasInstallning, lasStruktur, prenumereraStruktur, sparaInstallning, sparaStruktur, LAGRINGSGRANS_TECKEN, useSparfel } from './store.js';
+import { anonymtLage, exportJson, importJson, lasInstallning, lasStruktur, prenumereraStruktur, sparaInstallning, sparaStruktur, LAGRINGSGRANS_TECKEN, useAnonymt, useSparfel } from './store.js';
+import { AnonymtBand, AnonymtKnapp, useFilsparr } from './Anonymt.js';
 import { RapportdesignVy, MallRendering, Trendsteg } from './rapportdesign.js';
 import { MagmaImport } from './MagmaImport.js';
 import { ImportFragor, type VantandeImport } from './ImportFragor.js';
@@ -123,7 +124,12 @@ function valdFinns(s: Struktur, v: Vald): boolean {
 }
 
 export function App() {
-  const [s, setS] = useState<Struktur>(() => lasStruktur());
+  // Del 279 · `verklig` är strukturen som den är sparad. `s` är den som VISAS: i anonymt läge en kopia med elevernas
+  // namn utbytta. Allt som sparas läser lasStruktur() (den riktiga), och sparaStruktur sätter tillbaka riktiga
+  // värden om en beteckning ändå följt med från skärmen.
+  const [verklig, setS] = useState<Struktur>(() => lasStruktur());
+  const anonymt = useAnonymt();
+  const s = anonymt ? anonymisera(verklig) : verklig;
   // Del 254: en annan flik har sparat — visa det den sparade
   useEffect(() => prenumereraStruktur(() => setS(lasStruktur())), []);
   const [vald, setVald] = useState<Vald>(null);
@@ -136,8 +142,11 @@ export function App() {
     document.body.dataset.tema = tema;
     try { window.localStorage.setItem('classroom-planner.studio.tema', tema); } catch { /* ignoreras */ }
   }, [tema]);
-  const [msg, setMsg] = useState('');
-  const spara = (ny: Struktur, m = '') => { sparaStruktur(ny); setS(ny); if (m) setMsg(m); };
+  const [msg, setMsgRa] = useState('');
+  // Del 279: meddelanden byggs ibland ur den riktiga strukturen — i anonymt läge byts namnen i dem innan de visas
+  const setMsg = useCallback((m: string) => setMsgRa(anonymtLage() && m !== '' ? anonymText(lasStruktur(), m) : m), []);
+  useFilsparr(anonymt, setMsg);
+  const spara = (ny: Struktur, m = '') => { setS(sparaStruktur(ny)); if (m) setMsg(m); };
   // Del 241: ångra-stacken håller strukturerna själva (oföränderliga, delar det mesta med varandra) i stället
   // för upp till tjugo JSON-kopior av hela dokumentet
   const angraStack = useRef<Struktur[]>([]);
@@ -198,8 +207,11 @@ export function App() {
   const [vy, setVy] = useState<V3Vy>(() => lasInstallning<V3Vy>('cp3.vy', { typ: 'oversikt' }));
   useEffect(() => { sparaInstallning('cp3.vy', vy); }, [vy]);
   const [filter, setFilter] = useState<Filter>(() => ({ klassId: s.klasser[0]?.id ?? '', skolarId: s.skolar[0]?.id ?? '', amneId: '', periodText: '', sok: '' }));
+  // Del 279: när läget byts töms sökfältet (ett riktigt namn kan stå där) och meddelandet
+  const efterAnonymtByte = () => { setFilter((f) => ({ ...f, sok: '' })); setMsgRa(''); };
   const verktyg = (
     <>
+      <AnonymtKnapp efterByte={efterAnonymtByte} />
       <button className="btn sec" onClick={angra} title="Ångra den senaste ändringen — upp till 20 steg bakåt. Kortkommando: Ctrl+Z">↩ Ångra</button>
       <select aria-label="Färgtema" className="tema-valj" value={tema} onChange={(e) => setTema(e.target.value)} title="Färgtema">
         <option value="varm">🎨 Varm</option>
@@ -209,7 +221,7 @@ export function App() {
       <button className="btn sec" onClick={() => { setVy({ typ: 'datarepo' }); setHuvudvy('struktur'); setVald({ typ: 'github' }); }}>☁ Datarepo (GitHub)</button>
       <button className="btn sec" onClick={() => {
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([exportJson(s)], { type: 'application/json' }));
+        a.href = URL.createObjectURL(new Blob([exportJson(verklig)], { type: 'application/json' }));
         a.download = `studio_backup_${new Date().toISOString().slice(0, 10)}.json`;
         a.click(); URL.revokeObjectURL(a.href);
       }}>⬇ Backup</button>
@@ -242,7 +254,8 @@ export function App() {
     </p>
   );
   // Del 239 · Bevakning av datarepot: köade uppladdningar skickas, och nya resultat där ger en fråga om de ska laddas
-  const arkivBevakning = (
+  // Del 279: i anonymt läge bevakas inte datarepot — nya resultatfiler bär riktiga namn
+  const arkivBevakning = anonymt ? null : (
     <ArkivBevakning s={s} uppdatera={() => setS(lasStruktur())} meddela={setMsg}
       oppnaImport={(klassId, amneId) => { setFilter((f) => ({ ...f, klassId, amneId })); setVy({ typ: 'resultat' }); setHuvudvy('superteach'); }}
       oppnaDatarepo={() => { setVy({ typ: 'datarepo' }); setHuvudvy('struktur'); setVald({ typ: 'github' }); }} />
@@ -279,7 +292,7 @@ export function App() {
           {vald?.typ === 'larare' && <LararePanel s={s} kor={kor} />}
           {vald?.typ === 'nyttSkolar' && <NyttSkolarPanel kor={kor} setVald={setVald} />}
           {vald?.typ === 'nyBok' && <NyBokPanel kor={kor} setVald={setVald} />}
-          {vald?.typ === 'github' && <GitHubPanel s={s} spara={spara} setMsg={setMsg} />}
+          {vald?.typ === 'github' && <GitHubPanel s={verklig} spara={spara} setMsg={setMsg} />}
           {vald?.typ === 'schemaPdf' && <SchemaPdfPanel s={s} tolkat={vald.tolkat} kor={kor} setVald={setVald} />}
         </main>
       </div>
@@ -288,9 +301,10 @@ export function App() {
     return (
       <AngraContext.Provider value={angra}>
       <Hjalptext />
-      <div className="studio">
+      <div className="studio" key={anonymt ? 'anonymt' : 'namn'}>
         <Skal s={s} vy={vy} setVy={setVy} filter={filter} setFilter={setFilter} notiser={notiser} larareNamn={larare} verktyg={verktyg} angra={angra} gorOm={gorOm}
-          moln={<GitHubKnappar s={s} kor={kor} meddela={setMsg} oppnaDatarepo={() => setVy({ typ: 'datarepo' })} />}>
+          moln={<GitHubKnappar s={verklig} kor={kor} meddela={setMsg} oppnaDatarepo={() => setVy({ typ: 'datarepo' })} />}>
+          <AnonymtBand efterByte={efterAnonymtByte} />
           {msg && <p className="status">{msg}</p>}
           {sparfelRuta}
           <QuizVakt s={s} kor={kor} />
@@ -313,7 +327,7 @@ export function App() {
           {vy.typ === 'resultat' && <SuperTeachVy s={s} kor={kor} meddela={setMsg} klassIdIn={filter.klassId} amneIdIn={filter.amneId} periodIn={filter.periodText} sokIn={filter.sok} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}
           {vy.typ === 'elever' && <RapportVy s={s} kor={kor} meddela={setMsg} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}
           {vy.typ === 'foraldrakontakt' && <Foraldrakontakt s={s} filter={filter} setVy={setVy} />}
-          {vy.typ === 'datarepo' && <Datarepo s={s} spara={spara} kor={kor} meddela={setMsg} />}
+          {vy.typ === 'datarepo' && <Datarepo s={verklig} spara={spara} kor={kor} meddela={setMsg} />}
           {vy.typ === 'bam' && (
             <div className="v3-sida-innehall">
               <Kort rubrik="⏱ BAM" under="lektionens avsnitt och tider — välj mall per ämne och lektionstyp, och vikariens egen mall" hoger={<VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} />}>
@@ -330,7 +344,8 @@ export function App() {
   return (
     <AngraContext.Provider value={angra}>
       <Hjalptext />
-    <div className="studio">
+    <div className="studio" key={anonymt ? 'anonymt' : 'namn'}>
+      <AnonymtBand efterByte={efterAnonymtByte} />
       <header className="topbar">
         <span className="logo">📘 Classroom Planner <b>Studio</b> <small>v2</small></span>
         <nav className="toppflik" aria-label="Huvudvy">
@@ -350,7 +365,7 @@ export function App() {
         <button className="btn sec" onClick={() => { setHuvudvy('struktur'); setVald({ typ: 'github' }); }}>☁ GitHub</button>
         <button className="btn sec" onClick={() => {
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([exportJson(s)], { type: 'application/json' }));
+          a.href = URL.createObjectURL(new Blob([exportJson(verklig)], { type: 'application/json' }));
           a.download = `studio_backup_${new Date().toISOString().slice(0, 10)}.json`;
           a.click(); URL.revokeObjectURL(a.href);
         }}>⬇ Backup</button>
@@ -395,7 +410,7 @@ export function App() {
             {vald?.typ === 'larare' && <LararePanel s={s} kor={kor} />}
             {vald?.typ === 'nyttSkolar' && <NyttSkolarPanel kor={kor} setVald={setVald} />}
             {vald?.typ === 'nyBok' && <NyBokPanel kor={kor} setVald={setVald} />}
-            {vald?.typ === 'github' && <GitHubPanel s={s} spara={spara} setMsg={setMsg} />}
+            {vald?.typ === 'github' && <GitHubPanel s={verklig} spara={spara} setMsg={setMsg} />}
             {vald?.typ === 'schemaPdf' && <SchemaPdfPanel s={s} tolkat={vald.tolkat} kor={kor} setVald={setVald} />}
           </main>
         </div>

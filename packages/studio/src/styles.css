@@ -1624,3 +1624,12 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .vikarie-verktyg { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 6px; }
 .vikarie-verktyg select { max-width: 340px; }
 .vikarie-egenfilm input { font: inherit; padding: 3px 6px; }
+
+/* Del 279 · Anonymt läge: bandet överst, märket som alltid syns, och knappen i verktygsmenyn */
+.status.anonymt-band { background: #1b2a41; border-color: #1b2a41; color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; }
+.status.anonymt-band > span:first-child { flex: 1 1 320px; }
+.status.anonymt-band .btn.sec { background: #fff; color: #1b2a41; border-color: #fff; }
+.anonymt-fraga { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.anonymt-marke { position: fixed; right: 12px; bottom: 12px; z-index: 60; background: #1b2a41; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; }
+.btn.sec.anonymt-pa { background: #1b2a41; color: #fff; border-color: #1b2a41; cursor: default; }
+@media print { .anonymt-band, .anonymt-marke { display: none; } }
