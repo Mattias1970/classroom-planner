@@ -117,7 +117,7 @@ describe('Del 274 · vikarieplaneringen visar vikariemallens tider', () => {
     montera(medVikarie(), (s, kor) => <VikarieKnapp s={s} skolarId="la" kor={kor} idag={TIS} />);
     await tryck(knapp('Vikarieplanering'));
     expect(q('[aria-label="Tider för 08:25 – 09:15 8A Matematik"]')!.textContent).toBe('⏱ Vikariemallen ”Matematik – vikarie”: 08:25–08:35 Närvaro och instruktion · 08:35–09:10 Arbete · 09:10–09:15 Avslutning');
-    expect(q('[aria-label="Tider för 12:50 – 14:05 8B Kemi"]')!.textContent).toBe('⏱ Ingen vikariemall är vald för Kemi — välj en under BAM i menyn så skrivs passets tider ut.');
+    expect(q('[aria-label="Tider för 12:50 – 14:05 8B Kemi"]')!.textContent).toBe('⏱ Ingen vikariemall är vald för Kemi — välj en BAM för passet här ovanför, eller ämnets vikariemall under BAM i menyn.');
   });
 
   it('i Word: tiderna står under passets rad', async () => {

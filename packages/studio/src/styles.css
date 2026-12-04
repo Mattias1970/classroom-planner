@@ -1619,3 +1619,8 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .bam-meny-tabell tr.vald td { background: #eef4fb; }
 .bam-meny-tabell .btn { white-space: nowrap; min-width: 110px; }
 .bam-meny-rubrik { margin: 18px 0 6px; font-size: 17px; border-bottom: 2px solid #1f4e79; padding-bottom: 4px; }
+
+/* Del 276 · BAM och film per pass i vikarieplaneringen */
+.vikarie-verktyg { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 6px; }
+.vikarie-verktyg select { max-width: 340px; }
+.vikarie-egenfilm input { font: inherit; padding: 3px 6px; }

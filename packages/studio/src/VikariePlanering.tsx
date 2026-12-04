@@ -4,7 +4,10 @@
  * att ångra. Planeringen laddas ner som Word eller kopieras som text.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { bamGruppFor, forstaDagMedPass, sattVikarieText, vikariePassRubrik, vikarieText, vikarieplanering, type Struktur } from '@planner/kernel';
+import {
+  BAM_TYPNAMN, bamGruppFor, bamMallarFor, filmKalla, forstaDagMedPass, laggFilmITexten, mallensTyp, sattVikarieBam, sattVikarieText, vikariePassRubrik, vikarieText, vikarieplanering,
+  type Struktur, type VikariePass,
+} from '@planner/kernel';
 import { lasStruktur } from './store.js';
 
 const plusDagar = (datum: string, n: number) => { const d = new Date(`${datum}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -15,6 +18,62 @@ function Falt({ etikett, varde, onSpara, rader, platshallare, title }: { etikett
   useEffect(() => { setUtkast(varde); }, [varde]);
   return <textarea aria-label={etikett} title={title} rows={rader} value={utkast} placeholder={platshallare}
     onChange={(e) => setUtkast(e.target.value)} onBlur={() => { if (utkast.trim() !== varde.trim()) onSpara(utkast); }} />;
+}
+
+/**
+ * Del 276 · BAM och film för ett pass. BAM: ämnets vikariemall, en annan mall eller ingen — den ger passets tider.
+ * Film: välj bland filmerna som finns i planeringen för området, eller lägg in en egen med namn och länk. Filmen
+ * hamnar i passets text som en länk med filmens namn och var den finns (Binogi, UR, Begreppa, YouTube).
+ */
+function PassVerktyg({ s, p, kor }: { s: Struktur; p: VikariePass; kor: (fn: () => Struktur, m: string) => void }) {
+  const [egen, setEgen] = useState(false);
+  const [namn, setNamn] = useState('');
+  const [lank, setLank] = useState('');
+  const [fel, setFel] = useState('');
+  const grupp = bamGruppFor(p.amnesNamn);
+  const mallar = grupp === null ? [] : bamMallarFor(s, grupp);
+  const rubrik = vikariePassRubrik(p);
+  const laggFilm = (film: { titel: string; url: string }) => {
+    try {
+      const ny = laggFilmITexten(p.text, film);
+      setFel('');
+      if (ny === p.text) { setFel(`”${film.titel.trim()}” står redan i texten.`); return false; }
+      kor(() => sattVikarieText(lasStruktur(), p.nyckel, ny), `Filmen ”${film.titel.trim()}” (${filmKalla(film.url)}) är inlagd som länk för ${rubrik}.`);
+      return true;
+    } catch (e) { setFel((e as Error).message); return false; }
+  };
+  const harFilmITexten = /\]\(https?:\/\//.test(p.text.split('\n').filter((r) => /^Film(er)?:/.test(r)).join(' '));
+  return (
+    <div className="vikarie-verktyg" role="group" aria-label={`BAM och film för ${rubrik}`}>
+      {grupp !== null && (
+        <label className="small">⏱ BAM{' '}
+          <select aria-label={`BAM för ${rubrik}`} title="Vilken BAM passet ska ha i vikarieplaneringen — den ger tiderna under passets rad. Ämnets vikariemall väljs under BAM i menyn" value={p.bamVal ?? ''}
+            onChange={(e) => { const v = e.target.value; kor(() => sattVikarieBam(lasStruktur(), p.nyckel, v === '' ? null : v), v === '' ? `${rubrik} följer ämnets vikariemall igen.` : v === 'ingen' ? `${rubrik} har ingen BAM i vikarieplaneringen.` : `${rubrik} följer BAM:en ”${mallar.find((m) => m.id === v)?.namn ?? ''}”.`); }}>
+            <option value="">{p.bamStandard !== null ? `ämnets vikariemall (${p.bamStandard})` : 'ämnets vikariemall (ingen vald)'}</option>
+            <option value="ingen">ingen BAM</option>
+            {mallar.map((m) => <option key={m.id} value={m.id}>{m.namn} ({BAM_TYPNAMN[mallensTyp(m)].toLowerCase()})</option>)}
+          </select></label>
+      )}
+      <label className="small">🎬 Film{' '}
+        <select aria-label={`Film till ${rubrik}`} title="Lägg in en film i passets text som en länk med filmens namn och var den finns. Listan visar filmerna i planeringen för området — lektionens egna först" value=""
+          onChange={(e) => { const v = e.target.value; if (v === 'egen') { setEgen(true); setFel(''); return; } const f = p.filmer.find((x) => x.url === v); if (f !== undefined) laggFilm(f); }}>
+          <option value="">{p.filmer.length > 0 ? '— välj film ur planeringen —' : '— inga filmer i planeringen för området —'}</option>
+          {p.filmer.map((f) => <option key={f.url} value={f.url}>{f.avsnitt} · {f.titel} ({f.kalla})</option>)}
+          <option value="egen">➕ egen film (namn och länk) …</option>
+        </select></label>
+      {egen && (
+        <span className="rad vikarie-egenfilm" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <input aria-label={`Filmens namn för ${rubrik}`} title="Filmens riktiga namn — det blir länkens text" placeholder="Filmens namn" value={namn} onChange={(e) => setNamn(e.target.value)} />
+          <input aria-label={`Filmens länk för ${rubrik}`} title="Länken till filmen — var filmen finns (Binogi, UR, Begreppa, YouTube) läses ur länken" placeholder="https://…" value={lank} style={{ minWidth: 240 }} onChange={(e) => setLank(e.target.value)} />
+          {lank.trim() !== '' && <span className="small muted">{filmKalla(lank)}</span>}
+          <button className="btn sm" title="Lägg in filmen i passets text som en länk med namnet och var den finns" onClick={() => { if (laggFilm({ titel: namn, url: lank })) { setNamn(''); setLank(''); setEgen(false); } }}>➕ Lägg in filmen</button>
+          <button className="btn sec sm" title="Stäng utan att lägga in någon film" onClick={() => { setEgen(false); setFel(''); }}>Avbryt</button>
+        </span>
+      )}
+      {fel !== '' && <span className="small status warn" role="alert">{fel}</span>}
+      {p.harFilmDel && !harFilmITexten && <span className="small vikarie-tips" role="note">🎬 BAM:en har avsnittet Film, men ingen film står i texten — välj en film.</span>}
+    </div>
+  );
 }
 
 export function VikarieKnapp({ s, skolarId, kor, meddela, idag: idagIn, className = 'btn sec sm' }: {
@@ -84,7 +143,8 @@ export function VikarieKnapp({ s, skolarId, kor, meddela, idag: idagIn, classNam
                       {p.egen && <button className="btn sec sm" aria-label={`Tillbaka till förslaget för ${vikariePassRubrik(p)}`} title="Ta bort din egen text och visa förslaget ur planeringen igen. Ångra med ↩ eller Ctrl+Z"
                         onClick={() => spara(p.nyckel, null, `Förslaget ur planeringen gäller igen för ${vikariePassRubrik(p)}.`)}>↺ Förslaget</button>}
                     </div>
-                    {(p.bamMall !== null || bamGruppFor(p.amnesNamn) !== null) && <p className="small vikarie-tider" aria-label={`Tider för ${vikariePassRubrik(p)}`}>⏱ {p.bamMall !== null ? <>Vikariemallen ”{p.bamMall}”: {p.tider.join(' · ')}</> : <span className="muted">Ingen vikariemall är vald för {p.amnesNamn} — välj en under BAM i menyn så skrivs passets tider ut.</span>}</p>}
+                    {(p.bamMall !== null || bamGruppFor(p.amnesNamn) !== null) && <p className="small vikarie-tider" aria-label={`Tider för ${vikariePassRubrik(p)}`}>⏱ {p.bamMall !== null ? <>{p.bamVal === null ? 'Vikariemallen' : 'BAM'} ”{p.bamMall}”: {p.tider.join(' · ')}</> : p.bamVal === 'ingen' ? <span className="muted">Ingen BAM för passet.</span> : <span className="muted">Ingen vikariemall är vald för {p.amnesNamn} — välj en BAM för passet här ovanför, eller ämnets vikariemall under BAM i menyn.</span>}</p>}
+                    <PassVerktyg s={s} p={p} kor={kor} />
                     {p.tips !== null && <p className="small vikarie-tips" role="note">💡 {p.tips}</p>}
                     <Falt etikett={`Text till vikarien: ${vikariePassRubrik(p)}`} title="Det vikarien ska göra med klassen. En rad som börjar med en etikett och kolon (Eleverna ska: …) får etiketten i fetstil i Word; länkar skrivs [Titel](https://…). Texten sparas när du lämnar fältet"
                       rader={Math.max(3, p.text.split('\n').length + 1)} varde={p.text} platshallare="Skriv vad eleverna ska göra"

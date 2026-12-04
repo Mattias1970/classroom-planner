@@ -83,13 +83,13 @@ describe('Del 272 · vikarieplanering', () => {
       'Eleverna ska: Läsa igenom avsnittet, beskriva begreppen och besvara frågorna till avsnittet.',
       'Begrepp: organisk syra, ättiksyra',
       'Om de blir klara: Börja med kap 7.6 Estrar.',
-      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror)',
+      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Quiz: socrative.com · Roomname: Kemi75',
     ]);
     // Lärarens egna filmer, rum och text på tavlan tas med
     const s = sattLektionsplan(bygg(), { id: 'lp', amneId: 'keB', lektionsIndex: 0, filmer: ['Estrar|https://app.binogi.se/l/fetter-aer-estrar'], laxforhorRum: 'Kemi7456', vadGora: 'Besvara frågorna på sidan 176' });
     expect(vikarieplanering(s, 'la', TIS, TIS).dagar[0].pass[2].text.split('\n').slice(4)).toEqual([
-      'Film: [Estrar](https://app.binogi.se/l/fetter-aer-estrar) · [Organiska syror](https://app.binogi.se/l/organiska-syror)',
+      'Film: [Estrar](https://app.binogi.se/l/fetter-aer-estrar) (Binogi) · [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Quiz: socrative.com · Roomname: Kemi7456', 'På tavlan: Besvara frågorna på sidan 176',
     ]);
   });
@@ -126,7 +126,7 @@ describe('Del 272 · vikarieplanering', () => {
       'Om laborationen inte genomförs: Arbeta med frågor och begrepp i boken, kap 7.5 Organiska syror i frukt och din kropp (s. 172–176)',
       'Begrepp: organisk syra, ättiksyra',
       'Om de blir klara: Börja med kap 7.6 Estrar.',
-      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror)',
+      'Film: [Organiska syror](https://app.binogi.se/l/organiska-syror) (Binogi)',
       'Quiz: socrative.com · Roomname: Kemi75',
     ]);
     expect(fre[0].tips).toBe('Laboration — bestäm om vikarien ska genomföra den eller om eleverna ska arbeta i boken.');

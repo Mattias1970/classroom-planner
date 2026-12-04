@@ -7,7 +7,7 @@
  * etiketten i fetstil i Word, och länkar skrivs som [Titel](https://…).  (Ring 1, I2: ren logik.)
  */
 import { NO_TK_AMNEN, begreppsRum, delkapitelUrAvsnitt } from './amnen.js';
-import { vikarieBam } from './bammall.js';
+import { bamGruppFor, vikarieBam } from './bammall.js';
 import { binogiFilmerFor } from './binogifilmer.js';
 import { delkapitelKod } from './bok.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
@@ -46,8 +46,16 @@ export interface VikariePass {
   tips: string | null;
   /** Del 274 · Passets tider enligt ämnets vikariemall: '08:25–08:35 Närvaro och instruktion' … Tom när ingen vikariemall är vald. */
   tider: string[];
-  /** Del 274 · Vikariemallens namn, eller null. */
+  /** Del 274 · Namnet på BAM-mallen som ger tiderna, eller null. */
   bamMall: string | null;
+  /** Del 276 · Lärarens val av BAM för just det här passet: en malls id, 'ingen', eller null = ämnets vikariemall. */
+  bamVal: string | null;
+  /** Del 276 · Ämnets vikariemall (namnet) — det passet följer utan eget val; null när ingen är vald. */
+  bamStandard: string | null;
+  /** Del 276 · BAM:en har ett avsnitt för film. */
+  harFilmDel: boolean;
+  /** Del 276 · Filmerna i planeringen för området: lektionens egna först, sedan kapitlets övriga. */
+  filmer: VikarieFilm[];
 }
 
 export interface VikarieDag {
@@ -90,7 +98,48 @@ export function sattVikarieText(s: Struktur, nyckel: string, text: string | null
 const namnUtanKod = (avsnitt: string) => avsnitt.replace(/^\d+\.\d+\s*/, '').trim();
 
 /** Filmerna till lektionen: lärarens egna, bokens genomgångsfilm och Binogi-filmerna för delkapitlet. */
-function filmer(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): string[] {
+/** Var en film finns, läst ur länken: Binogi, UR, Begreppa, YouTube — annars webbplatsens namn. */
+export function filmKalla(url: string): string {
+  const m = /^https?:\/\/([^/?#]+)/i.exec(url.trim());
+  const host = (m?.[1] ?? '').toLowerCase().replace(/^www\./, '');
+  if (/(^|\.)binogi\./.test(host)) return 'Binogi';
+  if (/(^|\.)(urplay\.se|ur\.se)$/.test(host)) return 'UR';
+  if (/(^|\.)begreppa\./.test(host)) return 'Begreppa';
+  if (/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(host)) return 'YouTube';
+  return host === '' ? 'länk' : host;
+}
+
+export interface VikarieFilm {
+  titel: string;
+  url: string;
+  /** Var filmen finns: Binogi, UR, Begreppa, YouTube … */
+  kalla: string;
+  /** Delkapitlet (eller lektionen) filmen hör till i planeringen: '7.6'. */
+  avsnitt: string;
+}
+
+/** Filmen som länk med namn och var den finns: '[Fetter är estrar](https://…) (Binogi)'. */
+export function vikarieFilmLank(f: Pick<VikarieFilm, 'titel' | 'url'>): string {
+  return `[${f.titel.trim().replace(/[[\]]/g, '')}](${f.url.trim()}) (${filmKalla(f.url)})`;
+}
+
+/**
+ * Lägger en film i passets text: sist på raden 'Film: …' om den finns, annars som en ny sådan rad. En film vars
+ * länk redan står i texten läggs inte in igen.
+ */
+export function laggFilmITexten(text: string, film: Pick<VikarieFilm, 'titel' | 'url'>): string {
+  const url = film.url.trim();
+  if (film.titel.trim() === '') throw new Error('Skriv filmens namn.');
+  if (!/^https?:\/\/\S+$/i.test(url)) throw new Error('Ange filmens länk (börjar med https://).');
+  if (text.includes(`(${url})`)) return text;
+  const rader = text.replace(/\s+$/, '').split('\n');
+  const i = rader.map((r) => /^Film(er)?:\s/.test(r)).lastIndexOf(true);
+  if (i === -1) return [...rader.filter((r, j) => j < rader.length - 1 || r !== ''), `Film: ${vikarieFilmLank(film)}`].join('\n');
+  rader[i] = `${rader[i]} · ${vikarieFilmLank(film)}`;
+  return rader.join('\n');
+}
+
+function filmer(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): VikarieFilm[] {
   const ut: Array<{ titel: string; url: string }> = [];
   for (const f of lp?.filmer ?? []) { const [titel, url] = f.split('|'); if (har(url)) ut.push({ titel: har(titel) ? titel.trim() : url.trim(), url: url.trim() }); }
   if (har(r.lektion.genomgangLank)) ut.push({ titel: 'Genomgångsfilm', url: r.lektion.genomgangLank.trim() });
@@ -99,13 +148,14 @@ function filmer(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): string[]
   const bokens = kod === null ? [] : bok.kapitel.flatMap((k) => k.resurser.filmer).filter((f) => f.titel.startsWith(`${kod} · `)).map((f) => ({ titel: f.titel.slice(kod.length + 3), url: f.url }));
   for (const f of bokens.length > 0 ? bokens : binogiFilmerFor(bok, kod)) ut.push({ titel: f.titel, url: f.url });
   const sedda = new Set<string>();
-  return ut.filter((f) => (sedda.has(f.url) ? false : (sedda.add(f.url), true))).map((f) => `[${f.titel}](${f.url})`);
+  const avsnitt = delkapitelKod(r.lektion.avsnitt) ?? r.lektion.avsnitt.replace(/^🧪\s*/u, '');
+  return ut.filter((f) => (sedda.has(f.url) ? false : (sedda.add(f.url), true))).map((f) => ({ titel: f.titel, url: f.url, kalla: filmKalla(f.url), avsnitt }));
 }
 
-/** Filmerna på en rad: 'Film: [A](…) · [B](…)' — ingen rad när lektionen saknar filmer. */
+/** Filmerna på en rad med var de finns: 'Film: [A](…) (Binogi) · [B](…) (YouTube)' — ingen rad när lektionen saknar filmer. */
 function filmRad(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): string[] {
   const f = filmer(bok, r, lp);
-  return f.length === 0 ? [] : [`Film: ${f.join(' · ')}`];
+  return f.length === 0 ? [] : [`Film: ${f.map(vikarieFilmLank).join(' · ')}`];
 }
 
 /** Nästa delkapitel i boken efter `kod` i samma kapitel: '7.6 Namn', eller null. */
@@ -166,8 +216,21 @@ function noRader(bok: Bok, amnesNamn: string, r: PlaneradLektion, lp: LektionsPl
   return ut;
 }
 
+/**
+ * Filmerna som finns i planeringen för området: lektionens egna först, sedan de andra delkapitlen i samma kapitel
+ * (lektionskortens filmer, bokens filmer och Binogi-listan) — utan dubbletter.
+ */
+function omradetsFilmer(s: Struktur, amneId: string, bok: Bok, plan: PlaneradLektion[], r: PlaneradLektion): VikarieFilm[] {
+  const ut: VikarieFilm[] = [];
+  const kortFor = (x: PlaneradLektion) => { const i = plan.indexOf(x); const lp = i === -1 ? null : hamtaLektionsplan(s, amneId, i); return lp !== null && kortetPassarRaden(x.lektion, lp.avsnittText) ? lp : null; };
+  const lagg = (x: PlaneradLektion) => { for (const f of filmer(bok, x, kortFor(x))) if (!ut.some((y) => y.url === f.url)) ut.push(f); };
+  lagg(r);
+  for (const x of plan) if (x !== r && x.kapitel === r.kapitel && x.lektion.typ !== 'laboration') lagg(x);
+  return ut;
+}
+
 /** Förslaget för ett pass ur planeringen. */
-function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: string; marke: string | null; lektion: string; tips: string | null; plats?: { bokId: string; kapitel: number; avsnitt: string } } {
+function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: string; marke: string | null; lektion: string; tips: string | null; plats?: { bokId: string; kapitel: number; avsnitt: string }; filmer?: VikarieFilm[] } {
   const grupp = h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null;
   if (h.amneId === undefined) return { text: 'Öppen stödtid: eleverna arbetar med det de behöver hjälp med.', marke: null, lektion: 'Stödtid', tips: null };
   const amne = s.amnen.find((a) => a.id === h.amneId);
@@ -199,9 +262,9 @@ function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: st
     const labb = namn.replace(/^🧪\s*/u, '');
     const rader = [`Planerad laboration: ${labb}`];
     if (teori !== undefined) rader.push(...noRader(bok, amne.namn, teori, null, 'Om laborationen inte genomförs: Arbeta med frågor och begrepp i boken, '));
-    return { text: [...rader, ...tavlan].join('\n'), marke: `Laboration${h.grupp !== undefined ? `/halvklass, grupp ${h.grupp}` : ''}`, lektion: labb, tips: medKort('Laboration — bestäm om vikarien ska genomföra den eller om eleverna ska arbeta i boken.'), plats };
+    return { text: [...rader, ...tavlan].join('\n'), marke: `Laboration${h.grupp !== undefined ? `/halvklass, grupp ${h.grupp}` : ''}`, lektion: labb, tips: medKort('Laboration — bestäm om vikarien ska genomföra den eller om eleverna ska arbeta i boken.'), plats, filmer: teori === undefined ? [] : omradetsFilmer(s, amne.id, bok, plan, teori) };
   }
-  if (r.lektion.typ === 'exam') return { text: [`Prov: ${namn}`, ...tavlan].join('\n'), marke: ['Prov', grupp].filter((x) => x !== null).join(' · '), lektion: namn, tips: medKort('Prov — skriv hur provet ska genomföras (hjälpmedel, tid, var proven lämnas).'), plats };
+  if (r.lektion.typ === 'exam') return { text: [`Prov: ${namn}`, ...tavlan].join('\n'), marke: ['Prov', grupp].filter((x) => x !== null).join(' · '), lektion: namn, tips: medKort('Prov — skriv hur provet ska genomföras (hjälpmedel, tid, var proven lämnas).'), plats, filmer: omradetsFilmer(s, amne.id, bok, plan, r) };
   const teoriSidor = sidor(lp?.sidorTeori ?? r.lektion.sidorTeori);
   const rader = /stöd/i.test(amne.namn) ? ['Stödtid: eleverna arbetar med det de behöver hjälp med.']
     : no && delkapitelKod(namn) !== null ? noRader(bok, amne.namn, r, lp, '')
@@ -209,7 +272,7 @@ function forslagFor(s: Struktur, h: KalenderHandelse, idag?: string): { text: st
         // Avsnitt utan delkapitel (Perspektiv, Finalen …) och ämnen utan egen form: namnet och sidorna
         : [`${namn}${teoriSidor !== null ? ` (${teoriSidor})` : ''}`, `Eleverna ska: Arbeta med ${namn}.`, ...filmRad(bok, r, lp)];
   const marke = [r.lektion.typ === 'test' ? 'Diagnos' : null, grupp].filter((x) => x !== null).join(' · ');
-  return { text: [...rader, ...tavlan].join('\n'), marke: marke === '' ? null : marke, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, tips: medKort(null), plats };
+  return { text: [...rader, ...tavlan].join('\n'), marke: marke === '' ? null : marke, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, tips: medKort(null), plats, filmer: /stöd/i.test(amne.namn) ? [] : omradetsFilmer(s, amne.id, bok, plan, r) };
 }
 
 /**
@@ -237,12 +300,17 @@ export function vikarieplanering(s: Struktur, skolarId: string, fran: string, ti
     const f = forslagFor(s, h, idag);
     const nyckel = passNyckel(h);
     const egen = egna[nyckel];
-    // Del 274 · ämnets vikariemall ger passets tider
-    const vb = h.amneId === undefined ? null : vikarieBam(s, h.amnesNamn, h.datum, f.plats);
+    // Del 274 · ämnets vikariemall ger passets tider; Del 276 · läraren kan välja en annan BAM (eller ingen) för passet
+    const standard = h.amneId === undefined ? null : vikarieBam(s, h.amnesNamn, h.datum, f.plats);
+    const bamVal = (s.vikarieBamVal ?? {})[nyckel] ?? null;
+    const vald = bamVal === null || bamVal === 'ingen' ? undefined : (s.bamMallar ?? []).find((m) => m.id === bamVal && m.grupp === bamGruppFor(h.amnesNamn));
+    const vb = bamVal === 'ingen' ? null : vald !== undefined ? { mall: vald, delar: vald.delar } : standard;
     const pass: VikariePass = {
       nyckel, start: h.start, slut: h.slut, klassNamn: h.klassNamn, amnesNamn: h.amnesNamn, marke: f.marke, lektion: f.lektion,
       forslag: f.text, text: egen ?? f.text, egen: egen !== undefined, tips: f.tips,
       tider: vb === null ? [] : tavelTidslinje({ typ: 'regular' }, h.start, h.slut, vb.delar).map((x) => `${x.start}–${x.slut} ${x.namn}`), bamMall: vb?.mall.namn ?? null,
+      bamVal: bamVal === 'ingen' || vald !== undefined ? bamVal : null, bamStandard: standard?.mall.namn ?? null,
+      harFilmDel: (vb?.delar ?? []).some((d) => /film/i.test(d.namn) && Math.round(d.minuter) > 0), filmer: f.filmer ?? [],
     };
     perDag.set(h.datum, [...(perDag.get(h.datum) ?? []), pass]);
   }
@@ -255,6 +323,14 @@ export function vikarieplanering(s: Struktur, skolarId: string, fran: string, ti
       pass: pass.sort((a, b) => a.start.localeCompare(b.start) || a.klassNamn.localeCompare(b.klassNamn, 'sv')),
     })),
   };
+}
+
+/** Del 276 · Väljer BAM för ett pass i vikarieplaneringen: en malls id, 'ingen' (inga tider), eller null = ämnets vikariemall igen. */
+export function sattVikarieBam(s: Struktur, nyckel: string, val: string | null): Struktur {
+  const { [nyckel]: _bort, ...ovriga } = s.vikarieBamVal ?? {}; void _bort;
+  if (val === null) return { ...s, vikarieBamVal: ovriga };
+  if (val !== 'ingen' && !(s.bamMallar ?? []).some((m) => m.id === val)) throw new Error('Välj en BAM-mall ur listan.');
+  return { ...s, vikarieBamVal: { ...ovriga, [nyckel]: val } };
 }
 
 /** Första dagen med pass från och med `fran` (inklusive) — för knappen "Nästa skoldag". null om ingen finns. */

@@ -545,6 +545,8 @@ export interface GruppLektion { gruppId: string; amneId: string; nyckel: string;
 export interface Struktur {
   /** Del 272 · Vikarieplaneringen: lärarens egna texter per dag och pass ('datum|ämne|start|grupp'), 'datum|obs' och 'intro'. */
   vikarieTexter?: Record<string, string>;
+  /** Del 276 · Vald BAM per pass i vikarieplaneringen (passets nyckel → mallens id eller 'ingen'). */
+  vikarieBamVal?: Record<string, string>;
   /** Del 273 · Planeringsgrupper per klass, och gruppernas egna delar och arbete per lektion. */
   planeringsGrupper?: PlaneringsGrupp[];
   gruppLektioner?: GruppLektion[];
