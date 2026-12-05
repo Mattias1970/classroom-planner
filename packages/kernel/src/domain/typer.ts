@@ -548,6 +548,8 @@ export interface Struktur {
   /** Del 276 · Vald BAM per pass i vikarieplaneringen (passets nyckel → mallens id eller 'ingen'). */
   vikarieBamVal?: Record<string, string>;
   /** Del 273 · Planeringsgrupper per klass, och gruppernas egna delar och arbete per lektion. */
+  /** Del 285 · Stöd i studion: vilka elever som arbetar i studion vilken del av vilka pass. */
+  studioStod?: import('./studiostod.js').StudioStod[];
   planeringsGrupper?: PlaneringsGrupp[];
   gruppLektioner?: GruppLektion[];
   /** Del 265 · BAM-mallar per ämnesgrupp, och vilken som gäller från vilket datum. */

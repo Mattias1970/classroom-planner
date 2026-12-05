@@ -1650,3 +1650,12 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .planeringsverktyg-knapp { margin: 0 0 8px; }
 .planeringsverktyg { margin: 0 0 8px; }
 @media print { .amne-huvud { position: static; } }
+
+/* Del 285 · Stöd i studion under 👥 Grupper */
+.studiostod { margin-top: 18px; padding-top: 12px; border-top: 1px solid #e3ddd3; }
+.studiostod h3 { margin: 0 0 4px; }
+.studiostod-lista { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.studiostod-lista li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 6px 10px; background: #f7f4ee; border-radius: 8px; }
+.studiostod-ny { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.studiostod-elever { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.studiostod-elev { white-space: nowrap; }

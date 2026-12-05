@@ -51,6 +51,7 @@ import {
 import { anonymtLage, exportJson, importJson, lasInstallning, lasStruktur, prenumereraStruktur, sparaInstallning, sparaStruktur, LAGRINGSGRANS_TECKEN, useAnonymt, useSparfel } from './store.js';
 import { AnonymtBand, AnonymtKnapp, useFilsparr } from './Anonymt.js';
 import { Mobil } from './mobil/Mobil.js';
+import { StudioStodPanel } from './StudioStod.js';
 import { useMobilLage } from './mobil/lage.js';
 import { RapportdesignVy, MallRendering, Trendsteg } from './rapportdesign.js';
 import { MagmaImport } from './MagmaImport.js';
@@ -1856,6 +1857,7 @@ function AmnePanel({ s, id, kor, setVald, hopp, oppnaPaKortrad }: { s: Struktur;
       {flik === 'tavla' && bok && <PlaneringsTavla s={s} amneId={a.id} bok={bok} kor={kor} idag={idag} />}
       {flik === 'diagnoser' && bok && <DiagnosVerktyg s={s} amneId={a.id} idag={idag} kor={kor} />}
       {flik === 'grupper' && <PlaneringsGrupper s={s} amneId={a.id} idag={idag} kor={kor} bok={bok ?? undefined} meddela={(m) => kor(() => lasStruktur(), m)} />}
+      {flik === 'grupper' && <StudioStodPanel s={s} amneId={a.id} kor={kor} />}
       {flik === 'bam' && <BamMallar s={s} amnesNamn={a.namn} idag={idag} kor={kor} bok={bok} passLangder={[...new Set(a.schema.map((p) => tillMin(p.slut) - tillMin(p.start)))].sort((x, y) => x - y)} />}
       {flik === 'detalj' && bok && <DetaljFlik s={s} amneId={a.id} plan={plan} bok={bok} amnesNamn={a.namn} kor={kor} idx={detaljIdx} setIdx={setDetaljIdx} meddela={(m) => kor(() => lasStruktur(), m)} />}
       {flik === 'detalj' && !bok && <p className="muted">Koppla en bok till ämnet för att använda detaljplaneringen.</p>}

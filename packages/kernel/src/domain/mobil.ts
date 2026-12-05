@@ -13,6 +13,7 @@ import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
 import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, hamtaGruppLektion } from './planeringsgrupp.js';
 import type { ResultatKalla } from './resultat.js';
+import { studioStodForPass } from './studiostod.js';
 import { amnesPlanFor, elevIKlassen, hamtaLektionsplan, kortetPassarRaden, lektionsNamn } from './struktur.js';
 import type { Struktur } from './typer.js';
 
@@ -83,6 +84,8 @@ export interface MobilPass {
   grupper: MobilGrupp[];
   /** Eleverna i Riskzon i ämnet (Trendkluster) som har passet — de som ska få extra startstöd. `initialer` är det som visas först (Del 283). */
   startstod: Array<{ elevId: string; namn: string; initialer: string }>;
+  /** Del 285 · Stöd i studion under passet: mellan vilka klockslag och vilka elever. */
+  studio: Array<{ fran: string; till: string; anteckning: string | null; elever: Array<{ elevId: string; namn: string; initialer: string }> }>;
   /** Passet har ingen planering. */
   oplanerad: boolean;
 }
@@ -121,7 +124,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
     nyckel: `${h.datum}|${h.amneId ?? h.amnesNamn}|${h.start}|${h.grupp ?? ''}`, datum: h.datum, start: h.start, slut: h.slut,
     klassId: h.klassId, klassNamn: h.klassNamn, amneId: h.amneId ?? null, amnesNamn: h.amnesNamn,
     marke: h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null, lektion: h.amneId === undefined ? 'Stödtid' : 'Ingen planering', typ: 'Lektion',
-    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], arbete: '', laxa: null, grupper: [], startstod: [], oplanerad: h.amneId !== undefined,
+    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], arbete: '', laxa: null, grupper: [], startstod: [], studio: [], oplanerad: h.amneId !== undefined,
   };
   const amne = s.amnen.find((a) => a.id === h.amneId);
   if (amne === undefined) return grund;
@@ -133,15 +136,17 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   const stod = ordnade(s.elever.filter((e) => risk.has(e.id) && harPasset(e)).map((e) => ({ elevId: e.id, namn: e.namn })));
   // Initialerna är olika för alla elever som visas på passet — i startstödet och i grupperna (Del 284)
   const gruppElever = amnetsGrupper(s, amne.id).map((g) => ({ g, elever: ordnade(gruppensElever(s, g, amne.id).filter(harPasset).map((e) => ({ elevId: e.id, namn: e.namn }))) }));
-  const visade = new Map([...stod, ...gruppElever.flatMap((x) => x.elever)].map((e) => [e.elevId, e.namn]));
+  const iStudion = studioStodForPass(s, amne.id, h.datum, h.start, h.grupp);
+  const visade = new Map([...stod, ...gruppElever.flatMap((x) => x.elever), ...iStudion.flatMap((x) => x.elever)].map((e) => [e.elevId, e.namn]));
   const korta = new Map(unikaInitialer([...visade.values()]).map((k, i) => [[...visade.keys()][i], k]));
   const medInitialer = (xs: Array<{ elevId: string; namn: string }>) => xs.map((e) => ({ ...e, initialer: korta.get(e.elevId) ?? initialer(e.namn) }));
   const startstod = medInitialer(stod);
+  const studio = iStudion.map((x) => ({ fran: x.fran, till: x.till, anteckning: x.anteckning, elever: medInitialer(x.elever) }));
   const bok = s.bocker.find((b) => b.id === amne.bokId);
   const ap = amnesPlanFor(s, amne.id, idag, false);
   const plan = ap === null ? [] : h.grupp === 'B' ? ap.b : ap.a;
   const r = h.lektionsIndex === undefined ? undefined : plan[h.lektionsIndex];
-  if (bok === undefined || r === undefined || h.oplanerad === true) return { ...grund, startstod };
+  if (bok === undefined || r === undefined || h.oplanerad === true) return { ...grund, startstod, studio };
   // Planeringens rad avgör vad passet är; ett lektionskort som heter något annat hör inte till lektionen (Del 274)
   const kortet = hamtaLektionsplan(s, amne.id, h.lektionsIndex!);
   const lp = kortetPassarRaden(r.lektion, kortet?.avsnittText?.trim() ?? '') ? kortet : null;
@@ -163,7 +168,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   }
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), arbete,
-    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, startstod, oplanerad: false,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, startstod, studio, oplanerad: false,
   };
 }
 

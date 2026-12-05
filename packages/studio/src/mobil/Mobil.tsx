@@ -135,6 +135,20 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, onKlar, onSlut 
               : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
           </section>
         )}
+        {typ !== 'slut' && pass.studio.length > 0 && (
+          <section className="mb-kort mb-studio" aria-label="Stöd i studion">
+            <h2>Stöd i studion</h2>
+            {pass.studio.map((x) => (
+              <div className="mb-grupp" key={`${x.fran}|${x.till}|${x.elever.map((e) => e.elevId).join(',')}`}>
+                <b>{x.fran}–{x.till}</b>
+                {inst.visaNamn
+                  ? <ul className="mb-initialer" aria-label={`I studion ${x.fran}–${x.till}`}>{x.elever.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul>
+                  : <p>{x.elever.length} {x.elever.length === 1 ? 'elev' : 'elever'}</p>}
+                {x.anteckning !== null && <small>{x.anteckning}</small>}
+              </div>
+            ))}
+          </section>
+        )}
         {typ === 'slut' && nasta !== null && (
           <section className="mb-kort" aria-label="Nästa lektion">
             <h2>Nästa lektion</h2>
@@ -342,7 +356,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
                 <span className="mb-pass-tid"><b>{p.start}–{p.slut}</b>{lage === 'nasta' && <span className="mb-marke">{p.start <= nu.tid ? 'Pågår' : 'Nästa'}</span>}<small>{p.typ}{p.marke !== null ? ` · ${p.marke}` : ''}</small></span>
                 <span className="mb-pass-namn">{p.klassNamn} {p.amnesNamn}</span>
                 <span>{p.lektion}</span>
-                <small>{[tider.length > 0 ? `Larm ${tider.join(' och ')}` : null, p.grupper.length > 0 ? `${p.grupper.length === 1 ? p.grupper[0].namn : `${p.grupper.length} grupper`} med eget arbete` : null, p.startstod.length > 0 ? `${p.startstod.length} startstöd` : null].filter((x) => x !== null).join(' · ')}</small>
+                <small>{[tider.length > 0 ? `Larm ${tider.join(' och ')}` : null, p.grupper.length > 0 ? `${p.grupper.length === 1 ? p.grupper[0].namn : `${p.grupper.length} grupper`} med eget arbete` : null, p.startstod.length > 0 ? `${p.startstod.length} startstöd` : null, p.studio.length > 0 ? `${new Set(p.studio.flatMap((x) => x.elever.map((e) => e.elevId))).size} i studion` : null].filter((x) => x !== null).join(' · ')}</small>
               </button>
             );
           })}
