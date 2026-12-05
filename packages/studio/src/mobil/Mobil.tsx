@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser,
   type MobilGruppTrend, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
@@ -384,13 +384,30 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
 
   // ── Resultat: klass och ämne ──
   const klasser = useMemo(() => sorteraKlasser(s.klasser), [s.klasser]);
-  const [klassId, setKlassIdRa] = useState<string>(() => lasInstallning<string>('cp.mobil.klass', ''));
-  const [amneId, setAmneIdRa] = useState<string>(() => lasInstallning<string>('cp.mobil.amne', ''));
-  const valdKlass = klasser.find((k) => k.id === klassId) ?? klasser.find((k) => k.id === nasta?.klassId) ?? klasser[0];
+  // Del 295 · Resultat öppnas med fokus på det aktuella ämnet (Matematik eller NO-ämnet som läses) och dess aktiva kapitel.
+  // Ett eget val gäller tills appen öppnas nästa gång — det sparas inte.
+  const [klassId, setKlassIdRa] = useState<string>('');
+  const [amneId, setAmneIdRa] = useState<string>('');
+  const [helaAmnet, setHelaAmnet] = useState(false);
+  const fokus = useMemo(() => { try { return resultatFokus(s, nu.datum, nu.tid); } catch { return null; } }, [s, nu.datum]); // eslint-disable-line react-hooks/exhaustive-deps
+  const valdKlass = klasser.find((k) => k.id === klassId) ?? klasser.find((k) => k.id === fokus?.klassId) ?? klasser.find((k) => k.id === nasta?.klassId) ?? klasser[0];
   const amnen = useMemo(() => (valdKlass === undefined ? [] : s.amnen.filter((a) => amnetGallerKlass(a, valdKlass.id)).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'))), [s.amnen, valdKlass]);
-  const valtAmne = amnen.find((a) => a.id === amneId) ?? amnen.find((a) => a.id === nasta?.amneId) ?? amnen.find((a) => (s.resultat ?? []).some((r) => r.amneId === a.id)) ?? amnen[0];
-  const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id)), [s, valdKlass, valtAmne]);
-  const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}`.trim();
+  const klassFokus = useMemo(() => {
+    if (valdKlass === undefined) return null;
+    if (fokus !== null && fokus.klassId === valdKlass.id) return fokus;
+    try { return resultatFokus(s, nu.datum, nu.tid, valdKlass.id); } catch { return null; }
+  }, [s, valdKlass, fokus, nu.datum]); // eslint-disable-line react-hooks/exhaustive-deps
+  const valtAmne = amnen.find((a) => a.id === amneId) ?? amnen.find((a) => a.id === klassFokus?.amneId) ?? amnen.find((a) => (s.resultat ?? []).some((r) => r.amneId === a.id)) ?? amnen[0];
+  // Kapitlet räknas bara när klassen har prov märkta med det (delkapitelkoder i quiznamn eller rum) — annars hela ämnet
+  const aktivtKap = useMemo(() => {
+    if (valtAmne === undefined || valdKlass === undefined) return null;
+    let kap: number | null = null;
+    try { kap = aktivtKapitel(s, valtAmne.id, nu.datum); } catch { kap = null; }
+    return kap !== null && mobilResultat(s, valdKlass.id, valtAmne.id, kap).senaste.length > 0 ? kap : null;
+  }, [s, valdKlass, valtAmne, nu.datum]);
+  const kapitel = helaAmnet ? null : aktivtKap;
+  const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
+  const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
   const [oppet, setOppet] = useState<string | null>('riskzon');
 
   const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
@@ -541,11 +558,17 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
         {flik === 'resultat' && (<>
           <header className="mb-rubrik"><small>Läxförhör och exit tickets</small><h1>Resultat</h1></header>
           <div className="mb-val">
-            <label>Klass<select aria-label="Klass" title="Välj klass" value={valdKlass?.id ?? ''} onChange={(e) => { setKlassIdRa(e.target.value); sparaInstallning('cp.mobil.klass', e.target.value); }}>{klasser.map((k) => <option key={k.id} value={k.id}>{k.namn}</option>)}</select></label>
-            <label>Ämne<select aria-label="Ämne" title="Välj ämne" value={valtAmne?.id ?? ''} onChange={(e) => { setAmneIdRa(e.target.value); sparaInstallning('cp.mobil.amne', e.target.value); }}>{amnen.map((a) => <option key={a.id} value={a.id}>{a.namn}</option>)}</select></label>
+            <label>Klass<select aria-label="Klass" title="Välj klass" value={valdKlass?.id ?? ''} onChange={(e) => { setKlassIdRa(e.target.value); setAmneIdRa(''); setHelaAmnet(false); }}>{klasser.map((k) => <option key={k.id} value={k.id}>{k.namn}</option>)}</select></label>
+            <label>Ämne<select aria-label="Ämne" title="Välj ämne" value={valtAmne?.id ?? ''} onChange={(e) => { setAmneIdRa(e.target.value); setHelaAmnet(false); }}>{amnen.map((a) => <option key={a.id} value={a.id}>{a.namn}</option>)}</select></label>
           </div>
+          {aktivtKap !== null && (
+            <div className="mb-kapitelval" role="radiogroup" aria-label="Omfång">
+              <button type="button" role="radio" aria-checked={!helaAmnet} title={`Bara proven i kapitel ${aktivtKap} — det kapitel planeringen är i`} onClick={() => setHelaAmnet(false)}>Kapitel {aktivtKap}</button>
+              <button type="button" role="radio" aria-checked={helaAmnet} title="Alla prov i ämnet" onClick={() => setHelaAmnet(true)}>Hela ämnet</button>
+            </div>
+          )}
           {resultat === null || (resultat.senaste.length === 0) ? (
-            <section className="mb-kort"><p className="mb-mut">Inga resultat är inlästa för {valdKlass?.namn ?? 'klassen'}{valtAmne !== undefined ? ` i ${valtAmne.namn}` : ''}.</p></section>
+            <section className="mb-kort"><p className="mb-mut">Inga resultat är inlästa för {valdKlass?.namn ?? 'klassen'}{valtAmne !== undefined ? ` i ${valtAmne.namn}` : ''}{kapitel !== null ? ` i kapitel ${kapitel}` : ''}.</p>{kapitel !== null && <button type="button" className="mb-knapp sek" onClick={() => setHelaAmnet(true)}>Visa hela ämnet</button>}</section>
           ) : (<>
             <div className="mb-nyckeltal">
               <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>

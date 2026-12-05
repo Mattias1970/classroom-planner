@@ -21,7 +21,16 @@ final class LarmBro {
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 2;
+        return 3;
+    }
+
+    /**
+     * Del 295 · Medan ett diagram är öppet får telefonen vridas — också när skärmrotationen är låst — så att diagrammet
+     * kan visas liggande. Stängs diagrammet följer appen telefonens egen inställning igen.
+     */
+    @JavascriptInterface
+    public void tillatVridning(boolean pa) {
+        huvud.runOnUiThread(() -> huvud.tillatVridning(pa));
     }
 
     /** Del 292 · Är appen upplåst med fingeravtrycket? */

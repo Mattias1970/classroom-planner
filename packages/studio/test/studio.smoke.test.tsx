@@ -3565,6 +3565,7 @@ describe('Del 156 · frågematrisen i tre flikar', () => {
     const host = render();
     act(() => { knapp(host, '📊 SuperTeach').click(); });
     valj(select(host, 'SuperTeach ämne'), 'ma');
+    act(() => { ([...host.querySelectorAll('[aria-label="Omfång"] [role="radio"]')].find((b) => b.textContent!.startsWith('Allt')) as HTMLElement).click(); });   // Del 295 · vyn öppnas med aktivt kapitel
     const matris = () => host.querySelector('.st-fragematris')!;
     const kolumner = () => matris().querySelectorAll('.st-fmtabell thead tr:last-child th').length - 4;
     const flik = (namn: string) => [...matris().querySelectorAll('[role="tab"]')].find((b) => b.textContent?.includes(namn)) as HTMLButtonElement;

@@ -244,6 +244,9 @@ describe('Del 273 · i appen', () => {
     localStorage.setItem('cp3.filter', JSON.stringify({ klassId: 'b', skolarId: 'la', amneId: 'maB', periodText: '', sok: '' }));
     localStorage.setItem('cp3.vy', JSON.stringify({ typ: 'resultat' }));
     act(() => { rot!.render(<App />); });
+    // Del 295 · SuperTeach öppnas på det aktuella ämnet (här Biologi, nästa lektion) — välj alla ämnen, som vyn visade förut
+    const amne = q('select[aria-label="SuperTeach ämne"]') as HTMLSelectElement;
+    act(() => { amne.value = ''; amne.dispatchEvent(new Event('change', { bubbles: true })); });
     const k = q('[aria-label="Gör en planeringsgrupp av Riskzon"]') as HTMLButtonElement;
     expect(k).not.toBeNull();
     expect(k.title).toContain('Skapa en planeringsgrupp av de 1 eleverna i Riskzon');

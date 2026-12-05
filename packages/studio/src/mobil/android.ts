@@ -22,6 +22,8 @@ export interface AndroidBro {
   foregaendeInloggning?(): string;
   /** Del 292 · Appens byggnummer. */
   bygge?(): number;
+  /** Del 295 · Får telefonen vridas (ett diagram är öppet)? Annars följer appen telefonens inställning. */
+  tillatVridning?(pa: boolean): void;
 }
 
 export function androidBro(): AndroidBro | null {

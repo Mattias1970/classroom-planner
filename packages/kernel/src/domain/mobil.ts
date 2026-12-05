@@ -9,7 +9,7 @@
 import { amnesForkortning } from './amnen.js';
 import { anpassningGaller, elevensAnpassningar } from './anpassning.js';
 import { lektionensBam } from './bammall.js';
-import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
+import { KLUSTER_NAMN, kapitelMatchar, trendKluster, type Kluster } from './dashboard.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
 import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, hamtaGruppLektion } from './planeringsgrupp.js';
@@ -372,14 +372,14 @@ export const MOBIL_GRUPP_FOR_KLUSTER: Record<Kluster, Exclude<MobilTrendGrupp, '
  * fem punkter) och gruppens snitt. Grupperna är Trendklusters (se `MobilTrendGrupp`); kurvorna visar den valda
  * testtypen. En elev utan resultat av testtypen har ingen kurva och står inte med. Beskriver resultaten — drar inga slutsatser.
  */
-export function mobilGruppTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, punkter: number = MOBIL_GRUPPTREND_PUNKTER): MobilGruppTrend {
+export function mobilGruppTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, punkter: number = MOBIL_GRUPPTREND_PUNKTER, kapitel: number | null = null): MobilGruppTrend {
   const krav = kravFor(kalla) ?? 0;
-  const test = mobilTrend(s, klassId, amneId, kalla, punkter).punkter.map((p) => ({ prov: p.prov, datum: p.datum }));
+  const test = mobilTrend(s, klassId, amneId, kalla, punkter, kapitel).punkter.map((p) => ({ prov: p.prov, datum: p.datum }));
   const plats = new Map(test.map((t, i) => [`${t.prov}|${t.datum}`, i]));
   const tom = () => ({ elever: [] as MobilGruppTrend['grupper'][MobilTrendGrupp]['elever'], snitt: [] as Array<number | null> });
   const grupper: MobilGruppTrend['grupper'] = { uppgang: tom(), nedat: tom(), stabil: tom(), riskzon: tom() };
   const kluster = new Map<string, Kluster>();
-  for (const g of trendKluster(s, { klassId, amneId })) for (const e of g.elever) kluster.set(e.id, g.kluster);
+  for (const g of trendKluster(s, { klassId, amneId, ...(kapitel !== null ? { kapitel } : {}) })) for (const e of g.elever) kluster.set(e.id, g.kluster);
   const elever = s.elever.filter((e) => kluster.has(e.id)).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
   for (const e of elever) {
     const summor = test.map(() => ({ summa: 0, antal: 0 }));
@@ -421,11 +421,12 @@ export interface MobilResultat {
  * Del 286 · Klassens snitt på de senaste läxförhören eller exit ticketsen i ett ämne, äldst först.
  * Ett test = samma typ, namn och datum. Beskriver resultaten — drar inga slutsatser.
  */
-export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, antal: number = MOBIL_TREND_ANTAL): MobilTrend {
+export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, antal: number = MOBIL_TREND_ANTAL, kapitel: number | null = null): MobilTrend {
   const iKlassen = new Set(s.elever.filter((e) => e.klassId === klassId).map((e) => e.id));
   const test = new Map<string, { prov: string; datum: string; tid: string; varden: number[] }>();
   for (const r of s.resultat ?? []) {
     if (!iKlassen.has(r.elevId) || r.amneId !== amneId || !(r.maxPoang > 0) || (r.inkluderadSom ?? r.kalla) !== kalla) continue;
+    if (!kapitelMatchar(kapitel ?? undefined, r.prov, r.rum)) continue;
     const k = `${r.prov}|${r.datum}`;
     const t = test.get(k) ?? { prov: r.prov, datum: r.datum, tid: r.tid ?? '', varden: [] };
     if ((r.tid ?? '') !== '' && (t.tid === '' || (r.tid ?? '') < t.tid)) t.tid = r.tid ?? '';
@@ -441,9 +442,10 @@ export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: 
 const KLUSTERORDNING: Kluster[] = ['riskzon', 'ojamn', 'stabil', 'stigande'];
 
 /** Resultaten för en klass i ett ämne, i den form mobilvyn visar dem. Beskriver resultaten — drar inga slutsatser. */
-export function mobilResultat(s: Struktur, klassId: string, amneId: string): MobilResultat {
+export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapitel: number | null = null): MobilResultat {
   const iKlassen = new Set(s.elever.filter((e) => e.klassId === klassId).map((e) => e.id));
-  const rader = (s.resultat ?? []).filter((r) => iKlassen.has(r.elevId) && r.amneId === amneId && r.maxPoang > 0);
+  // Del 295 · med `kapitel`: bara prov vars delkapitelkoder hör till kapitlet (samma regel som SuperTeach på datorn)
+  const rader = (s.resultat ?? []).filter((r) => iKlassen.has(r.elevId) && r.amneId === amneId && r.maxPoang > 0 && kapitelMatchar(kapitel ?? undefined, r.prov, r.rum));
   const procent = (r: { poang: number; maxPoang: number }) => (r.poang / r.maxPoang) * 100;
   const typ = (r: (typeof rader)[number]): ResultatKalla => r.inkluderadSom ?? r.kalla;
   const snitt = (xs: number[]) => (xs.length === 0 ? null : Math.round(xs.reduce((a, b) => a + b, 0) / xs.length));
@@ -457,7 +459,7 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string): Mob
     const t = test.get(k) ?? { prov: r.prov, kalla: typ(r), datum: r.datum, varden: [] };
     t.varden.push(procent(r)); test.set(k, t);
   }
-  const grupper = trendKluster(s, { klassId, amneId });
+  const grupper = trendKluster(s, { klassId, amneId, ...(kapitel !== null ? { kapitel } : {}) });
   return {
     laxforhor: per('socrative-laxforhor'), exit: per('socrative-exit'),
     kluster: KLUSTERORDNING.map((k) => ({
@@ -469,7 +471,7 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string): Mob
     })),
     senaste: [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv')).slice(0, 5)
       .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length })),
-    trend: { laxforhor: mobilTrend(s, klassId, amneId, 'socrative-laxforhor'), exit: mobilTrend(s, klassId, amneId, 'socrative-exit') },
-    trendGrupper: { laxforhor: mobilGruppTrend(s, klassId, amneId, 'socrative-laxforhor'), exit: mobilGruppTrend(s, klassId, amneId, 'socrative-exit') },
+    trend: { laxforhor: mobilTrend(s, klassId, amneId, 'socrative-laxforhor', MOBIL_TREND_ANTAL, kapitel), exit: mobilTrend(s, klassId, amneId, 'socrative-exit', MOBIL_TREND_ANTAL, kapitel) },
+    trendGrupper: { laxforhor: mobilGruppTrend(s, klassId, amneId, 'socrative-laxforhor', MOBIL_GRUPPTREND_PUNKTER, kapitel), exit: mobilGruppTrend(s, klassId, amneId, 'socrative-exit', MOBIL_GRUPPTREND_PUNKTER, kapitel) },
   };
 }

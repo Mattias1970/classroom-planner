@@ -48,6 +48,8 @@ function starta(omfang: 'kapitel' | 'allt'): HTMLElement {
   act(() => { rot!.render(<App />); });
   const amne = host.querySelector('select[aria-label="SuperTeach ämne"]') as HTMLSelectElement;
   act(() => { amne.value = 'bi'; amne.dispatchEvent(new Event('change', { bubbles: true })); });
+  // Del 295 · vyn öppnas alltid med aktivt kapitel — ett annat omfång väljs med knappen
+  if (omfang === 'allt') act(() => { ([...host.querySelectorAll('[aria-label="Omfång"] [role="radio"]')].find((b) => b.textContent!.startsWith('Allt')) as HTMLElement).click(); });
   return host;
 }
 

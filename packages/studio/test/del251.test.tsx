@@ -45,7 +45,11 @@ describe('Del 251 · frågematrisen med alla ämnen', () => {
     const host = document.createElement('div'); document.body.appendChild(host);
     rot = createRoot(host);
     act(() => { rot!.render(<App />); });
-    expect((host.querySelector('select[aria-label="SuperTeach ämne"]') as HTMLSelectElement).value).toBe('');   // alla ämnen
+    // Del 295 · vyn öppnas på det aktuella ämnet och aktivt kapitel — välj alla ämnen och Allt
+    const amnesval = host.querySelector('select[aria-label="SuperTeach ämne"]') as HTMLSelectElement;
+    act(() => { amnesval.value = ''; amnesval.dispatchEvent(new Event('change', { bubbles: true })); });
+    act(() => { ([...host.querySelectorAll('[aria-label="Omfång"] [role="radio"]')].find((b) => b.textContent!.startsWith('Allt')) as HTMLElement).click(); });
+    expect(amnesval.value).toBe('');   // alla ämnen
 
     const tabell = host.querySelector('.st-fmtabell')!;
     // Ämnesraden överst: Biologi över sina två frågor, Kemi över sina tre

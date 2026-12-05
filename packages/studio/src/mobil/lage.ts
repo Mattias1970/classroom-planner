@@ -7,8 +7,11 @@ import { lasInstallning, sparaInstallning } from '../store.js';
 
 export type Visning = 'auto' | 'mobil' | 'dator';
 const NYCKEL = 'cp.visning';
-/** Smal skärm: högst 640 punkter bred (en telefon i stående läge). */
-const SMAL = '(max-width: 640px)';
+/**
+ * Smal skärm: högst 640 punkter bred (en telefon i stående läge) — Del 295: eller en låg pekskärm, alltså en telefon
+ * som ligger ner, så att mobilvyn (och ett öppet diagram) står kvar när telefonen vrids.
+ */
+const SMAL = '(max-width: 640px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse)';
 const arSmal = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(SMAL).matches;
 
 export function useMobilLage(): { mobil: boolean; visning: Visning; satt: (v: Visning) => void } {

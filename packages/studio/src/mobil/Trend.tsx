@@ -7,6 +7,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MOBIL_TRENDGRUPPER, MOBIL_TRENDGRUPP_NAMN, isoVecka, unikaInitialer, type MobilGruppTrend, type MobilTrend, type MobilTrendGrupp, type MobilTrendTyp } from '@planner/kernel';
 import { VRIDNING_START, svepRiktning, vrid, type Svep, type Vridning } from './gester.js';
+import { diagramBredd, useLiggande, useNypZoom } from './zoom.js';
+import { androidBro } from './android.js';
 
 /** Tiden fingret ska ligga kvar innan kurvan visas — samma som för namnen i startstödet. */
 export const TREND_HALLTID_MS = 300;
@@ -72,12 +74,24 @@ export function trendSynliga(x: readonly number[], luft: number): boolean[] {
   return ut;
 }
 
-const B = 328, H = 208;
+/** Diagrammets storlek stående (Del 295: liggande blir det bredare). */
+const B_STAENDE = 328, H = 208;
 const VANSTER = 34, HOGER = 12, TOPP = 32, BOTTEN = 24;
 /** Så brett behöver ett datum ('27/11') respektive en veckodag ('må') under kurvan. */
 const DATUMBREDD = 30, DAGBREDD = 15;
 
-function Kurva({ trend }: { trend: MobilTrend }) {
+/** Del 295 · Rutan runt ett diagram: diagrammet, och knappen 1:1 när det är inzoomat. */
+function Zoomyta({ zoom, children }: { zoom: ReturnType<typeof useNypZoom>; children: React.ReactNode }) {
+  return (
+    <div className="mb-trend-yta">
+      {children}
+      {zoom.zoom > 1.01 && <button type="button" className="mb-zoom-1" aria-label="Visa hela diagrammet" title="Visa hela diagrammet (eller dubbeltryck)" onClick={zoom.aterstall}>1:1</button>}
+    </div>
+  );
+}
+
+function Kurva({ trend, B = B_STAENDE }: { trend: MobilTrend; B?: number }) {
+  const zoom = useNypZoom(B, H);
   const p = trend.punkter;
   const skala = trendSkala(p.map((q) => q.snitt), trend.krav);
   const axel = trendTidsaxel(p.map((q) => q.datum));
@@ -94,7 +108,8 @@ function Kurva({ trend }: { trend: MobilTrend }) {
   const t = TYP[trend.kalla];
   const beskrivning = `Klassens snitt på ${p.length === 1 ? `ett ${t.en}` : `de ${p.length} senaste ${t.flera}`}: ${p.map((q) => `${q.snitt}`).join(', ')} procent. Godkänt från ${trend.krav} procent.`;
   return (
-    <svg className="mb-trend-kurva" viewBox={`0 0 ${B} ${H}`} role="img" aria-label={beskrivning}>
+    <Zoomyta zoom={zoom}>
+    <svg className="mb-trend-kurva" viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" aria-label={beskrivning} {...zoom.handelser}>
       {skala.streck.map((v) => (
         <g key={v}>
           <line className="mb-trend-rutnat" x1={VANSTER} x2={B - HOGER} y1={y(v)} y2={y(v)} />
@@ -121,6 +136,7 @@ function Kurva({ trend }: { trend: MobilTrend }) {
         </g>
       ))}
     </svg>
+    </Zoomyta>
   );
 }
 
@@ -142,7 +158,10 @@ const GH = 208, G_HOGER = 36;
  * alltid i bilden: i läget 'snitt' ligger de ovanpå snittlinjen och är genomskinliga, så att bytet kan animeras
  * (linjerna glider ut ur snittet och tillbaka). Varje kurva har högst fem punkter.
  */
-function Gruppkurva({ data, grupp, lage, initialer }: { data: MobilGruppTrend; grupp: MobilTrendGrupp; lage: 'snitt' | 'alla'; initialer: boolean }) {
+function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE }: { data: MobilGruppTrend; grupp: MobilTrendGrupp; lage: 'snitt' | 'alla'; initialer: boolean; B?: number }) {
+  const zoom = useNypZoom(B, GH);
+  const aterstall = zoom.aterstall;
+  useEffect(() => { aterstall(); }, [grupp, aterstall]);
   const g = data.grupper[grupp];
   const alla = [...g.elever.flatMap((e) => e.varden), ...g.snitt].filter((v): v is number => v !== null);
   const skala = trendSkala(alla, data.krav);
@@ -165,7 +184,8 @@ function Gruppkurva({ data, grupp, lage, initialer }: { data: MobilGruppTrend; g
   for (const s of slut) if (s.y - forra >= 11) { plats.add(s.i); forra = s.y; }
   const snittText = g.snitt.filter((v): v is number => v !== null).join(', ');
   return (
-    <svg className={`mb-trend-kurva mb-trend-grupp ${lage}`} viewBox={`0 0 ${B} ${GH}`} role="img" data-lage={lage}
+    <Zoomyta zoom={zoom}>
+    <svg className={`mb-trend-kurva mb-trend-grupp ${lage}`} viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" data-lage={lage} {...zoom.handelser}
       aria-label={`${MOBIL_TRENDGRUPP_NAMN[grupp]}: ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}. Gruppens snitt på de ${data.test.length} senaste testen: ${snittText} procent. Godkänt från ${data.krav} procent.${lage === 'alla' ? ' Varje elevs kurva visas.' : ''}`}>
       {skala.streck.map((v) => (
         <g key={v}>
@@ -198,43 +218,72 @@ function Gruppkurva({ data, grupp, lage, initialer }: { data: MobilGruppTrend; g
       {initialer && slut.filter((s) => plats.has(s.i)).map((s) => <text key={g.elever[s.i].elevId} className="mb-trend-initial" x={s.x + 7} y={s.y + 4} textAnchor="start">{korta[s.i]}</text>)}
       {data.test.map((q, i) => (etiketter[i] ? <text key={`${q.prov}|${q.datum}`} className="mb-trend-axel mb-trend-dag" x={xs[i]} y={GH - 6} textAnchor="middle">{medDatum ? datumKort(q.datum) : axel.dagar[i]}</text> : null))}
     </svg>
+    </Zoomyta>
   );
 }
 
 /** Panelen på skärmens undre halva. `plats` = klassen och ämnet, t.ex. ”8B Matematik”. Med `grupp` visas gruppens kurvor. */
-export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt', initialer = false, onGrupp, onLage, onStang }: {
+export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt', initialer = false, onGrupp, onLage, onStang, liggande = false, klassVald = false, onKlass }: {
   trend: MobilTrend; plats: string; grupper?: MobilGruppTrend; grupp?: MobilTrendGrupp | null; lage?: 'snitt' | 'alla'; initialer?: boolean;
   onGrupp?: (g: MobilTrendGrupp) => void; onLage?: (l: 'snitt' | 'alla') => void; onStang?: () => void;
+  /** Del 295 · Telefonen ligger ner: panelen fyller skärmen och diagrammet blir bredare. */
+  liggande?: boolean;
+  /** Del 295 · Klassens snitt i den fasta panelen (knappen Klass) — så att också det diagrammet kan zoomas och vridas. */
+  klassVald?: boolean; onKlass?: () => void;
 }) {
+  const fonster = typeof window === 'undefined' ? { bredd: 699, hojd: 360 } : { bredd: window.innerWidth, hojd: window.innerHeight };
+  const ligg = liggande ? ' liggande' : '';
   const t = TYP[trend.kalla];
   const p = trend.punkter;
   const sist = p[p.length - 1];
+  // Knapparna i den fasta panelen: klassens snitt, de fyra grupperna, alla kurvor/snittet, stäng
+  const knappar = (g: { elever: unknown[] } | null) => grupper === undefined ? null : (
+    <div className="mb-trend-val" role="group" aria-label="Grupp och visning">
+      <button type="button" aria-pressed={klassVald} aria-label="Klassens snitt" title="Klassens snitt" onClick={() => onKlass?.()}>Klass</button>
+      {MOBIL_TRENDGRUPPER.map((x) => (
+        <button key={x} type="button" aria-pressed={!klassVald && x === grupp} aria-label={`${MOBIL_TRENDGRUPP_NAMN[x]}, ${grupper.grupper[x].elever.length} elever`} title={`${MOBIL_TRENDGRUPP_NAMN[x]}: ${trendGruppRegel(x)}`}
+          onClick={() => onGrupp?.(x)}>{PIL[SVEP_FOR_GRUPP[x]]} {grupper.grupper[x].elever.length}</button>
+      ))}
+      {g !== null && (
+        <button type="button" className="bred" aria-pressed={lage === 'alla'} disabled={g.elever.length === 0} aria-label={lage === 'alla' ? 'Visa bara snittet' : 'Visa alla kurvor'} title={lage === 'alla' ? 'Visa bara gruppens snitt' : 'Visa varje elevs kurva'}
+          onClick={() => onLage?.(lage === 'alla' ? 'snitt' : 'alla')}>{lage === 'alla' ? 'Snitt' : 'Alla'}</button>
+      )}
+      <button type="button" aria-label="Stäng trendkurvan" title="Stäng" onClick={() => onStang?.()}>✕</button>
+    </div>
+  );
+  if (klassVald && grupper !== undefined) {
+    return (
+      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: klassens snitt`}>
+        <header>
+          <b>{t.rubrik} · klassens snitt</b>
+          <small>{plats}{p.length > 0 ? ` · ${p.length === 1 ? `1 ${t.en}` : `de ${p.length} senaste`}` : ''} · godkänt {trend.krav} %</small>
+        </header>
+        {p.length === 0
+          ? <p className="mb-mut mb-trend-tom">Inga {t.inga} är inlästa för {plats}.</p>
+          : <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 132)} />}
+        <small className="mb-trend-sist">{p.length > 0 ? `Senaste: ${sist.prov} · ${dagKort(sist.datum)} · ${sist.snitt} % · ` : ''}nyp för att zooma</small>
+        {knappar(null)}
+      </div>
+    );
+  }
   if (grupp !== null && grupper !== undefined) {
     const g = grupper.grupper[grupp];
     return (
-      <div className="mb-trend fast" role="dialog" aria-label={`${t.rubrik}: ${MOBIL_TRENDGRUPP_NAMN[grupp]}`}>
+      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: ${MOBIL_TRENDGRUPP_NAMN[grupp]}`}>
         <header>
           <b>{PIL[SVEP_FOR_GRUPP[grupp]]} {MOBIL_TRENDGRUPP_NAMN[grupp]} · {g.elever.length} {g.elever.length === 1 ? 'elev' : 'elever'}</b>
           <small>{t.rubrik} {plats} · {trendGruppRegel(grupp)}</small>
         </header>
         {g.elever.length === 0
           ? <p className="mb-mut mb-trend-tom">Inga elever i gruppen.</p>
-          : <Gruppkurva data={grupper} grupp={grupp} lage={lage} initialer={initialer} />}
-        <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : 'Gruppens snitt · ett varv medsols ger alla kurvor'}</small>
-        <div className="mb-trend-val" role="group" aria-label="Grupp och visning">
-          {MOBIL_TRENDGRUPPER.map((x) => (
-            <button key={x} type="button" aria-pressed={x === grupp} aria-label={`${MOBIL_TRENDGRUPP_NAMN[x]}, ${grupper.grupper[x].elever.length} elever`} title={`${MOBIL_TRENDGRUPP_NAMN[x]}: ${trendGruppRegel(x)}`}
-              onClick={() => onGrupp?.(x)}>{PIL[SVEP_FOR_GRUPP[x]]} {grupper.grupper[x].elever.length}</button>
-          ))}
-          <button type="button" className="bred" aria-pressed={lage === 'alla'} disabled={g.elever.length === 0} aria-label={lage === 'alla' ? 'Visa bara snittet' : 'Visa alla kurvor'} title={lage === 'alla' ? 'Visa bara gruppens snitt' : 'Visa varje elevs kurva'}
-            onClick={() => onLage?.(lage === 'alla' ? 'snitt' : 'alla')}>{lage === 'alla' ? 'Snitt' : 'Alla'}</button>
-          <button type="button" aria-label="Stäng trendkurvan" title="Stäng" onClick={() => onStang?.()}>✕</button>
-        </div>
+          : <Gruppkurva data={grupper} grupp={grupp} lage={lage} initialer={initialer} B={diagramBredd(liggande, GH, fonster, 132)} />}
+        <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : 'Gruppens snitt · ett varv medsols ger alla kurvor'} · nyp för att zooma</small>
+        {knappar(g)}
       </div>
     );
   }
   return (
-    <div className="mb-trend" role="status" aria-label={`Trendkurva för ${t.en}`}>
+    <div className={`mb-trend${ligg}`} role="status" aria-label={`Trendkurva för ${t.en}`}>
       <header>
         <b>{t.rubrik} · klassens snitt</b>
         <small>{plats}{p.length > 0 ? ` · ${p.length === 1 ? `1 ${t.en}` : `de ${p.length} senaste`}` : ''}</small>
@@ -243,7 +292,7 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
         ? <p className="mb-mut">Inga {t.inga} är inlästa för {plats}.</p>
         : (<>
           <div className="mb-trend-forklaring"><span><i className="snitt" />Snitt %</span><span><i className="godkant" />Godkänt {trend.krav} %</span><span><i className="vecka" />Ny vecka</span></div>
-          <Kurva trend={trend} />
+          <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 96)} />
           <small className="mb-trend-sist">Senaste: {sist.prov} · {dagKort(sist.datum)} · {sist.snitt} % · {sist.antal} {sist.antal === 1 ? 'elev' : 'elever'}</small>
         </>)}
     </div>
@@ -281,7 +330,17 @@ export function TrendHall({ trend, grupper, plats, className, etikett, initialer
   trend: MobilTrend; grupper?: MobilGruppTrend; plats: string; className: string; etikett: string; initialer?: boolean; children: React.ReactNode;
 }) {
   const [fas, setFasRa] = useState<'vila' | 'meny' | 'grupp'>('vila');
+  const liggande = useLiggande();
+  // Del 295 · I Android-appen får telefonen vridas medan ett diagram är öppet — också när skärmrotationen är låst
+  const oppet = fas !== 'vila';
+  useEffect(() => {
+    if (!oppet) return undefined;
+    const bro = androidBro();
+    try { bro?.tillatVridning?.(true); } catch { /* bron svarar inte */ }
+    return () => { try { bro?.tillatVridning?.(false); } catch { /* bron svarar inte */ } };
+  }, [oppet]);
   const [grupp, setGrupp] = useState<MobilTrendGrupp | null>(null);
+  const [klassVald, setKlassVald] = useState(false);
   const [lage, setLageRa] = useState<'snitt' | 'alla'>('snitt');
   const [origo, setOrigo] = useState({ x: 0, y: 0 });
   const fasRef = useRef(fas); const lageRef = useRef(lage);
@@ -296,9 +355,9 @@ export function TrendHall({ trend, grupper, plats, className, etikett, initialer
   const langst = useRef(0);
   const knapp = useRef<HTMLButtonElement>(null);
 
-  const stang = () => { window.clearTimeout(timer.current); setFas('vila'); setGrupp(null); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; };
+  const stang = () => { window.clearTimeout(timer.current); setFas('vila'); setGrupp(null); setKlassVald(false); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; };
   const oppna = () => { origoRef.current = { ...senaste.current }; setOrigo(origoRef.current); setFas('meny'); vibrera(30); };
-  const valj = (g: MobilTrendGrupp) => { if (grupper === undefined) return; setGrupp(g); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; setFas('grupp'); vibrera(20); };
+  const valj = (g: MobilTrendGrupp) => { if (grupper === undefined) return; setKlassVald(false); setGrupp(g); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; setFas('grupp'); vibrera(20); };
   /** Fingret rör sig: i menyn väljer ett svep grupp, i gruppvyn räknas varven. */
   const ror = (x: number, y: number) => {
     senaste.current = { x, y };
@@ -348,7 +407,7 @@ export function TrendHall({ trend, grupper, plats, className, etikett, initialer
         }}
         onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') upp(); }} onBlur={() => { if (fasRef.current === 'meny') stang(); }}>{children}</button>
       {fas === 'meny' && (<>
-        <Trendpanel trend={trend} plats={plats} />
+        <Trendpanel trend={trend} plats={plats} liggande={liggande} />
         {grupper !== undefined && <Svepmeny x={origo.x} y={origo.y} grupper={grupper} />}
       </>)}
       {fas === 'grupp' && grupper !== undefined && (
@@ -356,7 +415,8 @@ export function TrendHall({ trend, grupper, plats, className, etikett, initialer
           onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY }; senaste.current = start.current; langst.current = 0; vridning.current = VRIDNING_START; }}
           onPointerMove={(e) => { if (e.buttons !== 0 || e.pointerType === 'touch') { langst.current = Math.max(langst.current, Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y)); ror(e.clientX, e.clientY); } }}
           onPointerUp={(e) => { vridning.current = VRIDNING_START; if (e.target === e.currentTarget && langst.current < 10) stang(); }}>
-          <Trendpanel trend={trend} plats={plats} grupper={grupper} grupp={grupp} lage={lage} initialer={initialer} onGrupp={valj} onLage={setLage} onStang={stang} />
+          <Trendpanel trend={trend} plats={plats} grupper={grupper} grupp={grupp} lage={lage} initialer={initialer} onGrupp={valj} onLage={setLage} onStang={stang} liggande={liggande}
+            klassVald={klassVald} onKlass={() => { setKlassVald(true); vibrera(20); }} />
         </div>
       )}
     </>

@@ -2,6 +2,7 @@ package se.superteach.mobil;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -91,6 +92,11 @@ public class MainActivity extends Activity {
         super.onResume();
         if (laddad) sagTill();
         Uppdatering.sok(this);
+    }
+
+    /** Del 295 · Vridning: sensorn bestämmer (också med låst rotation), eller telefonens egen inställning. */
+    void tillatVridning(boolean pa) {
+        setRequestedOrientation(pa ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
 
     /** Är appen upplåst? (Uppdateringsfrågan ställs bara då.) */

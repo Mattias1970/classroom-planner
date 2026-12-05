@@ -211,7 +211,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect(linjer()[0]).not.toBe(snitt); expect(linjer()[1]).not.toBe(snitt); expect(linjer()[0]).not.toBe(linjer()[1]);
     expect(linjer().every((d) => (d!.match(/[ML]/g) ?? []).length === 5)).toBe(true);   // fem punkter var
     expect(alla('.mb-trend-initial').map((t) => t.textContent)).toEqual(['OA', 'ÖÖ']);
-    expect(q('.mb-trend-sist')!.textContent).toBe('Alla kurvor · ett varv motsols ger snittet');
+    expect(q('.mb-trend-sist')!.textContent).toBe('Alla kurvor · ett varv motsols ger snittet · nyp för att zooma');
     expect(vibrationer.slice(-1)).toEqual([[20, 40, 20]]);
     await ritaVarv(kortet(), -1);
     expect(svg().getAttribute('data-lage')).toBe('snitt');
@@ -237,7 +237,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     await hall();
     await svep(0, -60);
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
-    expect(alla('.mb-trend-val button').map((b) => b.textContent)).toEqual(['↑ 1', '↓ 2', '→ 3', '← 2', 'Alla', '✕']);
+    expect(alla('.mb-trend-val button').map((b) => b.textContent)).toEqual(['Klass', '↑ 1', '↓ 2', '→ 3', '← 2', 'Alla', '✕']);
     await tryck(q('button[aria-label="Riskzon, 2 elever"]'));
     expect(q('[role="dialog"]')!.getAttribute('aria-label')).toBe('Läxförhör: Riskzon');
     expect(q('button[aria-label="Riskzon, 2 elever"]')!.getAttribute('aria-pressed')).toBe('true');

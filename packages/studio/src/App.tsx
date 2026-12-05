@@ -9,7 +9,7 @@ import { Fragment, createContext, useCallback, useContext, useLayoutEffect, useM
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import {
-  allaRiskLarm,
+  allaRiskLarm, resultatFokus,
   NO_TK, NO_TK_AMNEN, STANDARD_AMNEN, amneBakgrund, amneVidKlassbyte, anonymText, anonymisera, avklaradeLektioner, sorteraKlasser, antalSlots, arbetsNivaer, arHalvklass,
   begreppsRum, delaHalvklassPass, delkapitelUrAvsnitt, foreslagnaRum, hamtaLektionsplan,
   effektivaNivaer, kombineraHalvklassPass, slaIhopSchema, tolkaSchemaPdf,
@@ -6576,11 +6576,19 @@ function SuperTeachVy(p: SuperTeachProps) {
 }
 function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, sokIn, onKontext }: SuperTeachProps) {
   const klasser = [...s.klasser].sort((a, b) => a.namn.localeCompare(b.namn, 'sv'));
-  const [klassId, setKlassId] = useState(klassIdIn !== undefined && klassIdIn !== '' ? klassIdIn : klasser[0]?.id ?? '');
+  // Del 295 · Utan valt ämne öppnas vyn med fokus på det aktuella ämnet (Matematik eller NO-ämnet som läses) och dess
+  // aktiva kapitel: lektionen nu eller senast i dag, annars nästa lektion, annars ämnet med de senaste resultaten
+  const fokusFor = (kid?: string) => {
+    const d = new Date();
+    const tid = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    try { return resultatFokus(s, d.toLocaleDateString('sv-SE'), tid, kid); } catch { return null; }
+  };
+  const [klassId, setKlassId] = useState(() => (klassIdIn !== undefined && klassIdIn !== '' ? klassIdIn : fokusFor()?.klassId ?? klasser[0]?.id ?? ''));
   const klass = klasser.find((k) => k.id === klassId) ?? klasser[0];
   const amnen = s.amnen.filter((a) => a.klassId === klass?.id);
-  const [amneId, setAmneId] = useState(amneIdIn ?? '');
-  useEffect(() => { if (klassIdIn !== undefined && klassIdIn !== '') { setKlassId(klassIdIn); setAmneId(amneIdIn ?? ''); } }, [klassIdIn, amneIdIn]);
+  const autoAmne = (kid: string | undefined) => { const f = fokusFor(kid); return f !== null && s.amnen.some((a) => a.id === f.amneId && a.klassId === kid) ? f.amneId : ''; };
+  const [amneId, setAmneId] = useState(() => (amneIdIn !== undefined && amneIdIn !== '' ? amneIdIn : autoAmne(klass?.id)));
+  useEffect(() => { if (klassIdIn !== undefined && klassIdIn !== '') { setKlassId(klassIdIn); setAmneId(amneIdIn !== undefined && amneIdIn !== '' ? amneIdIn : autoAmne(klassIdIn)); } }, [klassIdIn, amneIdIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const amne = amnen.find((a) => a.id === amneId);
   const [kalla, setKalla] = useState<ResultatKalla>('socrative-exit');
   const [prov, setProv] = useState('');
@@ -6590,8 +6598,9 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
   // Läxförhören är standardurvalet — det som säger mest om hur begreppen sitter
   const [filter, setFilterRaw] = useState<ResultatKalla[]>(() => lasInstallning<ResultatKalla[]>('st.kallor', ['socrative-laxforhor']));
   const setFilter = (k: ResultatKalla[]) => { setFilterRaw(k); sparaInstallning('st.kallor', k); };
-  // Omfång: aktivt kapitel (standard) → terminen → alla NO-ämnen → läsåret
-  const [omfang, setOmfangRaw] = useState<Omfang>(() => lasInstallning<Omfang>('st.omfang', 'kapitel'));
+  // Omfång: aktivt kapitel (standard) → terminen → alla NO-ämnen → läsåret.
+  // Del 295 · Vyn öppnas alltid med aktivt kapitel; ett annat val gäller tills vyn stängs.
+  const [omfang, setOmfangRaw] = useState<Omfang>('kapitel');
   const setOmfang = (o: Omfang) => { setOmfangRaw(o); sparaInstallning('st.omfang', o); };
   const [visaProv, setVisaProv] = useState('');
 
@@ -6830,7 +6839,7 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
       {vantande.length > 0 && <ImportFragor vantande={vantande} kor={kor} onKlar={() => setVantande([])} />}
       <div className="rad" style={{ flexWrap: 'wrap', gap: 8 }}>
         <label>Klass:{' '}
-          <select aria-label="SuperTeach klass" value={klass.id} onChange={(e) => { setKlassId(e.target.value); setAmneId(''); onKontext?.({ klassId: e.target.value, amneId: '' }); }}>
+          <select aria-label="SuperTeach klass" value={klass.id} onChange={(e) => { const a = autoAmne(e.target.value); setKlassId(e.target.value); setAmneId(a); onKontext?.({ klassId: e.target.value, amneId: a }); }}>
             {klasser.map((k) => <option key={k.id} value={k.id}>{k.namn}</option>)}
           </select></label>
         <label>Ämne:{' '}

@@ -141,6 +141,9 @@ describe('Del 279 · slå på och stänga av', () => {
 describe('Del 279 · det som sparas bär de riktiga namnen', () => {
   it('en ändring gjord i anonymt läge sparas på riktig data, och meddelandet visar beteckningar', async () => {
     starta({ typ: 'resultat' }, true);
+    // Del 295 · SuperTeach öppnas på det aktuella ämnet (här Biologi, nästa lektion) — välj alla ämnen, som vyn visade förut
+    const amne = q('select[aria-label="SuperTeach ämne"]') as HTMLSelectElement;
+    act(() => { amne.value = ''; amne.dispatchEvent(new Event('change', { bubbles: true })); });
     const fore = lasStruktur();
     await tryck(q('[aria-label="Gör en planeringsgrupp av Riskzon"]'));
     const efter = lasStruktur();

@@ -150,7 +150,7 @@
 .mb-trend-forklaring i { display: inline-block; width: 18px; }
 .mb-trend-forklaring i.snitt { border-top: 2px solid var(--mb-marin); }
 .mb-trend-forklaring i.godkant { border-top: 1px solid #1E9E57; }
-.mb-trend-kurva { flex: 1 1 auto; min-height: 0; width: 100%; }
+.mb-trend-kurva { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; touch-action: none; }
 .mb-trend-rutnat { stroke: var(--mb-ram); stroke-width: 1; }
 .mb-trend-godkant { stroke: #1E9E57; stroke-width: 1; }
 .mb-trend-linje { fill: none; stroke: var(--mb-marin); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
@@ -187,8 +187,8 @@
 .mb-trend-fang { position: fixed; inset: 0; z-index: 58; touch-action: none; background: rgba(11, 42, 91, .08); }
 .mb-trend.fast { pointer-events: auto; touch-action: none; }
 .mb-trend-tom { flex: 1 1 auto; }
-.mb-trend-val { display: flex; gap: 6px; }
-.mb-trend-val button { flex: 0 0 auto; min-width: 44px; min-height: 40px; padding: 0 8px; white-space: nowrap; border: 1px solid var(--mb-ram); border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.mb-trend-val { display: flex; gap: 5px; }
+.mb-trend-val button { flex: 1 1 auto; min-width: 40px; min-height: 40px; padding: 0 6px; white-space: nowrap; border: 1px solid var(--mb-ram); border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .mb-trend-val button.bred { flex: 1 1 auto; }
 .mb-trend-val button[aria-pressed="true"] { background: var(--mb-marin); border-color: var(--mb-marin); color: #fff; }
 .mb-trend-val button:disabled { opacity: .5; }
@@ -232,3 +232,14 @@
 .mb-risk-klass { font-weight: 700; }
 .mb-marke.mb-ny { align-self: flex-start; background: #0B2A5B; color: #fff; }
 .mb-risk-elever > li.ovanlig .mb-initial { border-color: #0B2A5B; border-width: 2px; }
+/* Del 295 · Knipzoom och liggande diagram */
+.mb-trend-yta { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.mb-zoom-1 { position: absolute; top: 4px; right: 4px; min-width: 44px; min-height: 36px; padding: 0 10px; border: 1px solid var(--mb-ram); border-radius: 10px; background: rgba(255, 255, 255, .92); color: var(--mb-text); font: inherit; font-size: 13px; font-weight: 700; pointer-events: auto; cursor: pointer; }
+.mb-trend.liggande { top: 0; height: 100vh; height: 100dvh; border-radius: 0; border-top: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
+.mb .mb-trend.liggande header { flex-direction: row; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.mb-trend.liggande .mb-trend-val button { min-height: 36px; }
+.mb-trend.liggande .mb-trend-sist { display: none; }
+/* Del 295 · Resultat: aktivt kapitel eller hela ämnet */
+.mb-kapitelval { display: flex; gap: 6px; margin: 0 0 12px; }
+.mb-kapitelval button { flex: 1 1 0; min-height: 40px; border: 1px solid var(--mb-ram); border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.mb-kapitelval button[aria-checked="true"] { background: var(--mb-marin); border-color: var(--mb-marin); color: #fff; }
