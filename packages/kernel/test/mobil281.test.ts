@@ -58,7 +58,7 @@ describe('Del 281 · dagens pass', () => {
     expect(p.tavla[0]).toMatch(/^08:25–\d\d:\d\d \S/);
     expect(p.tavla[p.tavla.length - 1]).toMatch(/–09:15 /);
     expect(p.arbete).toBe('ETT 1–12 · TVÅ 13–24 · TRE 25–30');
-    expect(p.startstod).toEqual([{ elevId: 'e2', namn: 'Omar Ali' }]);
+    expect(p.startstod).toEqual([{ elevId: 'e2', namn: 'Omar Ali', initialer: 'OA' }]);
     expect([p.grupper, p.oplanerad, p.marke, p.nyckel]).toEqual([[], false, null, `${ONS}|maB|08:25|`]);
     // Passet utan planering finns med, utan tavla
     expect(dag[1]).toMatchObject({ oplanerad: true, tavla: [], arbete: '', startstod: [], tavelRubrik: 'Ma 10:00–11:00' });

@@ -80,7 +80,7 @@ describe('Del 281 · Översikt', () => {
     // Alla reglage har hjälptext och är minst 44 punkter i stilmallen (klassen mb-brytare)
     const brytare = [...div.querySelectorAll('.mb-brytare')] as HTMLButtonElement[];
     expect(brytare.map((b) => `${b.getAttribute('aria-label')}: ${b.getAttribute('aria-checked')}`)).toEqual([
-      'Larm före lektionens start: true', 'Larm före lektionens slut: true', 'Visa tavlan vid larm: true', 'Visa namn på startstöd: true',
+      'Larm före lektionens start: true', 'Larm före lektionens slut: true', 'Visa tavlan vid larm: true', 'Visa initialer på startstöd: true',
       'Blinka med skärmen vid larm: false', 'Blinka med lampan vid larm: false', 'Skärmen tänd när appen är öppen: true',
     ]);
     expect(brytare.every((b) => b.title !== '')).toBe(true);
@@ -121,7 +121,8 @@ describe('Del 281 · larmet går av sig självt', () => {
     const grupper = larm.querySelector('[aria-label="Grupperna"]')!;
     expect(grupper.textContent).toContain('KlassenETT 1–12 · TVÅ 13–24 · TRE 25–30');
     expect(grupper.textContent).toContain('Grupp 1 · 2 eleverETT 1–12Extra: TVÅ 13–24 · TRE 25–30');
-    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i MatematikOmar Ali');
+    // Del 283: initialerna visas först — namnet när fingret hålls på dem
+    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i MatematikOAHåll fingret på initialerna för att se namnet.');
     // Klar → dagens pass; larmet går inte en gång till
     await tryck(knapp('Klar'));
     expect(q('[role="dialog"]')).toBeNull();
@@ -155,7 +156,7 @@ describe('Del 281 · larmet går av sig självt', () => {
     await tryck(nav('Idag'));
     await tryck(q('[aria-label="08:25–09:15 8B Matematik"]'));
     const larm = q('[role="dialog"]')!;
-    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i Matematik1 elev · namnen är dolda');
+    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i Matematik1 elev · initialerna är dolda');
     expect(larm.querySelector('[aria-label="Skriv på tavlan"]')).toBeNull();
     expect(larm.textContent).not.toContain('Omar');
   });

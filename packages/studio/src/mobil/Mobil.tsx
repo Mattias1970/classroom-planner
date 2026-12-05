@@ -66,6 +66,28 @@ function Tavla({ pass, rubrik, fran }: { pass: MobilPass; rubrik: string; fran?:
   );
 }
 
+/** Tiden fingret ska ligga kvar innan namnet visas. */
+const HALLTID_MS = 300;
+
+/**
+ * Del 283 · En elev i startstödet: initialerna visas, och namnet så länge fingret hålls kvar på dem (eller
+ * mellanslag/Enter hålls nere). Släpps fingret, eller börjar sidan rullas, visas initialerna igen.
+ */
+function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
+  const [visas, setVisas] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  const ned = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setVisas(true), HALLTID_MS); };
+  const upp = () => { window.clearTimeout(timer.current); setVisas(false); };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <li>
+      <button type="button" className={`mb-initial${visas ? ' namn' : ''}`} title="Håll fingret på initialerna för att se namnet" aria-label={visas ? namn : `${kort} — håll för att se namnet`}
+        onPointerDown={ned} onPointerUp={upp} onPointerLeave={upp} onPointerCancel={upp} onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) setVisas(true); }} onKeyUp={upp} onBlur={upp}>{visas ? namn : kort}</button>
+    </li>
+  );
+}
+
 function Larmvy({ pass, typ, nu, inst, nasta, onKlar, onSlut }: {
   pass: MobilPass; typ: Visning['typ']; nu: string; inst: MobilInstallningar; nasta: MobilPass | null; onKlar: () => void; onSlut?: () => void;
 }) {
@@ -101,8 +123,8 @@ function Larmvy({ pass, typ, nu, inst, nasta, onKlar, onSlut }: {
             <b>Ge extra startstöd</b>
             <small>Riskzon i {pass.amnesNamn}</small>
             {inst.visaNamn
-              ? <ul>{pass.startstod.map((e) => <li key={e.elevId}>{e.namn}</li>)}</ul>
-              : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · namnen är dolda</p>}
+              ? <><ul>{pass.startstod.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul><small className="mb-startstod-hjalp">Håll fingret på initialerna för att se namnet.</small></>
+              : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
           </section>
         )}
         {typ === 'slut' && nasta !== null && (
@@ -256,7 +278,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
             <div className="mb-rad"><span>Före start</span><Minuter varde={inst.minStart} etikett="minuter före start" onByte={(v) => setInst({ minStart: v })} /><Brytare pa={inst.start} etikett="Larm före lektionens start" hjalp="Vibrera och visa lektionen före passets start" onByte={(v) => setInst({ start: v })} /></div>
             <div className="mb-rad"><span>Före slut</span><Minuter varde={inst.minSlut} etikett="minuter före slut" onByte={(v) => setInst({ minSlut: v })} /><Brytare pa={inst.slut} etikett="Larm före lektionens slut" hjalp="Vibrera och visa det som är kvar före passets slut" onByte={(v) => setInst({ slut: v })} /></div>
             <div className="mb-rad"><span>Visa tavlan (BAM) vid larm</span><Brytare pa={inst.visaTavla} etikett="Visa tavlan vid larm" hjalp="Visa lektionens delar med klockslag när larmet går" onByte={(v) => setInst({ visaTavla: v })} /></div>
-            <div className="mb-rad"><span>Visa namn på startstöd</span><Brytare pa={inst.visaNamn} etikett="Visa namn på startstöd" hjalp="Av: bara antalet elever visas, om skärmen syns för eleverna" onByte={(v) => setInst({ visaNamn: v })} /></div>
+            <div className="mb-rad"><span>Visa initialer på startstöd</span><Brytare pa={inst.visaNamn} etikett="Visa initialer på startstöd" hjalp="På: elevernas initialer visas, och namnet när du håller fingret på dem. Av: bara antalet elever visas" onByte={(v) => setInst({ visaNamn: v })} /></div>
             <div className="mb-rad"><span>Blinka med skärmen vid larm</span><Brytare pa={inst.blinkSkarm} etikett="Blinka med skärmen vid larm" hjalp="Skärmen blinkar ljust sex gånger när larmet går — två blinkningar i sekunden" onByte={(v) => { setInst({ blinkSkarm: v }); if (v) setBlink((n) => n + 1); }} /></div>
             <div className="mb-rad"><span>Blinka med lampan vid larm</span><Brytare pa={inst.blinkLampa} etikett="Blinka med lampan vid larm" hjalp="Telefonens lampa blinkar sex gånger när larmet går. Lampan nås genom kameran — webbläsaren frågar om lov första gången, och ingen bild tas" onByte={bytLampa} /></div>
             <div className="mb-rad"><span>Skärmen tänd när appen är öppen</span><Brytare pa={inst.vaken} etikett="Skärmen tänd när appen är öppen" hjalp="Håller skärmen tänd så att larmen kan gå — drar mer batteri" onByte={(v) => setInst({ vaken: v })} /></div>

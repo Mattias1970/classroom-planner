@@ -25,7 +25,7 @@ export interface MobilInstallningar {
   slut: boolean; minSlut: number;
   /** Visa tavlan (BAM) när larmet går. */
   visaTavla: boolean;
-  /** Visa namnen på eleverna som ska få startstöd. */
+  /** Visa eleverna som ska få startstöd: initialerna, och namnet när fingret hålls på dem (Del 283). Av = bara antalet. */
   visaNamn: boolean;
   /** Håll skärmen tänd så länge mobilvyn är öppen. */
   vaken: boolean;
@@ -79,13 +79,39 @@ export interface MobilPass {
   arbete: string;
   laxa: string | null;
   grupper: MobilGrupp[];
-  /** Eleverna i Riskzon i ämnet (Trendkluster) som har passet — de som ska få extra startstöd. */
-  startstod: Array<{ elevId: string; namn: string }>;
+  /** Eleverna i Riskzon i ämnet (Trendkluster) som har passet — de som ska få extra startstöd. `initialer` är det som visas först (Del 283). */
+  startstod: Array<{ elevId: string; namn: string; initialer: string }>;
   /** Passet har ingen planering. */
   oplanerad: boolean;
 }
 
 const TYPNAMN: Record<string, string> = { regular: 'Teori', laboration: 'Laboration', exam: 'Prov', test: 'Diagnos' };
+
+/**
+ * Del 283 · Elevens initialer: förnamnets första bokstav och efternamnets första (`langd` bokstäver ur efternamnet).
+ * 'Efternamn, Förnamn' läses med förnamnet efter kommat; ett namn i ett ord ger sina två första bokstäver.
+ */
+export function initialer(namn: string, langd = 1): string {
+  const t = namn.trim();
+  const komma = t.indexOf(',');
+  const delar = (komma >= 0 ? `${t.slice(komma + 1)} ${t.slice(0, komma)}` : t).split(/\s+/).filter((d) => d !== '');
+  if (delar.length === 0) return '';
+  const stor = (x: string) => x.charAt(0).toLocaleUpperCase('sv') + x.slice(1);
+  if (delar.length === 1) return stor([...delar[0]].slice(0, langd + 1).join(''));
+  return `${[...delar[0]][0].toLocaleUpperCase('sv')}${stor([...delar[delar.length - 1]].slice(0, langd).join(''))}`;
+}
+
+/** Initialer för en lista elever, så korta som möjligt men olika: delar två elever initialer får de fler bokstäver ur efternamnet. */
+export function unikaInitialer(namn: readonly string[]): string[] {
+  const langd = namn.map(() => 1);
+  for (let varv = 0; varv < 12; varv += 1) {
+    const nu = namn.map((n, i) => initialer(n, langd[i]));
+    const dubbla = nu.map((x, i) => nu.some((y, j) => j !== i && y === x && namn[j] !== namn[i]));
+    if (!dubbla.some((d) => d)) return nu;
+    dubbla.forEach((d, i) => { if (d) langd[i] += 1; });
+  }
+  return namn.map((n, i) => initialer(n, langd[i]));
+}
 const har = (t: string | undefined | null): t is string => typeof t === 'string' && t.trim() !== '';
 
 function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
@@ -100,9 +126,11 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   // Startstödet gäller ämnet, också när passet saknar planering
   const klasser = new Set(h.klassIds ?? [h.klassId]);
   const risk = new Set([...klasser].flatMap((k) => eleverIResultatgrupp(s, k, 'riskzon', amne.id)));
-  const startstod = s.elever
+  const stod = s.elever
     .filter((e) => risk.has(e.id) && elevIKlassen(e, h.datum) && (h.grupp === undefined || e.grupp === h.grupp))
     .map((e) => ({ elevId: e.id, namn: e.namn })).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+  const korta = unikaInitialer(stod.map((e) => e.namn));
+  const startstod = stod.map((e, i) => ({ ...e, initialer: korta[i] }));
   const bok = s.bocker.find((b) => b.id === amne.bokId);
   const ap = amnesPlanFor(s, amne.id, idag, false);
   const plan = ap === null ? [] : h.grupp === 'B' ? ap.b : ap.a;
