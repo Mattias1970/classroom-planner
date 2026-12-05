@@ -487,7 +487,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
               <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>
               <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>
             </div>
-            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (på uppgång), ner (trendar nedåt), fram (över målet) eller bakåt (riskzon). Rita ett varv medsols för alla elevers kurvor, motsols för snittet.</p>
+            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet.</p>
             <section className="mb-kort" aria-label="Trendkluster">
               <h2>Trendkluster</h2>
               {resultat.kluster.map((k) => (

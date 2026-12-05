@@ -127,12 +127,12 @@ function Kurva({ trend }: { trend: MobilTrend }) {
 const GRUPP_FOR_SVEP: Record<Svep, MobilTrendGrupp> = { upp: 'uppgang', ned: 'nedat', fram: 'stabil', bak: 'riskzon' };
 const SVEP_FOR_GRUPP: Record<MobilTrendGrupp, Svep> = { uppgang: 'upp', nedat: 'ned', stabil: 'fram', riskzon: 'bak' };
 const PIL: Record<Svep, string> = { upp: '↑', ned: '↓', fram: '→', bak: '←' };
-/** Gruppens regel i ord — `krav` är gränsen för godkänt. */
-export function trendGruppRegel(g: MobilTrendGrupp, krav: number): string {
-  if (g === 'uppgang') return 'resultaten stiger';
-  if (g === 'nedat') return `snitt minst ${krav} %, men sjunker`;
-  if (g === 'stabil') return `snitt minst ${krav} %, jämna resultat`;
-  return `snitt under ${krav} %, ingen uppgång`;
+/** Gruppens regel i ord (Del 291: Trendklusters grupper, utom ”Trendar nedåt”). */
+export function trendGruppRegel(g: MobilTrendGrupp): string {
+  if (g === 'uppgang') return 'Trendkluster: Stigande';
+  if (g === 'nedat') return 'kurvan sjunker, oavsett grupp';
+  if (g === 'stabil') return 'Trendkluster: Stabil och Ojämn';
+  return 'Trendkluster: Riskzon';
 }
 
 const GH = 208, G_HOGER = 36;
@@ -215,7 +215,7 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
       <div className="mb-trend fast" role="dialog" aria-label={`${t.rubrik}: ${MOBIL_TRENDGRUPP_NAMN[grupp]}`}>
         <header>
           <b>{PIL[SVEP_FOR_GRUPP[grupp]]} {MOBIL_TRENDGRUPP_NAMN[grupp]} · {g.elever.length} {g.elever.length === 1 ? 'elev' : 'elever'}</b>
-          <small>{t.rubrik} {plats} · {trendGruppRegel(grupp, grupper.krav)}</small>
+          <small>{t.rubrik} {plats} · {trendGruppRegel(grupp)}</small>
         </header>
         {g.elever.length === 0
           ? <p className="mb-mut mb-trend-tom">Inga elever i gruppen.</p>
@@ -223,7 +223,7 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
         <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : 'Gruppens snitt · ett varv medsols ger alla kurvor'}</small>
         <div className="mb-trend-val" role="group" aria-label="Grupp och visning">
           {MOBIL_TRENDGRUPPER.map((x) => (
-            <button key={x} type="button" aria-pressed={x === grupp} aria-label={`${MOBIL_TRENDGRUPP_NAMN[x]}, ${grupper.grupper[x].elever.length} elever`} title={`${MOBIL_TRENDGRUPP_NAMN[x]}: ${trendGruppRegel(x, grupper.krav)}`}
+            <button key={x} type="button" aria-pressed={x === grupp} aria-label={`${MOBIL_TRENDGRUPP_NAMN[x]}, ${grupper.grupper[x].elever.length} elever`} title={`${MOBIL_TRENDGRUPP_NAMN[x]}: ${trendGruppRegel(x)}`}
               onClick={() => onGrupp?.(x)}>{PIL[SVEP_FOR_GRUPP[x]]} {grupper.grupper[x].elever.length}</button>
           ))}
           <button type="button" className="bred" aria-pressed={lage === 'alla'} disabled={g.elever.length === 0} aria-label={lage === 'alla' ? 'Visa bara snittet' : 'Visa alla kurvor'} title={lage === 'alla' ? 'Visa bara gruppens snitt' : 'Visa varje elevs kurva'}

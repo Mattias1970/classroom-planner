@@ -9,7 +9,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   MOBIL_GRUPPTREND_PUNKTER, bokFromImport, importeraResultat, laggInBamForslag, laggTillAmne, laggTillElev, laggTillKlass, laggTillSkolar, laggTillTjanst, mobilGruppTrend, mobilResultat,
-  registreraPlanering, resetIdRaknare, sparaBok, tomStruktur, trendGruppFor, trendRiktning, type Struktur,
+  registreraPlanering, resetIdRaknare, sparaBok, tomStruktur, trendKluster, trendRiktning, type Struktur,
 } from '@planner/kernel';
 import { Mobil } from '../src/mobil/Mobil';
 import { VRIDNING_START, svepRiktning, vrid, type Vridning } from '../src/mobil/gester';
@@ -23,8 +23,8 @@ const MA = bokFromImport(JSON.stringify({
 const NAMN = ['Anna Berg', 'Omar Ali', 'Pia Provlund', 'Ted Testsson', 'Örjan Övnegård', 'Ny Elevsson'];
 /**
  * 8B Matematik, sex läxförhör (tisdagar 20/10–24/11; de fem senaste räknas). Poäng av 10 på de fem senaste:
- * Anna 5 6 7 8 9 (stiger), Omar 5 4 5 4 5 (under målet, jämn), Pia 10 9 10 10 9 (över målet, jämn),
- * Ted 10 10 10 9 9 (över målet, sjunker), Örjan 8 7 6 5 4 (under målet, sjunker). Ny Elevsson har inga resultat.
+ * Anna 5 6 7 8 9 (Stigande), Omar 5 4 5 4 5 (Riskzon), Pia 10 9 10 10 9 (Stabil), Ted 10 10 10 9 9 (Stabil, sjunker),
+ * Örjan 8 7 6 5 4 (Riskzon, sjunker), Ny Elevsson 5 10 5 10 6 (Ojämn utveckling). Alla har 80 % på en exit ticket.
  */
 function bygg(): Struktur {
   resetIdRaknare();
@@ -35,11 +35,13 @@ function bygg(): Struktur {
   NAMN.forEach((namn, i) => { s = laggTillElev(s, { id: `e${i + 1}`, klassId: 'b', namn, grupp: 'A' }); });
   s = laggTillAmne(s, { id: 'maB', klassId: 'b', namn: 'Matematik', bokId: 'ma', schema: [{ dag: 3, start: '08:25', slut: '09:15' }] });
   s = registreraPlanering(s, { id: 'p', amneId: 'maB', bokId: 'ma', skapad: '2026-11-01' });
-  const poang = [[1, 5, 6, 7, 8, 9], [1, 5, 4, 5, 4, 5], [1, 10, 9, 10, 10, 9], [1, 10, 10, 10, 9, 9], [1, 8, 7, 6, 5, 4]];
+  const poang = [[5, 5, 6, 7, 8, 9], [5, 5, 4, 5, 4, 5], [10, 10, 9, 10, 10, 9], [10, 10, 10, 10, 9, 9], [8, 8, 7, 6, 5, 4], [10, 5, 10, 5, 10, 6]];
   for (let t = 0; t < 6; t++) {
     const datum = new Date(Date.UTC(2026, 9, 20 + 7 * t)).toISOString().slice(0, 10);
     s = importeraResultat(s, { klassId: 'b', amneId: 'maB', kalla: 'socrative-laxforhor', prov: `L${t + 1}`, datum, rader: poang.map((p, i) => ({ namn: NAMN[i], poang: p[t], maxPoang: 10 })) }).s;
   }
+  // en exit ticket, så att målet i Trendkluster är 70 % (lägsta kravet i urvalet)
+  s = importeraResultat(s, { klassId: 'b', amneId: 'maB', kalla: 'socrative-exit', prov: 'E1', datum: '2026-10-21', rader: NAMN.map((namn) => ({ namn, poang: 8, maxPoang: 10 })) }).s;
   return laggInBamForslag(s, 'matematik');
 }
 const ONS = '2026-12-02';
@@ -50,40 +52,48 @@ describe('Del 289 · de fyra grupperna', () => {
       .toEqual(['upp', 'ned', 'jamn', 'upp', 'jamn', 'jamn', 'jamn']);
   });
 
-  it('varje elev med resultat hör till exakt en grupp', () => {
-    expect(trendGruppFor([50, 60, 70, 80, 90], 90)).toBe('uppgang');             // stiger — också under målet
-    expect(trendGruppFor([50, 40, 50, 40, 50], 90)).toBe('riskzon');             // under målet, jämn
-    expect(trendGruppFor([80, 70, 60, 50, 40], 90)).toBe('riskzon');             // under målet, sjunker
-    expect(trendGruppFor([100, 100, 100, 90, 90], 90)).toBe('nedat');            // når målet men sjunker
-    expect(trendGruppFor([100, 90, 100, 100, 90], 90)).toBe('stabil');
-    expect(trendGruppFor([95], 90)).toBe('stabil');
-    expect(trendGruppFor([], 90)).toBeNull();
+  it('grupperna är Trendklusters: Stigande, Riskzon, och Stabil med Ojämn som ”Över målet”', () => {
+    const s = bygg();
+    const kluster = Object.fromEntries(trendKluster(s, { klassId: 'b', amneId: 'maB' }).map((g) => [g.kluster, g.elever.map((e) => e.namn).sort((x, y) => x.localeCompare(y, 'sv'))]));
+    expect(kluster).toEqual({ stigande: ['Anna Berg'], stabil: ['Pia Provlund', 'Ted Testsson'], riskzon: ['Omar Ali', 'Örjan Övnegård'], ojamn: ['Ny Elevsson'] });
+    const g = mobilGruppTrend(s, 'b', 'maB', 'socrative-laxforhor');
+    const namn = (k: keyof typeof g.grupper) => g.grupper[k].elever.map((e) => e.namn);
+    expect(namn('uppgang')).toEqual(kluster.stigande);
+    expect(namn('riskzon')).toEqual(kluster.riskzon);
+    expect(namn('stabil')).toEqual(['Ny Elevsson', 'Pia Provlund', 'Ted Testsson']);          // Stabil och Ojämn utveckling
   });
 
-  it('klassens elever delas in på de fem senaste läxförhören, med högst fem punkter per kurva och gruppens snitt', () => {
+  it('”Trendar nedåt” är ingen Trendkluster-grupp: där står de vars kurva sjunker, vilken grupp de än hör till', () => {
+    const g = mobilGruppTrend(bygg(), 'b', 'maB', 'socrative-laxforhor');
+    expect(g.grupper.nedat.elever.map((e) => e.namn)).toEqual(['Ted Testsson', 'Örjan Övnegård']);   // Ted är Stabil, Örjan i Riskzon
+    expect(g.grupper.nedat.elever.map((e) => trendRiktning(e.varden.filter((v): v is number => v !== null)))).toEqual(['ned', 'ned']);
+    expect(g.grupper.nedat.snitt).toEqual([90, 85, 80, 70, 65]);
+  });
+
+  it('kurvorna visar de fem senaste läxförhören, med högst fem punkter per elev och gruppens snitt', () => {
     const g = mobilGruppTrend(bygg(), 'b', 'maB', 'socrative-laxforhor');
     expect(MOBIL_GRUPPTREND_PUNKTER).toBe(5);
     expect(g.krav).toBe(90);
     expect(g.test.map((t) => t.prov)).toEqual(['L2', 'L3', 'L4', 'L5', 'L6']);
-    expect(Object.fromEntries(Object.entries(g.grupper).map(([k, v]) => [k, v.elever.map((e) => e.namn)]))).toEqual({
-      uppgang: ['Anna Berg'], nedat: ['Ted Testsson'], stabil: ['Pia Provlund'], riskzon: ['Omar Ali', 'Örjan Övnegård'],
-    });
     expect(g.grupper.uppgang.elever[0].varden).toEqual([50, 60, 70, 80, 90]);
     expect(g.grupper.riskzon.snitt).toEqual([65, 55, 55, 45, 45]);
     expect(Object.values(g.grupper).every((x) => x.elever.every((e) => e.varden.length <= 5))).toBe(true);
     expect(mobilResultat(bygg(), 'b', 'maB').trendGrupper.laxforhor).toEqual(g);
-    expect(mobilGruppTrend(bygg(), 'b', 'maB', 'socrative-exit').test).toEqual([]);
+    // exit ticketsen har samma grupper men sina egna kurvor
+    const exit = mobilGruppTrend(bygg(), 'b', 'maB', 'socrative-exit');
+    expect(exit.test.map((t) => t.prov)).toEqual(['E1']);
+    expect(exit.grupper.riskzon.elever.map((e) => [e.namn, e.varden])).toEqual([['Omar Ali', [80]], ['Örjan Övnegård', [80]]]);
   });
 
   it('en elev som saknar ett resultat får en lucka — kurvan har de punkter som finns', () => {
     let s = bygg();
     s = { ...s, resultat: s.resultat!.filter((r) => !(r.elevId === 'e3' && r.prov === 'L4')) };
-    expect(mobilGruppTrend(s, 'b', 'maB', 'socrative-laxforhor').grupper.stabil.elever[0].varden).toEqual([100, 90, null, 100, 90]);
+    expect(mobilGruppTrend(s, 'b', 'maB', 'socrative-laxforhor').grupper.stabil.elever.find((e) => e.namn === 'Pia Provlund')!.varden).toEqual([100, 90, null, 100, 90]);
   });
 
   it('gruppernas regler står i ord', () => {
-    expect([trendGruppRegel('uppgang', 90), trendGruppRegel('nedat', 90), trendGruppRegel('stabil', 90), trendGruppRegel('riskzon', 90)])
-      .toEqual(['resultaten stiger', 'snitt minst 90 %, men sjunker', 'snitt minst 90 %, jämna resultat', 'snitt under 90 %, ingen uppgång']);
+    expect([trendGruppRegel('uppgang'), trendGruppRegel('nedat'), trendGruppRegel('stabil'), trendGruppRegel('riskzon')])
+      .toEqual(['Trendkluster: Stigande', 'kurvan sjunker, oavsett grupp', 'Trendkluster: Stabil och Ojämn', 'Trendkluster: Riskzon']);
   });
 });
 
@@ -151,7 +161,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     await hall();
     expect(vibrationer).toEqual([30]);
     expect(q('[aria-label="Trendkurva för läxförhör"]')).not.toBeNull();
-    expect(alla('.mb-svepval').map((x) => x.textContent)).toEqual(['↑På uppgång 1', '↓Trendar nedåt 1', '→Över målet 1', '←Riskzon 2']);
+    expect(alla('.mb-svepval').map((x) => x.textContent)).toEqual(['↑Stigande 1', '↓Trendar nedåt 2', '→Över målet 3', '←Riskzon 2']);
     // menyn står runt fingret: upp ovanför, ner nedanför, fram till höger, bakåt till vänster
     const lage = Object.fromEntries(alla('.mb-svepval').map((x) => [x.classList[1], { x: parseFloat(x.style.left), y: parseFloat(x.style.top) }]));
     expect(lage.upp.y).toBeLessThan(210); expect(lage.ned.y).toBeGreaterThan(210); expect(lage.fram.x).toBeGreaterThan(90); expect(lage.bak.x).toBeLessThan(lage.fram.x);
@@ -160,24 +170,24 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect([q('.mb-trend'), q('.mb-svepmeny')]).toEqual([null, null]);
   });
 
-  it('svep upp: eleverna på uppgång — gruppens kurva stannar kvar när fingret släpps', async () => {
+  it('svep upp: Stigande — gruppens kurva stannar kvar när fingret släpps', async () => {
     await hall();
     await svep(0, -20);
     expect(q('.mb-svepmeny')).not.toBeNull();                                    // för kort svep väljer inget
     await svep(0, -60);
-    const panel = q('[role="dialog"][aria-label="Läxförhör: På uppgång"]')!;
-    expect(panel.querySelector('header')!.textContent).toBe('↑ På uppgång · 1 elevLäxförhör 8B Matematik · resultaten stiger');
+    const panel = q('[role="dialog"][aria-label="Läxförhör: Stigande"]')!;
+    expect(panel.querySelector('header')!.textContent).toBe('↑ Stigande · 1 elevLäxförhör 8B Matematik · Trendkluster: Stigande');
     expect(q('.mb-svepmeny')).toBeNull();
     expect(vibrationer).toEqual([30, 20]);
     expect(panel.querySelector('svg')!.getAttribute('data-lage')).toBe('snitt');
     expect([...panel.querySelectorAll('.mb-trend-snittvarde')].map((t) => t.textContent)).toEqual(['50', '60', '70', '80', '90']);
     expect(panel.querySelectorAll('.mb-trend-tillfalle')).toHaveLength(5);       // högst fem punkter
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
-    expect(q('[aria-label="Läxförhör: På uppgång"]')).not.toBeNull();
+    expect(q('[aria-label="Läxförhör: Stigande"]')).not.toBeNull();
   });
 
   it('svep ner, fram och bakåt ger trendar nedåt, över målet och riskzon', async () => {
-    for (const [dx, dy, namn, antal] of [[0, 60, 'Trendar nedåt', '1 elev'], [60, 0, 'Över målet', '1 elev'], [-60, 0, 'Riskzon', '2 elever']] as const) {
+    for (const [dx, dy, namn, antal] of [[0, 60, 'Trendar nedåt', '2 elever'], [60, 0, 'Över målet', '3 elever'], [-60, 0, 'Riskzon', '2 elever']] as const) {
       await hall();
       await svep(dx, dy);
       expect(q('[role="dialog"]')!.getAttribute('aria-label')).toBe(`Läxförhör: ${namn}`);
@@ -227,7 +237,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     await hall();
     await svep(0, -60);
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
-    expect(alla('.mb-trend-val button').map((b) => b.textContent)).toEqual(['↑ 1', '↓ 1', '→ 1', '← 2', 'Alla', '✕']);
+    expect(alla('.mb-trend-val button').map((b) => b.textContent)).toEqual(['↑ 1', '↓ 2', '→ 3', '← 2', 'Alla', '✕']);
     await tryck(q('button[aria-label="Riskzon, 2 elever"]'));
     expect(q('[role="dialog"]')!.getAttribute('aria-label')).toBe('Läxförhör: Riskzon');
     expect(q('button[aria-label="Riskzon, 2 elever"]')!.getAttribute('aria-pressed')).toBe('true');
