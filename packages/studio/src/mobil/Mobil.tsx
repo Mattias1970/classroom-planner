@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, allaRiskLarm, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
   type MobilGruppTrend, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
@@ -151,6 +151,35 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
         {typ === 'slut'
           ? <Tavla pass={pass} rubrik="Kvar på tavlan" fran={nu} trend={trend} />
           : inst.visaTavla && <Tavla pass={pass} rubrik="Skriv på tavlan" trend={trend} />}
+        {typ !== 'slut' && pass.studio.length > 0 && (
+          <section className="mb-kort mb-studio" aria-label="Stöd i studion">
+            <h2>Stöd i studion</h2>
+            {pass.studio.map((x) => (
+              <div className="mb-grupp" key={`${x.fran}|${x.till}|${x.elever.map((e) => e.elevId).join(',')}`}>
+                <b>{x.fran}–{x.till}</b>
+                {inst.visaNamn
+                  ? <ul className="mb-initialer" aria-label={`I studion ${x.fran}–${x.till}`}>{x.elever.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul>
+                  : <p>{x.elever.length} {x.elever.length === 1 ? 'elev' : 'elever'}</p>}
+                {x.anteckning !== null && <small>{x.anteckning}</small>}
+              </div>
+            ))}
+          </section>
+        )}
+        {typ !== 'slut' && pass.anpassningar.length > 0 && (
+          <section className="mb-kort mb-anpassningar" aria-label="Anpassningar">
+            <h2>Anpassningar</h2>
+            {inst.visaNamn
+              ? (
+                <ul className="mb-anp-lista">{pass.anpassningar.map((e) => (
+                  <li key={e.elevId}>
+                    <ul className="mb-initialer"><StartstodElev namn={e.namn} kort={e.initialer} /></ul>
+                    <span>{e.texter.join(' · ')}</span>
+                  </li>
+                ))}</ul>
+              )
+              : <p>{pass.anpassningar.length} {pass.anpassningar.length === 1 ? 'elev har' : 'elever har'} anpassningar · initialerna är dolda</p>}
+          </section>
+        )}
         {typ !== 'slut' && pass.mal.length > 0 && (
           <section className="mb-kort" aria-label="Kunskapsmål">
             <h2>Kunskapsmål</h2>
@@ -179,20 +208,6 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             {inst.visaNamn
               ? <><ul>{pass.startstod.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul><small className="mb-startstod-hjalp">Håll fingret på initialerna — namnet visas nedanför fingret.</small></>
               : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
-          </section>
-        )}
-        {typ !== 'slut' && pass.studio.length > 0 && (
-          <section className="mb-kort mb-studio" aria-label="Stöd i studion">
-            <h2>Stöd i studion</h2>
-            {pass.studio.map((x) => (
-              <div className="mb-grupp" key={`${x.fran}|${x.till}|${x.elever.map((e) => e.elevId).join(',')}`}>
-                <b>{x.fran}–{x.till}</b>
-                {inst.visaNamn
-                  ? <ul className="mb-initialer" aria-label={`I studion ${x.fran}–${x.till}`}>{x.elever.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul>
-                  : <p>{x.elever.length} {x.elever.length === 1 ? 'elev' : 'elever'}</p>}
-                {x.anteckning !== null && <small>{x.anteckning}</small>}
-              </div>
-            ))}
           </section>
         )}
         {typ === 'slut' && nasta !== null && (
@@ -243,13 +258,14 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     const t = window.setTimeout(() => { if (visningRef.current === null) last?.lasUpp(); }, 300);
     return () => window.clearTimeout(t);
   }, [arLast]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** Del 288 · Riskzonslarmen som larmar nu (inte de tystade), per klass och ämne, med initialer. */
-  const riskGrupper = useMemo(() => {
-    let larm: ReturnType<typeof allaRiskLarm> = [];
-    try { larm = allaRiskLarm(s, nu.datum).filter((l) => l.lage !== 'tystad'); } catch { larm = []; }
-    const per = new Map<string, typeof larm>();
-    for (const l of larm) per.set(`${l.klassNamn} ${l.amnesNamn}`, [...(per.get(`${l.klassNamn} ${l.amnesNamn}`) ?? []), l]);
-    return { antal: larm.length, igen: larm.filter((l) => l.lage === 'igen').length, grupper: [...per.entries()].map(([plats, xs]) => { const korta = unikaInitialer(xs.map((l) => l.namn)); return { plats, elever: xs.map((l, i) => ({ elevId: l.elevId, namn: l.namn, initialer: korta[i], igen: l.lage === 'igen' })) }; }) };
+  /** Del 294 · Listan med riskzonslarm i översikten är hopfälld tills man trycker på den. */
+  const [riskOppen, setRiskOppen] = useState(false);
+  /** Del 288/294 · Eleverna med riskzonslarm som inte är tystade — varje elev en gång, med ämnena och unika initialer. */
+  const riskLista = useMemo(() => {
+    let elever: ReturnType<typeof riskElever> = [];
+    try { elever = riskElever(s, nu.datum); } catch { elever = []; }
+    const korta = unikaInitialer(elever.map((e) => e.namn));
+    return elever.map((e, i) => ({ ...e, initialer: korta[i] }));
   }, [s, nu.datum]);
   /** Del 286 · Klassens trendkurvor för det visade passets ämne — hålls ”Läxförhör” eller ”Exit ticket” på tavlan visas kurvan. */
   const passTrend = useMemo(() => {
@@ -436,21 +452,35 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
             <section className="mb-kort" aria-label="Nästa lektion"><h2>{pass.length === 0 ? 'Inga lektioner i dag' : 'Dagens lektioner är slut'}</h2><p className="mb-mut">{pass.length === 0 ? 'Schemat har inga pass den här dagen.' : `${pass.length} pass i dag.`}</p></section>
           )}
 
-          {riskGrupper.antal > 0 && (
-            <section className="mb-startstod" aria-label="Anpassning behövs">
-              <b>Anpassning behövs</b>
-              <small>{riskGrupper.antal} {riskGrupper.antal === 1 ? 'larm' : 'larm'} om elever i riskzonen{riskGrupper.igen > 0 ? ` · ${riskGrupper.igen} går igen utan förbättring` : ''}</small>
-              {riskGrupper.grupper.map((g) => (
-                <div className="mb-riskgrupp" key={g.plats}>
-                  <small>{g.plats}</small>
-                  {inst.visaNamn
-                    ? <ul className="mb-initialer" aria-label={`Riskzonslarm i ${g.plats}`}>{g.elever.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul>
-                    : <p>{g.elever.length} {g.elever.length === 1 ? 'elev' : 'elever'}</p>}
-                </div>
-              ))}
-              <small className="mb-startstod-hjalp">Anpassningar läggs in i elevkortet på datorn. Där går larmet också att tysta.</small>
-            </section>
-          )}
+          {riskLista.length > 0 && (() => {
+            const igen = riskLista.filter((e) => e.amnen.some((x) => x.lage === 'igen')).length;
+            const ovanliga = riskLista.filter((e) => e.ovanlig).length;
+            return (
+              <section className={`mb-startstod mb-risklista${riskOppen ? ' oppen' : ''}`} aria-label="Anpassning behövs">
+                <button type="button" className="mb-risk-vaxla" aria-expanded={riskOppen} title={riskOppen ? 'Dölj listan' : 'Visa eleverna i riskzonen som behöver en anpassning'} onClick={() => setRiskOppen(!riskOppen)}>
+                  <span><b>Anpassning behövs</b><small>{riskLista.length} {riskLista.length === 1 ? 'elev' : 'elever'} i riskzonen{igen > 0 ? ` · ${igen} utan förbättring` : ''}{ovanliga > 0 ? ` · ${ovanliga} ${ovanliga === 1 ? 'ny' : 'nya'}` : ''}</small></span>
+                  <i aria-hidden="true">{riskOppen ? '▾' : '▸'}</i>
+                </button>
+                {riskOppen && (
+                  <div className="mb-risk-rulla">
+                    <ul className="mb-risk-elever" aria-label="Elever i riskzonen">
+                      {riskLista.map((e) => (
+                        <li key={e.elevId} className={e.ovanlig ? 'ovanlig' : undefined}>
+                          {inst.visaNamn ? <ul className="mb-initialer"><StartstodElev namn={e.namn} kort={e.initialer} /></ul> : <span className="mb-risk-klass">{e.klassNamn}</span>}
+                          <span className="mb-risk-amnen">
+                            {inst.visaNamn && <small>{e.klassNamn}</small>}
+                            <span>{e.amnen.map((x) => <span key={x.amneId} className={x.lage === 'igen' ? 'igen' : undefined} title={x.lage === 'igen' ? `${x.amnesNamn}: larmet går igen — ingen förbättring sedan det tystades` : `${x.amnesNamn}: i riskzonen sedan ${Number(x.sedan.slice(8, 10))}/${Number(x.sedan.slice(5, 7))}`}>{x.amnesNamn}{x.lage === 'igen' ? ' ↻' : ''}</span>)}</span>
+                            {e.ovanlig && <span className="mb-marke mb-ny" title="Eleven ligger inte i riskzonen i andra ämnen och har inte gjort det tidigare under terminen">ny i riskzonen</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <small className="mb-startstod-hjalp">Varje elev står en gång, med ämnena där eleven ligger i riskzonen. ”Ny i riskzonen” = inte i andra ämnen och inte tidigare under terminen. ↻ = larmet går igen. Avslutade ämnen och tystade larm visas inte. Anpassningar läggs in i elevkortet på datorn.</small>
+                  </div>
+                )}
+              </section>
+            );
+          })()}
           <section className="mb-kort" aria-label="Larm i mobilen">
             <h2>Larm i mobilen</h2>
             {bro === null

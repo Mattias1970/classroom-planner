@@ -19,7 +19,8 @@ import { lasStruktur, sparaStruktur } from '../src/store';
 const MA = bokFromImport(JSON.stringify({
   schema: 'classroom-planner-bok', version: 1,
   bok: { id: 'ma', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '3': { name: 'Geometri', col: '#2f5aa8' } } },
-  lektioner: { '3': [{ id: 1, type: 'regular', avsnitt: '3.1 Omkrets och area', del: 1, ett: '1–10' }, { id: 2, type: 'regular', avsnitt: '3.2 Cirkelns area', del: 1, ett: '1–12' }] },
+  // Del 294 · tjugo lektioner, så att ämnet pågår under hela testet (avslutade ämnen larmar inte)
+  lektioner: { '3': Array.from({ length: 20 }, (_, i) => ({ id: i + 1, type: 'regular', avsnitt: `3.${i + 1} Avsnitt`, del: 1, ett: '1–10' })) },
 }));
 /**
  * 8B Matematik och Biologi. Exit tickets (godkänt från 70 %):
@@ -219,7 +220,7 @@ describe('Del 288 · i appen', () => {
     let s = tystaRiskLarm(bygg(), 'e1', 'maB', IDAG);
     s = exit(s, 'E3', '2026-11-24', [2, null, 10]); s = exit(s, 'E4', '2026-12-01', [3, null, 10]);
     act(() => { rot!.render(<RiskLarmBand larm={allaRiskLarm(s, '2026-12-02')} idag="2026-12-02" utfalld kor={() => {}} />); });
-    expect(q('.risklarm-huvud')!.textContent).toContain('1 larm går igen — ingen förbättring');
+    expect(q('.risklarm-huvud')!.textContent).toContain('1 elev utan förbättring — larmet går igen');
     const forst = q('[aria-label="Elever som larmar"] li')!;
     expect(forst.classList.contains('igen')).toBe(true);
     expect(forst.querySelector('.risklarm-marke')!.textContent).toBe('går igen');
@@ -266,13 +267,15 @@ describe('Del 288 · i appen', () => {
     expect(lasStruktur().anpassningar).toEqual([]);
   });
 
-  it('mobilens översikt visar larmen med initialer — tystade larm visas inte', async () => {
+  it('mobilens översikt visar larmen med initialer när listan fälls ut — tystade larm visas inte', async () => {
     const s = tystaRiskLarm(bygg(), 'e2', 'maB', IDAG);
     act(() => { rot!.render(<Mobil s={s} onDator={() => {}} klocka={() => ({ datum: IDAG, tid: '07:30' })} />); });
     const kort = q('[aria-label="Anpassning behövs"]')!;
-    expect(kort.textContent).toContain('1 larm om elever i riskzonen');
-    expect(kort.textContent).toContain('8B Matematik');
-    expect([...kort.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['OA']);
+    expect(kort.textContent).toContain('1 elev i riskzonen');
+    await tryck(kort.querySelector('.mb-risk-vaxla'));
+    expect(kort.textContent).toContain('8B');
+    expect(kort.textContent).toContain('Matematik');
+    expect([...kort.querySelectorAll('.mb-initial')].map((b) => b.textContent)).toEqual(['OA']);
     expect(kort.textContent).not.toContain('Omar');
     act(() => { rot!.render(<Mobil s={tystaRiskLarm(s, 'e1', 'maB', IDAG)} onDator={() => {}} klocka={() => ({ datum: IDAG, tid: '07:30' })} />); });
     expect(q('[aria-label="Anpassning behövs"]')).toBeNull();

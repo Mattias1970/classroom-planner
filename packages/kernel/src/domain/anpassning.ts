@@ -14,7 +14,8 @@
  * det drar inga slutsatser om varför.
  */
 import { KLUSTER_NAMN, elevKurva, klusterFor, provTillfallen, trendKluster } from './dashboard.js';
-import { amnetGallerKlass, nyttId } from './struktur.js';
+import { amnetGallerKlass, avklaradeLektioner, nyttId } from './struktur.js';
+import { planForAmne } from './studieguide.js';
 import type { Struktur } from './typer.js';
 
 export interface Anpassning {
@@ -92,32 +93,104 @@ export interface RiskPeriod {
 }
 
 /**
+ * Del 294 · Elevens resultatdagar i ämnet, och om eleven låg i riskzonen efter varje dag — Trendklusters regel räknad
+ * på resultaten fram till och med dagen. Den sista dagen är nuläget.
+ */
+export function riskDagar(s: Struktur, klassId: string, amneId: string, elevId: string): { dagar: string[]; iRisk: boolean[]; punkter: Array<{ datum: string; procent: number }> } {
+  const f = { klassId, amneId };
+  const kurva = elevKurva(s, elevId, f);
+  if (kurva.length === 0) return { dagar: [], iRisk: [], punkter: [] };
+  const lax = elevKurva(s, elevId, { ...f, kallor: ['socrative-laxforhor' as const] });
+  const tillfallen = provTillfallen(s, f).filter((t) => t.krav !== null).map((t) => ({ datum: t.datum, krav: t.krav as number }));
+  const gransVid = (dag: string) => {
+    const krav = tillfallen.filter((t) => t.datum <= dag).map((t) => t.krav);
+    return krav.length > 0 ? Math.min(...krav) : 60;
+  };
+  const dagar = [...new Set(kurva.map((p) => p.datum))].sort();
+  const iRisk = dagar.map((dag) => klusterFor(
+    kurva.filter((p) => p.datum <= dag).map((p) => p.procent),
+    lax.filter((p) => p.datum <= dag).map((p) => p.procent),
+    gransVid(dag),
+  ) === 'riskzon');
+  return { dagar, iRisk, punkter: kurva.map((p) => ({ datum: p.datum, procent: p.procent })) };
+}
+
+export interface RiskPeriod {
+  /** Dagen för det första resultatet i den sammanhängande perioden i riskzonen — ”först upptäckt”. */
+  sedan: string;
+  /** Elevens resultat i ämnet, i tidsordning. */
+  punkter: Array<{ datum: string; procent: number }>;
+}
+
+/**
  * Hur länge eleven har legat i riskzonen i ämnet. null = eleven ligger inte i riskzonen nu.
  * Nuläget räknas exakt som i `trendKluster`; bakåt i tiden räknas samma regel på resultaten fram till varje dag.
  */
 export function riskPeriod(s: Struktur, klassId: string, amneId: string, elevId: string): RiskPeriod | null {
-  const f = { klassId, amneId };
-  const kurva = elevKurva(s, elevId, f);
-  if (kurva.length === 0) return null;
-  const lax = elevKurva(s, elevId, { ...f, kallor: ['socrative-laxforhor' as const] });
-  const tillfallen = provTillfallen(s, f).filter((t) => t.krav !== null).map((t) => ({ datum: t.datum, krav: t.krav as number }));
-  const gransVid = (dag: string | null) => {
-    const krav = tillfallen.filter((t) => dag === null || t.datum <= dag).map((t) => t.krav);
-    return krav.length > 0 ? Math.min(...krav) : 60;
-  };
-  const iRisk = (dag: string | null) => klusterFor(
-    kurva.filter((p) => dag === null || p.datum <= dag).map((p) => p.procent),
-    lax.filter((p) => dag === null || p.datum <= dag).map((p) => p.procent),
-    gransVid(dag),
-  ) === 'riskzon';
-  if (!iRisk(null)) return null;
-  const dagar = [...new Set(kurva.map((p) => p.datum))].sort();
-  let sedan = dagar[dagar.length - 1];
-  for (let i = dagar.length - 2; i >= 0; i--) {
-    if (!iRisk(dagar[i])) break;
-    sedan = dagar[i];
+  const { dagar, iRisk, punkter } = riskDagar(s, klassId, amneId, elevId);
+  if (dagar.length === 0 || !iRisk[iRisk.length - 1]) return null;
+  let i = dagar.length - 1;
+  while (i > 0 && iRisk[i - 1]) i -= 1;
+  return { sedan: dagar[i], punkter };
+}
+
+/** Del 294 · Terminens första dag: 1 januari för vårterminen, 1 juli för hösten (sommaren räknas till hösten). */
+export function terminensStart(idag: string): string {
+  return Number(idag.slice(5, 7)) >= 7 ? `${idag.slice(0, 4)}-07-01` : `${idag.slice(0, 4)}-01-01`;
+}
+
+export interface RiskElev {
+  elevId: string; namn: string;
+  klassId: string; klassNamn: string;
+  /** Ämnena där eleven har ett larm som inte är tystat, de som går igen först. */
+  amnen: Array<{ amneId: string; amnesNamn: string; lage: RiskLarmLage; sedan: string }>;
+  /**
+   * Eleven ligger normalt inte i riskzonen: inte i något annat av klassens ämnen nu, och inte i riskzonen i något
+   * ämne tidigare under terminen (före den period eleven är inne i nu). Beskriver resultaten — ingen förklaring.
+   */
+  ovanlig: boolean;
+}
+
+/**
+ * Del 294 · Eleverna med larm som inte är tystade — varje elev en gång, med alla ämnen där eleven larmar.
+ * Avslutade ämnen är redan borttagna (`allaRiskLarm`). Eleverna som har larm som går igen står först.
+ */
+export function riskElever(s: Struktur, idag: string, klassId?: string): RiskElev[] {
+  const larm = allaRiskLarm(s, idag, klassId).filter((l) => l.lage !== 'tystad');
+  const per = new Map<string, RiskLarm[]>();
+  for (const l of larm) per.set(l.elevId, [...(per.get(l.elevId) ?? []), l]);
+  const start = terminensStart(idag);
+  const ut: RiskElev[] = [];
+  for (const [elevId, xs] of per) {
+    const elev = s.elever.find((e) => e.id === elevId);
+    if (elev === undefined) continue;
+    const larmande = new Set(xs.map((l) => l.amneId));
+    // Alla klassens ämnen — också avslutade och tystade — räknas när det avgörs om eleven brukar ligga i riskzonen
+    let ovanlig = larmande.size === 1;
+    for (const a of s.amnen.filter((x) => amnetGallerKlass(x, elev.klassId))) {
+      if (!ovanlig) break;
+      const { dagar, iRisk } = riskDagar(s, elev.klassId, a.id, elevId);
+      if (dagar.length === 0) continue;
+      if (larmande.has(a.id)) {
+        // samma ämne: en tidigare period i riskzonen under terminen (före den nuvarande)
+        let i = dagar.length - 1;
+        while (i > 0 && iRisk[i - 1]) i -= 1;
+        if (dagar.slice(0, i).some((d, j) => d >= start && iRisk[j])) ovanlig = false;
+      } else if (dagar.some((d, j) => d >= start && iRisk[j])) {
+        // ett annat ämne: i riskzonen nu eller någon gång under terminen
+        ovanlig = false;
+      }
+    }
+    const ordning: Record<RiskLarmLage, number> = { igen: 0, ny: 1, tystad: 2 };
+    ut.push({
+      elevId, namn: elev.namn, klassId: elev.klassId, klassNamn: xs[0].klassNamn,
+      amnen: xs.map((l) => ({ amneId: l.amneId, amnesNamn: l.amnesNamn, lage: l.lage, sedan: l.sedan }))
+        .sort((a, b) => ordning[a.lage] - ordning[b.lage] || a.amnesNamn.localeCompare(b.amnesNamn, 'sv')),
+      ovanlig,
+    });
   }
-  return { sedan, punkter: kurva.map((p) => ({ datum: p.datum, procent: p.procent })) };
+  return ut.sort((a, b) => Number(b.amnen.some((x) => x.lage === 'igen')) - Number(a.amnen.some((x) => x.lage === 'igen'))
+    || a.klassNamn.localeCompare(b.klassNamn, 'sv', { numeric: true }) || a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
 }
 
 // ── Larmet ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -177,11 +250,28 @@ export function riskLarm(s: Struktur, klassId: string, amneId: string, idag: str
   return ut.sort((a, b) => ordning[a.lage] - ordning[b.lage] || a.sedan.localeCompare(b.sedan) || a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
 }
 
-/** Larmen för alla ämnen i en klass, eller — utan `klassId` — för alla klasser. */
+/**
+ * Del 294 · Ämnet är avslutat: planeringen har lektioner och alla är avklarade (datumet har passerat, eller läraren har
+ * bockat av dem). Ett ämne utan planering är aldrig avslutat. Samma räkning som ”planeringen är genomförd” på ämnessidan.
+ */
+export function amnetAvslutat(s: Struktur, amneId: string, idag: string): boolean {
+  const plan = planForAmne(s, amneId, idag);
+  return plan.length > 0 && avklaradeLektioner(s, amneId, plan, idag) === plan.length;
+}
+
+/**
+ * Larmen för alla ämnen i en klass, eller — utan `klassId` — för alla klasser.
+ * Del 294 · Avslutade ämnen larmar inte: där finns ingen lektion kvar att anpassa.
+ */
 export function allaRiskLarm(s: Struktur, idag: string, klassId?: string): RiskLarm[] {
   const ordning: Record<RiskLarmLage, number> = { igen: 0, ny: 1, tystad: 2 };
+  const avslutat = new Map<string, boolean>();
+  const pagar = (amneId: string) => {
+    if (!avslutat.has(amneId)) { let klart = false; try { klart = amnetAvslutat(s, amneId, idag); } catch { klart = false; } avslutat.set(amneId, klart); }
+    return avslutat.get(amneId) === false;
+  };
   return s.klasser.filter((k) => klassId === undefined || k.id === klassId)
-    .flatMap((k) => s.amnen.filter((a) => amnetGallerKlass(a, k.id)).flatMap((a) => riskLarm(s, k.id, a.id, idag)))
+    .flatMap((k) => s.amnen.filter((a) => amnetGallerKlass(a, k.id) && pagar(a.id)).flatMap((a) => riskLarm(s, k.id, a.id, idag)))
     .sort((a, b) => ordning[a.lage] - ordning[b.lage] || a.klassNamn.localeCompare(b.klassNamn, 'sv', { numeric: true }) || a.amnesNamn.localeCompare(b.amnesNamn, 'sv') || a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
 }
 

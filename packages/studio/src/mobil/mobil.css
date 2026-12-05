@@ -211,3 +211,24 @@
 .mb-lasruta.over { position: fixed; left: 0; right: 0; bottom: 0; z-index: 56; margin: 0; max-width: none; background: #fff; border-top: 1px solid var(--mb-ram); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); gap: 6px; box-shadow: 0 -6px 18px rgba(11, 42, 91, .15); }
 .mb-lasruta small { font-size: 13px; color: var(--mb-mut); }
 .mb-last .mb-larm-innehall { padding-bottom: 120px; }
+/* Del 294 · Larmlistan i översikten: en rad som fälls ut, och som rullar i sin egen ruta när den är lång */
+.mb-risklista { padding: 0; }
+.mb-risk-vaxla { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 10px 16px; background: transparent; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mb-risk-vaxla > span { display: flex; flex-direction: column; min-width: 0; }
+.mb-risk-vaxla i { font-style: normal; font-size: 18px; }
+.mb-risk-rulla { max-height: 42vh; max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 12px; border-top: 1px solid rgba(107, 58, 0, .18); }
+/* Del 294 · Anpassningarna i lektionslarmet: initialerna och åtgärden på samma rad */
+.mb-anp-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mb-anp-lista > li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
+.mb-anp-lista > li > span { min-width: 0; overflow-wrap: anywhere; }
+.mb-anp-lista .mb-initialer { margin: 0; }
+/* Del 294 · En rad per elev: initialerna, klassen, ämnena och om eleven är ny i riskzonen */
+.mb-risk-elever { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mb-risk-elever > li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; }
+.mb-risk-elever .mb-initialer { margin: 0; }
+.mb-risk-amnen { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mb-risk-amnen > span:not(.mb-marke) { display: flex; flex-wrap: wrap; gap: 4px 10px; font-weight: 600; }
+.mb-risk-amnen .igen { color: #A4161A; }
+.mb-risk-klass { font-weight: 700; }
+.mb-marke.mb-ny { align-self: flex-start; background: #0B2A5B; color: #fff; }
+.mb-risk-elever > li.ovanlig .mb-initial { border-color: #0B2A5B; border-width: 2px; }

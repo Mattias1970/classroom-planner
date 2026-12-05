@@ -7,6 +7,7 @@
  * (Trendkluster) i lektionens ämne.
  */
 import { amnesForkortning } from './amnen.js';
+import { anpassningGaller, elevensAnpassningar } from './anpassning.js';
 import { lektionensBam } from './bammall.js';
 import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
@@ -97,6 +98,11 @@ export interface MobilPass {
   startstod: Array<{ elevId: string; namn: string; initialer: string }>;
   /** Del 285 · Stöd i studion under passet: mellan vilka klockslag och vilka elever. */
   studio: Array<{ fran: string; till: string; anteckning: string | null; elever: Array<{ elevId: string; namn: string; initialer: string }> }>;
+  /**
+   * Del 294 · Eleverna på passet som har en anpassning som gäller den dagen, i ämnet eller i alla ämnen:
+   * en rad per elev med anpassningarnas texter.
+   */
+  anpassningar: Array<{ elevId: string; namn: string; initialer: string; texter: string[] }>;
   /** Passet har ingen planering. */
   oplanerad: boolean;
 }
@@ -135,7 +141,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
     nyckel: `${h.datum}|${h.amneId ?? h.amnesNamn}|${h.start}|${h.grupp ?? ''}`, datum: h.datum, start: h.start, slut: h.slut,
     klassId: h.klassId, klassNamn: h.klassNamn, amneId: h.amneId ?? null, amnesNamn: h.amnesNamn,
     marke: h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null, lektion: h.amneId === undefined ? 'Stödtid' : 'Ingen planering', typ: 'Lektion',
-    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], arbete: '', laxa: null, grupper: [], startstod: [], studio: [], oplanerad: h.amneId !== undefined,
+    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], arbete: '', laxa: null, grupper: [], startstod: [], studio: [], anpassningar: [], oplanerad: h.amneId !== undefined,
   };
   const amne = s.amnen.find((a) => a.id === h.amneId);
   if (amne === undefined) return grund;
@@ -148,16 +154,22 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   // Initialerna är olika för alla elever som visas på passet — i startstödet och i grupperna (Del 284)
   const gruppElever = amnetsGrupper(s, amne.id).map((g) => ({ g, elever: ordnade(gruppensElever(s, g, amne.id).filter(harPasset).map((e) => ({ elevId: e.id, namn: e.namn }))) }));
   const iStudion = studioStodForPass(s, amne.id, h.datum, h.start, h.grupp);
-  const visade = new Map([...stod, ...gruppElever.flatMap((x) => x.elever), ...iStudion.flatMap((x) => x.elever)].map((e) => [e.elevId, e.namn]));
+  // Del 294 · Anpassningarna som gäller passets elever den dagen (i ämnet eller i alla ämnen), äldst först per elev
+  const anpassade = ordnade(s.elever.filter((e) => klasser.has(e.klassId) && harPasset(e)).map((e) => ({
+    elevId: e.id, namn: e.namn,
+    texter: elevensAnpassningar(s, e.id, amne.id).filter((a) => anpassningGaller(a, h.datum)).reverse().map((a) => a.text),
+  })).filter((e) => e.texter.length > 0));
+  const visade = new Map([...stod, ...gruppElever.flatMap((x) => x.elever), ...iStudion.flatMap((x) => x.elever), ...anpassade].map((e) => [e.elevId, e.namn]));
   const korta = new Map(unikaInitialer([...visade.values()]).map((k, i) => [[...visade.keys()][i], k]));
   const medInitialer = (xs: Array<{ elevId: string; namn: string }>) => xs.map((e) => ({ ...e, initialer: korta.get(e.elevId) ?? initialer(e.namn) }));
   const startstod = medInitialer(stod);
   const studio = iStudion.map((x) => ({ fran: x.fran, till: x.till, anteckning: x.anteckning, elever: medInitialer(x.elever) }));
+  const anpassningar = anpassade.map((e) => ({ elevId: e.elevId, namn: e.namn, initialer: korta.get(e.elevId) ?? initialer(e.namn), texter: e.texter }));
   const bok = s.bocker.find((b) => b.id === amne.bokId);
   const ap = amnesPlanFor(s, amne.id, idag, false);
   const plan = ap === null ? [] : h.grupp === 'B' ? ap.b : ap.a;
   const r = h.lektionsIndex === undefined ? undefined : plan[h.lektionsIndex];
-  if (bok === undefined || r === undefined || h.oplanerad === true) return { ...grund, startstod, studio };
+  if (bok === undefined || r === undefined || h.oplanerad === true) return { ...grund, startstod, studio, anpassningar };
   // Planeringens rad avgör vad passet är; ett lektionskort som heter något annat hör inte till lektionen (Del 274)
   const kortet = hamtaLektionsplan(s, amne.id, h.lektionsIndex!);
   const lp = kortetPassarRaden(r.lektion, kortet?.avsnittText?.trim() ?? '') ? kortet : null;
@@ -192,7 +204,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   });
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), tavelText, genomgang, exempel, mal, arbete,
-    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, startstod, studio, oplanerad: false,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, startstod, studio, anpassningar, oplanerad: false,
   };
 }
 

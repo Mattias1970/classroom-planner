@@ -49,8 +49,10 @@ export function RiskLarmBand({ larm, kor, idag, onOppna, utfalld }: { larm: Risk
   const aktiva = larm.filter((l) => l.lage !== 'tystad');
   const tystade = larm.filter((l) => l.lage === 'tystad');
   if (larm.length === 0) return null;
-  const igen = aktiva.filter((l) => l.lage === 'igen').length;
-  const nya = aktiva.length - igen;
+  // Del 294 · Varje elev räknas en gång, också när eleven larmar i flera ämnen
+  const elever = (xs: RiskLarm[]) => new Set(xs.map((l) => l.elevId)).size;
+  const igen = elever(aktiva.filter((l) => l.lage === 'igen'));
+  const nya = elever(aktiva.filter((l) => l.lage === 'ny'));
   const vaxla = () => { const ny = !oppen; setOppen(ny); if (utfalld === undefined) sparaInstallning(OPPET, ny); };
   return (
     <div className={`risklarm${aktiva.length === 0 ? ' lugn' : ''}${oppen ? ' oppen' : ''}`} role={aktiva.length > 0 ? 'alert' : undefined} aria-label="Riskzonslarm">
@@ -59,7 +61,7 @@ export function RiskLarmBand({ larm, kor, idag, onOppna, utfalld }: { larm: Risk
           <span aria-hidden="true">{oppen ? '▾' : '▸'}</span> <b>{aktiva.length > 0 ? '🚨 Riskzon' : '🔕 Riskzon'}</b>
         </button>
         {nya > 0 && <span className="risklarm-bricka">{nya} {nya === 1 ? 'elev behöver' : 'elever behöver'} en anpassning</span>}
-        {igen > 0 && <span className="risklarm-bricka igen">{igen} {igen === 1 ? 'larm går' : 'larm går'} igen — ingen förbättring</span>}
+        {igen > 0 && <span className="risklarm-bricka igen">{igen} {igen === 1 ? 'elev' : 'elever'} utan förbättring — larmet går igen</span>}
         {tystade.length > 0 && <span className="risklarm-bricka tyst">{tystade.length} {tystade.length === 1 ? 'tystat' : 'tystade'}</span>}
       </div>
       {oppen && (<>
