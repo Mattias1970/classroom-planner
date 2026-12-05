@@ -281,6 +281,81 @@ export interface MobilTrend {
 /** Så många test trendkurvan visar som mest. */
 export const MOBIL_TREND_ANTAL = 8;
 
+// ── Del 289 · Grupperna i gestmenyn ──────────────────────────────────────────────────────────────────────
+
+/** De fyra grupperna i gestmenyn: svep upp, ner, fram (höger) och bakåt (vänster). */
+export type MobilTrendGrupp = 'uppgang' | 'nedat' | 'stabil' | 'riskzon';
+export const MOBIL_TRENDGRUPPER: MobilTrendGrupp[] = ['uppgang', 'nedat', 'stabil', 'riskzon'];
+export const MOBIL_TRENDGRUPP_NAMN: Record<MobilTrendGrupp, string> = { uppgang: 'På uppgång', nedat: 'Trendar nedåt', stabil: 'Över målet', riskzon: 'Riskzon' };
+/** Så många test varje kurva i gruppvyn har som mest. */
+export const MOBIL_GRUPPTREND_PUNKTER = 5;
+/** Så många procentenheter resultaten ska ha ändrats för att räknas som uppgång eller nedgång. */
+export const MOBIL_TREND_STEG = 5;
+
+export interface MobilGruppTrend {
+  kalla: MobilTrendTyp;
+  krav: number;
+  /** De senaste testen av typen (högst `MOBIL_GRUPPTREND_PUNKTER`), äldst först. */
+  test: Array<{ prov: string; datum: string }>;
+  /** Per grupp: eleverna med sina resultat i procent per test (null = inget resultat), och gruppens snitt per test. */
+  grupper: Record<MobilTrendGrupp, { elever: Array<{ elevId: string; namn: string; varden: Array<number | null> }>; snitt: Array<number | null> }>;
+}
+
+/** Vart resultaten är på väg: första halvans snitt mot andra halvans (två resultat: det första mot det andra). */
+export function trendRiktning(varden: readonly number[], steg: number = MOBIL_TREND_STEG): 'upp' | 'ned' | 'jamn' {
+  if (varden.length < 2) return 'jamn';
+  const mitt = Math.floor(varden.length / 2);
+  const medel = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const skillnad = medel(varden.slice(mitt)) - medel(varden.slice(0, mitt));
+  return skillnad > steg ? 'upp' : skillnad < -steg ? 'ned' : 'jamn';
+}
+
+/**
+ * Vilken av de fyra grupperna en elev hör till, räknat på elevens senaste resultat av testtypen:
+ * Riskzon = snittet under målet och ingen uppgång. På uppgång = resultaten stiger. Trendar nedåt = snittet
+ * når målet men resultaten sjunker. Över målet = snittet når målet och resultaten är jämna.
+ * Varje elev med resultat hör till exakt en grupp.
+ */
+export function trendGruppFor(varden: readonly number[], krav: number): MobilTrendGrupp | null {
+  if (varden.length === 0) return null;
+  const snitt = varden.reduce((a, b) => a + b, 0) / varden.length;
+  const riktning = trendRiktning(varden);
+  if (riktning === 'upp') return 'uppgang';
+  if (snitt < krav) return 'riskzon';
+  return riktning === 'ned' ? 'nedat' : 'stabil';
+}
+
+/**
+ * Del 289 · Klassens elever delade i de fyra grupperna för en testtyp, med varje elevs kurva över de senaste
+ * testen (högst fem punkter) och gruppens snitt. Beskriver resultaten — drar inga slutsatser.
+ */
+export function mobilGruppTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, punkter: number = MOBIL_GRUPPTREND_PUNKTER): MobilGruppTrend {
+  const krav = kravFor(kalla) ?? 0;
+  const test = mobilTrend(s, klassId, amneId, kalla, punkter).punkter.map((p) => ({ prov: p.prov, datum: p.datum }));
+  const plats = new Map(test.map((t, i) => [`${t.prov}|${t.datum}`, i]));
+  const tom = () => ({ elever: [] as MobilGruppTrend['grupper'][MobilTrendGrupp]['elever'], snitt: [] as Array<number | null> });
+  const grupper: MobilGruppTrend['grupper'] = { uppgang: tom(), nedat: tom(), stabil: tom(), riskzon: tom() };
+  const elever = s.elever.filter((e) => e.klassId === klassId && e.aktiv !== false).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+  for (const e of elever) {
+    const summor = test.map(() => ({ summa: 0, antal: 0 }));
+    for (const r of s.resultat ?? []) {
+      if (r.elevId !== e.id || r.amneId !== amneId || !(r.maxPoang > 0) || (r.inkluderadSom ?? r.kalla) !== kalla) continue;
+      const i = plats.get(`${r.prov}|${r.datum}`);
+      if (i !== undefined) { summor[i].summa += (r.poang / r.maxPoang) * 100; summor[i].antal += 1; }
+    }
+    const varden = summor.map((x) => (x.antal === 0 ? null : Math.round(x.summa / x.antal)));
+    const grupp = trendGruppFor(varden.filter((v): v is number => v !== null), krav);
+    if (grupp !== null) grupper[grupp].elever.push({ elevId: e.id, namn: e.namn, varden });
+  }
+  for (const g of MOBIL_TRENDGRUPPER) {
+    grupper[g].snitt = test.map((_, i) => {
+      const v = grupper[g].elever.map((e) => e.varden[i]).filter((x): x is number => x !== null);
+      return v.length === 0 ? null : Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+    });
+  }
+  return { kalla, krav, test, grupper };
+}
+
 export interface MobilResultat {
   laxforhor: { snitt: number | null; antal: number };
   exit: { snitt: number | null; antal: number };
@@ -290,6 +365,8 @@ export interface MobilResultat {
   senaste: Array<{ prov: string; kalla: ResultatKalla; datum: string; snitt: number; antal: number }>;
   /** Del 286 · Klassens snitt test för test, till trendkurvorna. */
   trend: { laxforhor: MobilTrend; exit: MobilTrend };
+  /** Del 289 · Eleverna i gestmenyns fyra grupper, per testtyp. */
+  trendGrupper: { laxforhor: MobilGruppTrend; exit: MobilGruppTrend };
 }
 
 /**
@@ -345,5 +422,6 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string): Mob
     senaste: [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv')).slice(0, 5)
       .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length })),
     trend: { laxforhor: mobilTrend(s, klassId, amneId, 'socrative-laxforhor'), exit: mobilTrend(s, klassId, amneId, 'socrative-exit') },
+    trendGrupper: { laxforhor: mobilGruppTrend(s, klassId, amneId, 'socrative-laxforhor'), exit: mobilGruppTrend(s, klassId, amneId, 'socrative-exit') },
   };
 }

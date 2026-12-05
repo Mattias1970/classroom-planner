@@ -176,3 +176,28 @@
 /* Del 288 · Riskzonslarmet i översikten */
 .mb-riskgrupp { margin-top: 8px; }
 .mb-riskgrupp .mb-initialer { margin-top: 4px; }
+
+/* Del 289 · Gestmenyn: fyra håll runt fingret, gruppens kurvor och bytet mellan snitt och alla kurvor */
+.mb-svepmeny { position: fixed; inset: 0; z-index: 65; pointer-events: none; }
+.mb-svepval { position: fixed; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--mb-marin); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(11, 42, 91, .35); animation: mb-svep-in .15s ease-out; }
+.mb-svepval b { font-size: 16px; }
+.mb-svepval i { font-style: normal; font-weight: 600; background: rgba(255, 255, 255, .22); border-radius: 999px; padding: 0 7px; }
+@keyframes mb-svep-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.mb-trend-fang { position: fixed; inset: 0; z-index: 58; touch-action: none; background: rgba(11, 42, 91, .08); }
+.mb-trend.fast { pointer-events: auto; touch-action: none; }
+.mb-trend-tom { flex: 1 1 auto; }
+.mb-trend-val { display: flex; gap: 6px; }
+.mb-trend-val button { flex: 0 0 auto; min-width: 44px; min-height: 40px; padding: 0 8px; white-space: nowrap; border: 1px solid var(--mb-ram); border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.mb-trend-val button.bred { flex: 1 1 auto; }
+.mb-trend-val button[aria-pressed="true"] { background: var(--mb-marin); border-color: var(--mb-marin); color: #fff; }
+.mb-trend-val button:disabled { opacity: .5; }
+.mb-trend-elev { fill: none; stroke: #6F86B3; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: 0; transition: d .45s ease, opacity .45s ease; }
+.mb-trend-grupp.alla .mb-trend-elev { opacity: .95; }
+.mb-trend-grupp .mb-trend-linje { transition: stroke-width .45s ease; }
+.mb-trend-grupp.alla .mb-trend-linje { stroke-width: 3; }
+.mb-trend-initial { font-size: 10px; font-weight: 600; fill: var(--mb-mut); opacity: 0; transition: opacity .3s ease; }
+.mb-trend-grupp.alla .mb-trend-initial { opacity: 1; transition-delay: .3s; }
+.mb-trend-snittvarde { transition: opacity .3s ease; }
+.mb-trend-grupp.alla .mb-trend-snittvarde { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .mb-trend-elev, .mb-trend-initial, .mb-trend-snittvarde, .mb-trend-grupp .mb-trend-linje { transition: none; } .mb-svepval { animation: none; } }

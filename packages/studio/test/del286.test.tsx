@@ -115,8 +115,8 @@ describe('Del 286 · håll fingret på Läxförhör eller Exit ticket', () => {
   it('Läxförhör: efter ett kort håll visas kurvan med åtta punkter och godkäntlinjen på 90 %; släpps fingret försvinner den', async () => {
     await tillResultat();
     const kort = q('button[aria-label="Läxförhör"]')!;
-    expect(kort.title).toBe('Håll fingret kvar för att se klassens trendkurva');
-    expect(div.textContent).toContain('Håll fingret på Läxförhör eller Exit ticket för att se klassens trendkurva.');
+    expect(kort.title).toBe('Håll fingret kvar för klassens trendkurva. Svep sedan upp, ner, fram eller bakåt för en grupp.');
+    expect(div.textContent).toContain('Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva.');
     expect(q('.mb-trend')).toBeNull();
     await skicka(kort, 'pointerdown');
     await fram(200);
@@ -163,7 +163,7 @@ describe('Del 286 · håll fingret på Läxförhör eller Exit ticket', () => {
     const meny = Object.assign(new Event('contextmenu', { bubbles: true, cancelable: true }));
     await act(async () => { kort.dispatchEvent(meny); });
     expect(meny.defaultPrevented).toBe(true);                                   // långt tryck ger ingen meny
-    await skicka(kort, 'pointerout', { relatedTarget: document.body });
+    await skicka(kort, 'pointerup');
     expect(q('.mb-trend')).toBeNull();
   });
 
