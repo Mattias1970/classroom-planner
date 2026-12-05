@@ -38,7 +38,9 @@ function bygg(): Struktur {
   };
   // Läxförhör L1–L10: snitten 60, 70, 73, 80, 83, 87, 90, 93, 97, 100
   const lax = [[5, 6, 7], [6, 7, 8], [7, 7, 8], [8, 8, 8], [8, 8, 9], [8, 9, 9], [9, 9, 9], [9, 9, 10], [9, 10, 10], [10, 10, 10]];
-  lax.forEach((p, i) => imp('socrative-laxforhor', `L${i + 1}`, `2026-11-${String(i + 2).padStart(2, '0')}`, p));
+  // ett läxförhör i veckan, tisdagar 22/9–24/11
+  const tisdag = (i: number) => new Date(Date.UTC(2026, 8, 22 + 7 * i)).toISOString().slice(0, 10);
+  lax.forEach((p, i) => imp('socrative-laxforhor', `L${i + 1}`, tisdag(i), p));
   imp('socrative-exit', 'E1', '2026-11-23', [3, 4, 9]); imp('socrative-exit', 'E2', '2026-11-25', [4, 3, 10]); imp('socrative-exit', 'E3', '2026-11-30', [8, 8, 10]);
   s = importeraResultat(s, { klassId: 'a', amneId: 'maA', kalla: 'socrative-laxforhor', prov: 'L1', datum: '2026-11-02', rader: [{ namn: 'Ted Testsson', poang: 1, maxPoang: 10 }] }).s;
   return laggInBamForslag(s, 'matematik');
@@ -126,8 +128,8 @@ describe('Del 286 · håll fingret på Läxförhör eller Exit ticket', () => {
     expect([...panel.querySelectorAll('.mb-trend-varde')].map((t) => t.textContent)).toEqual(['73', '80', '83', '87', '90', '93', '97', '100']);
     expect(panel.querySelectorAll('.mb-trend-godkant')).toHaveLength(1);
     expect(panel.querySelector('.mb-trend-godkant')!.getAttribute('data-krav')).toBe('90');
-    expect(panel.textContent).toContain('Godkänt från 90 %');
-    expect(panel.querySelector('.mb-trend-sist')!.textContent).toBe('Senaste: L10 · ons 11/11 · 100 % · 3 elever');
+    expect(panel.querySelector('.mb-trend-forklaring')!.textContent).toBe('Snitt %Godkänt 90 %Ny vecka');
+    expect(panel.querySelector('.mb-trend-sist')!.textContent).toBe('Senaste: L10 · tis 24/11 · 100 % · 3 elever');
     expect(panel.querySelector('svg')!.getAttribute('aria-label')).toBe('Klassens snitt på de 8 senaste läxförhören: 73, 80, 83, 87, 90, 93, 97, 100 procent. Godkänt från 90 procent.');
     expect(kort.getAttribute('aria-pressed')).toBe('true');
     await skicka(kort, 'pointerup');

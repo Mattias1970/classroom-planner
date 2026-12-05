@@ -93,8 +93,7 @@
 .mb-tavla-rubrik { display: block; margin-top: 2px; font-size: 20px; font-variant-numeric: tabular-nums; }
 .mb-tavla ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 10px; row-gap: 6px; }
 .mb-tavla li { display: contents; }
-.mb-tavla li span:first-child { color: #C9D8FF; font-variant-numeric: tabular-nums; }
-.mb-tavla li span:last-child { font-weight: 600; }
+.mb-tavla li > span:first-child { color: #C9D8FF; font-variant-numeric: tabular-nums; }
 .mb-tavla > p { margin-top: 8px; }
 .mb-tavla-laxa { padding-top: 8px; border-top: 1px solid #45556E; }
 .mb-grupp + .mb-grupp { padding-top: 10px; border-top: 1px solid var(--mb-ram); }
@@ -108,7 +107,6 @@
 .mb-startstod li { display: flex; }
 .mb-initial { min-width: 48px; min-height: 44px; padding: 0 14px; background: #fff; border: 1px solid #F2C98A; border-radius: 999px; font: inherit; font-weight: 700; color: var(--mb-text); cursor: pointer;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-.mb-initial.namn { background: var(--mb-marin); border-color: var(--mb-marin); color: #fff; }
 .mb-startstod .mb-startstod-hjalp { margin-top: 8px; }
 .mb-startstod p { margin-top: 8px; font-weight: 600; color: var(--mb-text); }
 /* Märket för anonymt läge ligger ovanför menyn i mobilen */
@@ -160,3 +158,18 @@
 .mb-trend-axel { font-size: 11px; fill: var(--mb-mut); font-variant-numeric: tabular-nums; }
 .mb-trend-varde { font-size: 12px; font-weight: 600; fill: var(--mb-mut); paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
 .mb-trend-varde.sist { font-size: 13px; font-weight: 700; fill: var(--mb-text); }
+
+/* Del 287 · Kurvans tidsaxel: ett tunt lodrätt streck per tillfälle och ett tjockare grått streck där en vecka börjar */
+.mb-trend-vecka { stroke: #A9B4C6; stroke-width: 2; }
+.mb-trend-tillfalle { stroke: #C9D1DE; stroke-width: 1; }
+.mb-trend-veckonr { font-size: 10px; fill: var(--mb-mut); font-variant-numeric: tabular-nums; }
+.mb-trend-forklaring i.vecka { width: 0; height: 12px; border-left: 2px solid #A9B4C6; }
+/* Del 287 · Namnet visas i en bubbla nedanför fingret */
+.mb-initial.namn { background: var(--mb-bla-ljus); border-color: var(--mb-bla); color: var(--mb-marin); }
+.mb-namnbubbla { position: fixed; left: 8px; z-index: 70; pointer-events: none; max-width: calc(100vw - 16px); padding: 10px 16px; border-radius: 12px; background: var(--mb-marin); color: #fff; font-size: 18px; font-weight: 700; line-height: 1.2;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(11, 42, 91, .3); }
+.mb-namnbubbla.over { transform: translateY(-100%); }
+/* Del 287 · Tavlans delar med innehåll, och lektionens kunskapsmål */
+.mb-tavla-del { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; font-weight: 600; }
+.mb .mb-tavla .mb-tavla-del > small { font-size: 13px; font-weight: 400; color: #DCE6FA; overflow-wrap: anywhere; }
+.mb-mal { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

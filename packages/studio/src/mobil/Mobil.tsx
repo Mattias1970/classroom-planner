@@ -5,7 +5,7 @@
  *
  * Mobilvyn läser bara. Larmen går så länge vyn är öppen i förgrunden; telefonen vibrerar om webbläsaren får.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
   type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
@@ -64,18 +64,22 @@ function Minuter({ varde, etikett, onByte }: { varde: number; etikett: string; o
 type PassTrend = { plats: string; kurvor: Record<MobilTrendTyp, MobilTrend> } | null;
 
 function Tavla({ pass, rubrik, fran, trend }: { pass: MobilPass; rubrik: string; fran?: string; trend: PassTrend }) {
-  const rader = fran === undefined ? pass.tavla : pass.tavla.filter((r) => r.slice(6, 11) > fran);
+  const rader = pass.tavla.map((r, i) => ({ r, text: pass.tavelText[i] ?? null })).filter((x) => fran === undefined || x.r.slice(6, 11) > fran);
   return (
     <section className="mb-tavla" aria-label={rubrik}>
       <small>{rubrik}</small>
       <b className="mb-tavla-rubrik">{pass.tavelRubrik}</b>
       {rader.length > 0
-        ? <ul>{rader.map((r) => {
+        ? <ul>{rader.map(({ r, text }) => {
           const typ = trend === null ? null : trendTypFor(r.slice(12));
           return (
-            <li key={r}><span>{r.slice(0, 5)}</span>{typ !== null && trend !== null
-              ? <TrendHall trend={trend.kurvor[typ]} plats={trend.plats} className="mb-tavla-trend" etikett={`${r.slice(12)} — håll för att se klassens trendkurva`}>{r.slice(12)}</TrendHall>
-              : <span>{r.slice(12)}</span>}</li>
+            <li key={r}><span>{r.slice(0, 5)}</span>
+              <div className="mb-tavla-del">
+                {typ !== null && trend !== null
+                  ? <TrendHall trend={trend.kurvor[typ]} plats={trend.plats} className="mb-tavla-trend" etikett={`${r.slice(12)} — håll för att se klassens trendkurva`}>{r.slice(12)}</TrendHall>
+                  : <span>{r.slice(12)}</span>}
+                {text !== null && <small>{text}</small>}
+              </div></li>
           );
         })}</ul>
         : <p>{pass.oplanerad ? 'Passet har ingen planering.' : 'Inga delar kvar.'}</p>}
@@ -86,22 +90,42 @@ function Tavla({ pass, rubrik, fran, trend }: { pass: MobilPass; rubrik: string;
 
 /** Tiden fingret ska ligga kvar innan namnet visas. */
 const HALLTID_MS = 300;
+/** Del 287 · Avståndet mellan initialerna och bubblan med namnet — så att namnet hamnar nedanför fingret. */
+const NAMN_LUFT = 18;
 
 /**
  * Del 283 · En elev i startstödet: initialerna visas, och namnet så länge fingret hålls kvar på dem (eller
- * mellanslag/Enter hålls nere). Släpps fingret, eller börjar sidan rullas, visas initialerna igen.
+ * mellanslag/Enter hålls nere). Släpps fingret, eller börjar sidan rullas, försvinner namnet igen.
+ * Del 287 · Namnet skrivs i en bubbla nedanför fingret, så att fingret inte skymmer det.
  */
 function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
-  const [visas, setVisas] = useState(false);
+  /** Var bubblan med namnet ska stå: mitt under knappen, eller ovanför när det inte finns plats nedanför. */
+  const [plats, setPlats] = useState<{ x: number; y: number; over: boolean } | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const ned = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setVisas(true), HALLTID_MS); };
-  const upp = () => { window.clearTimeout(timer.current); setVisas(false); };
+  const knapp = useRef<HTMLButtonElement>(null);
+  const bubbla = useRef<HTMLSpanElement>(null);
+  const visa = () => {
+    const r = knapp.current?.getBoundingClientRect();
+    if (r === undefined) return;
+    const over = r.bottom + NAMN_LUFT + 56 > window.innerHeight;
+    setPlats({ x: r.left + r.width / 2, y: over ? r.top - NAMN_LUFT : r.bottom + NAMN_LUFT, over });
+  };
+  const ned = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(visa, HALLTID_MS); };
+  const upp = () => { window.clearTimeout(timer.current); setPlats(null); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Bubblan centreras under fingret men hålls inom skärmen
+  useLayoutEffect(() => {
+    const b = bubbla.current;
+    if (b === null || plats === null) return;
+    b.style.left = `${Math.max(8, Math.min(plats.x - b.offsetWidth / 2, window.innerWidth - b.offsetWidth - 8))}px`;
+  }, [plats]);
+  const visas = plats !== null;
   return (
     <li>
-      <button type="button" className={`mb-initial${visas ? ' namn' : ''}`} title="Håll fingret på initialerna för att se namnet" aria-label={visas ? namn : `${kort} — håll för att se namnet`}
+      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title="Håll fingret på initialerna för att se namnet" aria-label={visas ? namn : `${kort} — håll för att se namnet`}
         onPointerDown={ned} onPointerUp={upp} onPointerLeave={upp} onPointerCancel={upp} onContextMenu={(e) => e.preventDefault()}
-        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) setVisas(true); }} onKeyUp={upp} onBlur={upp}>{visas ? namn : kort}</button>
+        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) visa(); }} onKeyUp={upp} onBlur={upp}>{kort}</button>
+      {plats !== null && <span ref={bubbla} role="tooltip" className={`mb-namnbubbla${plats.over ? ' over' : ''}`} style={{ top: plats.y }}>{namn}</span>}
     </li>
   );
 }
@@ -122,6 +146,12 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
         {typ === 'slut'
           ? <Tavla pass={pass} rubrik="Kvar på tavlan" fran={nu} trend={trend} />
           : inst.visaTavla && <Tavla pass={pass} rubrik="Skriv på tavlan" trend={trend} />}
+        {typ !== 'slut' && pass.mal.length > 0 && (
+          <section className="mb-kort" aria-label="Kunskapsmål">
+            <h2>Kunskapsmål</h2>
+            <ul className="mb-mal">{pass.mal.map((m) => <li key={m}>{m}</li>)}</ul>
+          </section>
+        )}
         {typ !== 'slut' && (pass.arbete !== '' || pass.grupper.length > 0) && (
           <section className="mb-kort" aria-label="Grupperna">
             <h2>Grupperna</h2>
@@ -142,7 +172,7 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             <b>Ge extra startstöd</b>
             <small>Riskzon i {pass.amnesNamn}</small>
             {inst.visaNamn
-              ? <><ul>{pass.startstod.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul><small className="mb-startstod-hjalp">Håll fingret på initialerna för att se namnet.</small></>
+              ? <><ul>{pass.startstod.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul><small className="mb-startstod-hjalp">Håll fingret på initialerna — namnet visas nedanför fingret.</small></>
               : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
           </section>
         )}

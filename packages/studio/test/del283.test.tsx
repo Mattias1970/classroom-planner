@@ -67,6 +67,8 @@ describe('Del 283 · håll fingret på initialerna', () => {
   const q = (sel: string) => div.querySelector(sel) as HTMLElement | null;
   const skicka = async (el: Element, typ: string, init: Record<string, unknown> = {}) => { await act(async () => { el.dispatchEvent(Object.assign(new Event(typ, { bubbles: true, cancelable: true }), init)); }); };
   const fram = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
+  /** Del 287 · Namnet står i en bubbla nedanför fingret — initialerna står kvar på knappen. */
+  const bubbla = () => q('.mb-namnbubbla')?.textContent ?? null;
   const oppna = async () => {
     act(() => { rot!.render(<Mobil s={bygg()} onDator={() => {}} klocka={() => ({ datum: ONS, tid: '07:30' })} />); });
     await act(async () => { ([...div.querySelectorAll('button')].find((b) => b.textContent === 'Visa tavlan och grupperna') as HTMLElement).click(); });
@@ -80,25 +82,27 @@ describe('Del 283 · håll fingret på initialerna', () => {
     expect(q('[aria-label="Extra startstöd"]')!.textContent).not.toContain('Andersson');
     await skicka(knappar[0], 'pointerdown');
     await fram(200);
-    expect(knappar[0].textContent).toBe('OAn');                                 // ett kort tryck visar inget
+    expect(bubbla()).toBeNull();                                                // ett kort tryck visar inget
     await fram(150);
-    expect(knappar[0].textContent).toBe('Olle Andersson');
-    expect(knappar[1].textContent).toBe('OAl');                                 // bara den man håller på
+    expect(bubbla()).toBe('Olle Andersson');
+    expect(knappar.map((b) => b.textContent)).toEqual(['OAn', 'OAl']);          // initialerna står kvar under fingret
+    expect(knappar[0].getAttribute('aria-label')).toBe('Olle Andersson');
+    expect(div.querySelectorAll('.mb-namnbubbla')).toHaveLength(1);             // bara den man håller på
     await skicka(knappar[0], 'pointerup');
-    expect(knappar[0].textContent).toBe('OAn');
+    expect(bubbla()).toBeNull();
   });
 
   it('ett kort tryck, ett finger som dras därifrån och en rullning visar inget namn; långt tryck ger ingen meny', async () => {
     const knappar = await oppna();
     await skicka(knappar[1], 'pointerdown'); await fram(100); await skicka(knappar[1], 'pointerup'); await fram(400);
-    expect(knappar[1].textContent).toBe('OAl');
+    expect(bubbla()).toBeNull();
     await skicka(knappar[1], 'pointerdown'); await fram(100); await skicka(knappar[1], 'pointercancel'); await fram(400);   // sidan började rullas
-    expect(knappar[1].textContent).toBe('OAl');
+    expect(bubbla()).toBeNull();
     await skicka(knappar[1], 'pointerdown'); await fram(350);
-    expect(knappar[1].textContent).toBe('Omar Ali');
+    expect(bubbla()).toBe('Omar Ali');
     // React lyssnar på pointerout för onPointerLeave
     await skicka(knappar[1], 'pointerout', { relatedTarget: document.body });
-    expect(knappar[1].textContent).toBe('OAl');
+    expect(bubbla()).toBeNull();
     const meny = new Event('contextmenu', { bubbles: true, cancelable: true });
     await act(async () => { knappar[1].dispatchEvent(meny); });
     expect(meny.defaultPrevented).toBe(true);
@@ -107,9 +111,9 @@ describe('Del 283 · håll fingret på initialerna', () => {
   it('med tangentbord: mellanslag hålls nere för namnet', async () => {
     const knappar = await oppna();
     await skicka(knappar[0], 'keydown', { key: ' ' });
-    expect(knappar[0].textContent).toBe('Olle Andersson');
+    expect(bubbla()).toBe('Olle Andersson');
     await skicka(knappar[0], 'keyup', { key: ' ' });
-    expect(knappar[0].textContent).toBe('OAn');
+    expect(bubbla()).toBeNull();
   });
 
   it('med reglaget av visas bara antalet', async () => {

@@ -122,7 +122,7 @@ describe('Del 281 · larmet går av sig självt', () => {
     expect(grupper.textContent).toContain('KlassenETT 1–12 · TVÅ 13–24 · TRE 25–30');
     expect(grupper.textContent).toContain('Grupp 1 · 2 eleverETT 1–12Extra: TVÅ 13–24 · TRE 25–30');
     // Del 283: initialerna visas först — namnet när fingret hålls på dem
-    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i MatematikOAHåll fingret på initialerna för att se namnet.');
+    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i MatematikOAHåll fingret på initialerna — namnet visas nedanför fingret.');
     // Klar → dagens pass; larmet går inte en gång till
     await tryck(knapp('Klar'));
     expect(q('[role="dialog"]')).toBeNull();
