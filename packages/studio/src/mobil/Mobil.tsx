@@ -99,7 +99,11 @@ const NAMN_LUFT = 18;
  * mellanslag/Enter hålls nere). Släpps fingret, eller börjar sidan rullas, försvinner namnet igen.
  * Del 287 · Namnet skrivs i en bubbla nedanför fingret, så att fingret inte skymmer det.
  */
+/** Del 292 · I en låst app visas initialerna men aldrig namnen. */
+const NamnLas = React.createContext(false);
+
 function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
+  const namnLast = React.useContext(NamnLas);
   /** Var bubblan med namnet ska stå: mitt under knappen, eller ovanför när det inte finns plats nedanför. */
   const [plats, setPlats] = useState<{ x: number; y: number; over: boolean } | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -107,7 +111,7 @@ function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
   const bubbla = useRef<HTMLSpanElement>(null);
   const visa = () => {
     const r = knapp.current?.getBoundingClientRect();
-    if (r === undefined) return;
+    if (r === undefined || namnLast) return;
     const over = r.bottom + NAMN_LUFT + 56 > window.innerHeight;
     setPlats({ x: r.left + r.width / 2, y: over ? r.top - NAMN_LUFT : r.bottom + NAMN_LUFT, over });
   };
@@ -123,7 +127,7 @@ function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
   const visas = plats !== null;
   return (
     <li>
-      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title="Håll fingret på initialerna för att se namnet" aria-label={visas ? namn : `${kort} — håll för att se namnet`}
+      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title={namnLast ? 'Lås upp appen för att se namnet' : 'Håll fingret på initialerna för att se namnet'} aria-label={visas ? namn : namnLast ? kort : `${kort} — håll för att se namnet`}
         onPointerDown={ned} onPointerUp={upp} onPointerLeave={upp} onPointerCancel={upp} onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) visa(); }} onKeyUp={upp} onBlur={upp}>{kort}</button>
       {plats !== null && <span ref={bubbla} role="tooltip" className={`mb-namnbubbla${plats.over ? ' over' : ''}`} style={{ top: plats.y }}>{namn}</span>}
@@ -207,7 +211,7 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
   );
 }
 
-export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
+export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }: {
   /** Strukturen som visas — i anonymt läge kopian med elevernas namn utbytta. */
   s: Struktur;
   /** Knapparna för GitHub (hämta data till telefonen). */
@@ -218,6 +222,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   efterAnonymtByte?: (pa: boolean) => void;
   /** Datum och klockslag — telefonens klocka om inget anges (testerna anger sin egen). */
   klocka?: () => { datum: string; tid: string };
+  /** Del 292 · Appen är låst (Android-appen före inloggning): bara lektionen som ett larm har öppnat visas, utan namn. */
+  last?: { lasUpp: () => void };
 }) {
   const las = klocka ?? nuLokalt;
   const [nu, setNu] = useState(las);
@@ -228,6 +234,15 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const [visning, setVisning] = useState<Visning | null>(null);
   /** Del 290 · Bron till Android-appen — null i en vanlig webbläsare. */
   const bro = useMemo(() => androidBro(), []);
+  // Del 292 · En låst app frågar efter fingeravtrycket direkt — utom när ett larm just har öppnat en lektion
+  const arLast = last !== undefined;
+  const visningRef = useRef(visning); visningRef.current = visning;
+  useEffect(() => {
+    if (!arLast) return;
+    // en kort stund, så att ett larm som just har gått hinner öppna sin lektion först
+    const t = window.setTimeout(() => { if (visningRef.current === null) last?.lasUpp(); }, 300);
+    return () => window.clearTimeout(t);
+  }, [arLast]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Del 288 · Riskzonslarmen som larmar nu (inte de tystade), per klass och ämne, med initialer. */
   const riskGrupper = useMemo(() => {
     let larm: ReturnType<typeof allaRiskLarm> = [];
@@ -374,6 +389,25 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
       setBesked(r === 'nekad' ? 'Lampan nås genom kameran, och webbläsaren fick inte använda den. Tillåt kameran för sidan och slå på reglaget igen.' : 'Den här webbläsaren når inte telefonens lampa. Skärmen kan blinka i stället.');
     });
   };
+
+  // Del 292 · Låst app: bara lektionen som ett larm har öppnat (utan namn), och knappen för att låsa upp
+  if (last !== undefined) {
+    const p = visning?.pass;
+    return (
+      <div className="mb mb-last" data-last="ja">
+        <NamnLas.Provider value={true}>
+          {visning !== null && p !== undefined
+            ? <Larmvy pass={p} typ={visning.typ} nu={nu.tid} forhand={false} annanDag={null} inst={inst} nasta={pass.find((x) => x.start >= p.slut) ?? null} trend={null} onKlar={() => setVisning(null)} />
+            : null}
+        </NamnLas.Provider>
+        <section className={`mb-lasruta${visning !== null ? ' over' : ''}`} aria-label="Appen är låst">
+          {visning === null && <><h1>SuperTeach är låst</h1><p>Logga in med fingeravtrycket för att se planeringen, resultaten och elevernas namn.</p></>}
+          <button type="button" className="mb-knapp" title="Logga in med fingeravtrycket (telefonens skärmlås fungerar som reserv)" onClick={last.lasUpp}>🔓 Lås upp med fingeravtryck</button>
+          {visning !== null && <small>Lektionen visas utan namn tills appen är upplåst.</small>}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="mb" data-flik={flik}>

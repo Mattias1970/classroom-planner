@@ -21,9 +21,23 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      # Appen signeras med samma nyckel från bygge till bygge, så att en ny version kan installeras över den gamla.
-      # Nyckeln sparas i GitHubs cache; har inget byggts på länge görs en ny, och då måste appen avinstalleras först.
-      - name: Signeringsnyckeln
+      # Appen ska signeras med samma nyckel i varje bygge — annars kan en ny version inte installeras över den gamla.
+      # Den fasta nyckeln ligger i hemligheten ANDROID_NYCKEL (Settings → Secrets and variables → Actions), se android/LAS-MIG.md.
+      # Saknas hemligheten används en tillfällig nyckel som GitHub sparar i sin cache (den kan försvinna efter en vecka).
+      - name: Den fasta signeringsnyckeln
+        id: nyckel
+        env:
+          ANDROID_NYCKEL: ${{ secrets.ANDROID_NYCKEL }}
+        run: |
+          if [ -n "$ANDROID_NYCKEL" ]; then
+            printf '%s' "$ANDROID_NYCKEL" | base64 --decode --ignore-garbage > android/nyckel.p12
+            echo "fast=ja" >> "$GITHUB_OUTPUT"
+          else
+            echo "fast=nej" >> "$GITHUB_OUTPUT"
+            echo "::warning::Hemligheten ANDROID_NYCKEL saknas — appen signeras med en tillfällig nyckel."
+          fi
+      - name: Tillfällig signeringsnyckel
+        if: steps.nyckel.outputs.fast == 'nej'
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -31,7 +45,11 @@ jobs:
       - name: Bygg appen
         run: gradle --no-daemon assembleDebug
         working-directory: android
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk SuperTeach.apk
+      - name: Appen och dess versionsnummer
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk SuperTeach.apk
+          printf '{ "bygge": %s, "fastNyckel": "%s" }\n' "${{ github.run_number }}" "${{ steps.nyckel.outputs.fast }}" > version.json
+          rm -f android/nyckel.p12
       - uses: actions/upload-artifact@v4
         with: { name: SuperTeach-apk, path: SuperTeach.apk }
       - name: Lägg appen under Releases
@@ -39,6 +57,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-senaste --yes --cleanup-tag || true
-          gh release create android-senaste SuperTeach.apk --prerelease --target "${{ github.sha }}" \
-            --title "SuperTeach för Android (bygge ${{ github.run_number }})" \
-            --notes "Öppna den här sidan i telefonen och tryck på SuperTeach.apk för att installera. Appen visar webbappen och sköter larmen också när telefonen är låst."
+          gh release create android-senaste SuperTeach.apk version.json --prerelease --target "${{ github.sha }}" \
+            --title "SuperTeach för Android (version ${{ github.run_number }})" \
+            --notes "Öppna den här sidan i telefonen och tryck på SuperTeach.apk för att installera. Har du redan appen frågar den själv om du vill uppdatera."

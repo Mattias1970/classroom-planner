@@ -63,6 +63,7 @@ import { TeamsImport } from './TeamsImport.js';
 import { Utvecklingssamtal } from './Utvecklingssamtal.js';
 import { VeckorapportLarm, Veckorapporter, nuSvensk } from './Veckorapporter.js';
 import { RiskLarmBand } from './RiskLarm.js';
+import { useAndroidLas } from './mobil/android.js';
 import { DigiExamLarmPanel } from './ProvLarm.js';
 import { Elevkort } from './Elevkort.js';
 import { ProvlappPanel } from './Provlapp.js';
@@ -102,7 +103,7 @@ import { BinogiForslag } from './BinogiForslag.js';
 import { StWidget, MiniTal, MiniRemsa, useWidgetLage } from './StWidget.js';
 import { ElevFilter } from './ElevFilter.js';
 import {
-  hamtaBockerFranGitHub, konfigKomplett, laddaFranGitHub, lasGitHubConfig, sparaGitHubConfig, sparaTillGitHub,
+  glomGitHubToken, hamtaBockerFranGitHub, konfigKomplett, laddaFranGitHub, lasGitHubConfig, sparaGitHubConfig, sparaTillGitHub,
   type GitHubConfig,
 } from './github.js';
 
@@ -268,6 +269,14 @@ export function App() {
       oppnaImport={(klassId, amneId) => { setFilter((f) => ({ ...f, klassId, amneId })); setVy({ typ: 'resultat' }); setHuvudvy('superteach'); }}
       oppnaDatarepo={() => { setVy({ typ: 'datarepo' }); setHuvudvy('struktur'); setVald({ typ: 'github' }); }} />
   );
+  // Del 292 · Android-appens lås, och sexmånadersregeln: GitHub-inloggningen ligger kvar i appen — den tas bara bort
+  // när det har gått mer än sex månader mellan två inloggningar med fingeravtrycket
+  const androidLas = useAndroidLas();
+  useEffect(() => {
+    if (!androidLas.forGammal) return;
+    glomGitHubToken();
+    setMsg('Det har gått mer än sex månader sedan du senast loggade in i appen. GitHub-inloggningen har därför tagits bort — ange din token igen under GitHub.');
+  }, [androidLas.forGammal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Del 288 · Riskzonslarm: elever i riskzonen som behöver en anpassning, och larm som går igen
   const riskLarmLista = useMemo(() => { try { return allaRiskLarm(s, nuSvensk().datum); } catch { return []; } }, [s]);
   const [oppnaKort, setOppnaKort] = useState<{ elevId: string; n: number } | undefined>(undefined);
@@ -290,6 +299,15 @@ export function App() {
     if (larmar > 0) ut.unshift({ text: `Riskzon: ${larmar} larm om anpassning`, onKlick: () => setVy({ typ: 'elever' }) });
     return ut.slice(0, 8);
   }, [s, filter.klassId, riskLarmLista]);
+
+  // Del 292 · Android-appen: låst tills fingeravtrycket är godkänt. Låst visas bara lektionen som ett larm har öppnat.
+  if (androidLas.last) {
+    return (
+      <div className="studio" key="last">
+        <Mobil s={s} onDator={() => {}} last={{ lasUpp: androidLas.lasUpp }} />
+      </div>
+    );
+  }
 
   if (lage.mobil) {
     return (

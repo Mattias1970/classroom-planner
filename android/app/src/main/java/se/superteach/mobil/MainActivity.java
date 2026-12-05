@@ -69,14 +69,40 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (Uppdatering.svar(this, intent)) return;
         setIntent(intent);
         if (laddad) sagTill();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (Inloggning.tillbaka()) sagTillOmLaset();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        Inloggning.stoppad();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (laddad) sagTill();
+        Uppdatering.sok(this);
+    }
+
+    /** Är appen upplåst? (Uppdateringsfrågan ställs bara då.) */
+    boolean arUpplast() {
+        return Inloggning.arUpplast();
+    }
+
+    /** Säger till webbappen att låset har ändrats (den frågar själv med arUpplast). */
+    void sagTillOmLaset() {
+        runOnUiThread(() -> {
+            if (vy != null && laddad) vy.evaluateJavascript("window.dispatchEvent(new Event('superteach-las'))", null);
+        });
     }
 
     /** Säger till webbappen att titta efter ett larm som just gick (den hämtar det själv med hamtaLarm). */

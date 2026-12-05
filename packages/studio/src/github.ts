@@ -32,6 +32,17 @@ export function sparaGitHubConfig(cfg: GitHubConfig): void {
 }
 
 /**
+ * Del 292 · Tar bort token ur den sparade konfigurationen — ägare, repo, gren och sökväg ligger kvar. Sant = det
+ * fanns en token. Anropas bara av sexmånadersregeln i Android-appen (App.tsx); ingenting annat tar bort token.
+ */
+export function glomGitHubToken(): boolean {
+  const cfg = lasGitHubConfig();
+  if (cfg.token === '') return false;
+  sparaGitHubConfig({ ...cfg, token: '' });
+  return true;
+}
+
+/**
  * Del 264 · En sparad version på GitHub: varje gång strukturen sparas blir det en ny version (en commit på
  * filen), och de äldre finns kvar — därför går det att rulla tillbaka.
  */

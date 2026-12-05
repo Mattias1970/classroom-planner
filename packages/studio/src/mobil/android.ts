@@ -3,6 +3,7 @@
  * och larmen ställs då som riktiga alarm i telefonen — de går också när telefonen är låst och appen är stängd.
  * I en vanlig webbläsare finns ingen bro, och appen larmar som förut (bara medan den är öppen).
  */
+import { useCallback, useEffect, useState } from 'react';
 import type { MobilLarmPost } from '@planner/kernel';
 
 export interface AndroidBro {
@@ -13,6 +14,14 @@ export interface AndroidBro {
   hamtaLarm(): string;
   /** Vad som saknas för att larmen ska fungera fullt ut: "" eller "meddelanden", "helskarm", "exakt" med komma emellan. */
   saknas?(): string;
+  /** Del 292 · Är appen upplåst med fingeravtrycket? Saknas metoden har appen inget lås. */
+  arUpplast?(): boolean;
+  /** Del 292 · Visar telefonens fråga om fingeravtryck. När inloggningen är klar kommer händelsen 'superteach-las'. */
+  lasUpp?(): void;
+  /** Del 292 · Tiden för inloggningen före den senaste, i ms sedan 1970 som text ("0" = det finns ingen). */
+  foregaendeInloggning?(): string;
+  /** Del 292 · Appens byggnummer. */
+  bygge?(): number;
 }
 
 export function androidBro(): AndroidBro | null {
@@ -33,4 +42,58 @@ const SAKNAS: Record<string, string> = {
 /** Det som saknas, i ord. */
 export function androidSaknas(bro: AndroidBro): string[] {
   try { return (bro.saknas?.() ?? '').split(',').map((x) => SAKNAS[x.trim()]).filter((x): x is string => x !== undefined); } catch { return []; }
+}
+
+// ── Del 292 · Inloggning med fingeravtryck ──────────────────────────────────────────────────────────────
+
+/** Så många dagar får gå mellan två inloggningar innan GitHub-inloggningen tas bort ur appen (sex månader). */
+export const INLOGGNING_GILTIG_DAGAR = 183;
+
+/**
+ * Har det gått mer än sex månader mellan förra inloggningen och den här? `foregaende` = tiden för förra
+ * inloggningen (ms), 0 = det finns ingen — då är inget för gammalt. GitHub-inloggningen tas bara bort när detta är sant.
+ */
+export function inloggningForGammal(foregaende: number, nu: number): boolean {
+  return Number.isFinite(foregaende) && foregaende > 0 && nu - foregaende > INLOGGNING_GILTIG_DAGAR * 86_400_000;
+}
+
+export interface AndroidLas {
+  /** Appen har ett lås (Android-appen med fingeravtryck). */
+  finns: boolean;
+  /** Appen är låst just nu — bara lektionen som ett larm har öppnat får visas. */
+  last: boolean;
+  /** Visa telefonens fråga om fingeravtryck. */
+  lasUpp: () => void;
+  /** Sant första gången efter en inloggning där det hade gått mer än sex månader sedan den förra. */
+  forGammal: boolean;
+}
+
+/** Låsets läge i Android-appen. I en vanlig webbläsare finns inget lås. */
+export function useAndroidLas(nu: () => number = Date.now): AndroidLas {
+  const bro = androidBro();
+  const finns = bro !== null && typeof bro.arUpplast === 'function' && typeof bro.lasUpp === 'function';
+  const las = useCallback(() => { try { return finns ? bro!.arUpplast!() === true : true; } catch { return true; } }, [finns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [upplast, setUpplast] = useState(las);
+  const [forGammal, setForGammal] = useState(false);
+  useEffect(() => {
+    if (!finns) return;
+    let forra = las();
+    const uppdatera = () => {
+      const nytt = las();
+      if (nytt && !forra) {
+        // just inloggad: hur länge sedan var förra gången?
+        let foregaende = 0;
+        try { foregaende = Number(bro!.foregaendeInloggning?.() ?? '0'); } catch { foregaende = 0; }
+        if (inloggningForGammal(foregaende, nu())) setForGammal(true);
+      }
+      forra = nytt;
+      setUpplast(nytt);
+    };
+    const synlig = () => { if (document.visibilityState === 'visible') uppdatera(); };
+    window.addEventListener('superteach-las', uppdatera);
+    document.addEventListener('visibilitychange', synlig);
+    return () => { window.removeEventListener('superteach-las', uppdatera); document.removeEventListener('visibilitychange', synlig); };
+  }, [finns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lasUpp = useCallback(() => { try { bro?.lasUpp?.(); } catch { /* bron svarar inte */ } }, [finns]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { finns, last: finns && !upplast, lasUpp, forGammal };
 }

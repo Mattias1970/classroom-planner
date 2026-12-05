@@ -4,6 +4,7 @@ plugins {
 
 // Byggets nummer på GitHub blir appens versionsnummer, så att en nyare app alltid kan installeras över en äldre
 def bygge = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+def nyckel = rootProject.file('nyckel.p12')
 
 android {
     namespace 'se.superteach.mobil'
@@ -15,6 +16,27 @@ android {
         targetSdk 34
         versionCode bygge
         versionName "1.${bygge}"
+    }
+    // Del 292 · Appens fasta signeringsnyckel. GitHub lägger den i android/nyckel.p12 ur hemligheten ANDROID_NYCKEL
+    // (se .github/workflows/android.yml). Med samma nyckel i varje bygge kan en ny version alltid installeras över
+    // den gamla, så att data och inloggning ligger kvar. Utan nyckeln används Androids tillfälliga testnyckel.
+    signingConfigs {
+        fast {
+            if (nyckel.exists()) {
+                storeFile nyckel
+                storeType 'pkcs12'
+                storePassword 'superteach'
+                keyAlias 'superteach'
+                keyPassword 'superteach'
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (nyckel.exists()) {
+                signingConfig signingConfigs.fast
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

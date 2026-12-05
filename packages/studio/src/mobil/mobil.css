@@ -203,3 +203,11 @@
 @media (prefers-reduced-motion: reduce) { .mb-trend-elev, .mb-trend-initial, .mb-trend-snittvarde, .mb-trend-grupp .mb-trend-linje { transition: none; } .mb-svepval { animation: none; } }
 /* Del 290 · Det som saknas för larmen i Android-appen */
 .mb-varning { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #FFF3DC; color: #6B3A00; font-size: 13px; font-weight: 600; }
+/* Del 292 · Låst app */
+.mb-last { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.mb-lasruta { margin: auto; padding: 24px 20px; max-width: 420px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.mb-lasruta h1 { margin: 0; font-size: 24px; }
+.mb-lasruta p { color: var(--mb-mut); }
+.mb-lasruta.over { position: fixed; left: 0; right: 0; bottom: 0; z-index: 56; margin: 0; max-width: none; background: #fff; border-top: 1px solid var(--mb-ram); padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); gap: 6px; box-shadow: 0 -6px 18px rgba(11, 42, 91, .15); }
+.mb-lasruta small { font-size: 13px; color: var(--mb-mut); }
+.mb-last .mb-larm-innehall { padding-bottom: 120px; }

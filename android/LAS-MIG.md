@@ -15,12 +15,41 @@ Appen byggs av GitHub (`.github/workflows/android.yml`) när något under `andro
 3. Öppna SuperTeach, tillåt meddelanden och tryck på **Hämta från GitHub** — appen har sitt eget lagringsutrymme,
    skilt från Chrome.
 
+## Inloggning med fingeravtryck (Del 292)
+
+Appen är låst när den öppnas och när den har legat i bakgrunden längre än en minut. Telefonens skärmlås (PIN eller
+mönster) fungerar som reserv, så att appen alltid går att öppna. En låst app visar bara lektionen som ett larm har
+öppnat — med initialer men utan namn.
+
+GitHub-inloggningen (token) ligger kvar i appen. Den tas bara bort när det har gått mer än sex månader mellan två
+inloggningar med fingeravtrycket. GitHub kan dessutom själv stänga en token: välj **No expiration** när den skapas,
+och tänk på att GitHub tar bort en token som inte har använts på ett år.
+
+## Uppdateringar (Del 292)
+
+Appen tittar själv efter en nyare version (högst var sjätte timme) och frågar innan den uppdaterar. Första gången ber
+Android om lov att låta SuperTeach installera appar. Webbappens innehåll uppdateras av sig självt.
+
+## Den fasta signeringsnyckeln — görs en gång
+
+Android installerar bara en uppdatering som är signerad med samma nyckel som den installerade appen. Utan en fast
+nyckel kan en uppdatering därför kräva att appen avinstalleras, och då försvinner inloggningen. Gör så här en gång,
+helst innan appen installeras första gången (kommandona står också i leveransen av Del 292):
+
+1. Skapa nyckeln med de tre PowerShell-kommandona. Den hamnar i `superteach-nyckel.p12` i din hemmapp — spara filen.
+2. Det sista kommandot lägger nyckeln som text i urklipp.
+3. Öppna repot på GitHub → **Settings → Secrets and variables → Actions → New repository secret**.
+   Namn: `ANDROID_NYCKEL`. Klistra in texten som värde och spara.
+4. Kör **Actions → Bygg Android-appen → Run workflow**.
+
+Nyckeln finns aldrig i repot — bara som hemlighet hos GitHub och som fil hos dig.
+
 ## Bra att veta
 
-- Appen signeras med en nyckel som GitHub sparar mellan byggena. Har inget byggts på länge görs en ny nyckel; då
-  vägrar telefonen uppdatera och appen måste avinstalleras först. Datan finns kvar på GitHub.
 - Under **Larm i mobilen** i Översikt står det om telefonen saknar någon rättighet som larmen behöver.
 - En liten klocksymbol visas i telefonens statusfält medan larm är ställda — så ser Android till att de går på minuten.
+- Saknas hemligheten `ANDROID_NYCKEL` signeras appen med en tillfällig nyckel som GitHub sparar i sin cache. Den kan
+  försvinna, och då måste appen avinstalleras före nästa uppdatering.
 
 ## Filerna
 
@@ -31,3 +60,5 @@ Appen byggs av GitHub (`.github/workflows/android.yml`) när något under `andro
 | `Larm` | Ställer, sparar och ställer om larmen |
 | `LarmMottagare` | Tar emot ett alarm: vibration, meddelande, låsskärm, lampa |
 | `StartMottagare` | Ställer om larmen efter en omstart |
+| `Inloggning` | Fingeravtrycket, låset och tiderna för de senaste inloggningarna |
+| `Uppdatering` | Tittar efter en ny version, frågar och installerar |

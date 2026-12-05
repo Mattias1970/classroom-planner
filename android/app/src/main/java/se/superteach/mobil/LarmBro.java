@@ -11,15 +11,41 @@ import android.webkit.JavascriptInterface;
  */
 final class LarmBro {
     private final Context c;
+    private final MainActivity huvud;
 
-    LarmBro(Context c) {
-        this.c = c.getApplicationContext();
+    LarmBro(MainActivity huvud) {
+        this.huvud = huvud;
+        this.c = huvud.getApplicationContext();
     }
 
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 1;
+        return 2;
+    }
+
+    /** Del 292 · Är appen upplåst med fingeravtrycket? */
+    @JavascriptInterface
+    public boolean arUpplast() {
+        return Inloggning.arUpplast();
+    }
+
+    /** Del 292 · Visar telefonens fråga om fingeravtryck. När inloggningen är klar skickas händelsen 'superteach-las' till sidan. */
+    @JavascriptInterface
+    public void lasUpp() {
+        huvud.runOnUiThread(() -> Inloggning.lasUpp(huvud));
+    }
+
+    /** Del 292 · Tiden för inloggningen före den senaste, i ms sedan 1970 som text ("0" = det finns ingen). */
+    @JavascriptInterface
+    public String foregaendeInloggning() {
+        return String.valueOf(Inloggning.foregaende(c));
+    }
+
+    /** Del 292 · Appens byggnummer. */
+    @JavascriptInterface
+    public int bygge() {
+        return Uppdatering.egenVersion(huvud);
     }
 
     /** Ersätter de ställda larmen med listan (JSON). Svarar med antalet ställda larm. */
