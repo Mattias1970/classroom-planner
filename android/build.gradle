@@ -1,0 +1,5 @@
+// Del 290 · SuperTeach för Android — ett skal runt webbappen som sköter larmen också när telefonen är låst.
+// Byggs av GitHub Actions (.github/workflows/android.yml); inget behöver installeras på datorn.
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

@@ -249,6 +249,42 @@ export function mobilLarm(pass: readonly MobilPass[], inst: MobilInstallningar):
   return ut.sort((a, b) => a.tid.localeCompare(b.tid) || a.typ.localeCompare(b.typ) || a.nyckel.localeCompare(b.nyckel));
 }
 
+/** Del 290 · Ett kommande larm med datum, rubrik och text — det Android-appen ställer som ett riktigt alarm i telefonen. */
+export interface MobilLarmPost {
+  nyckel: string;
+  typ: 'start' | 'slut';
+  datum: string;
+  /** Klockslaget då larmet går, 'HH:MM'. */
+  tid: string;
+  /** '8B Matematik börjar 10:50' — visas på låsskärmen, och bär därför aldrig elevnamn. */
+  rubrik: string;
+  /** Lektionens namn. */
+  text: string;
+}
+
+/** Så många dagar framåt larmen ställs i telefonen. */
+export const MOBIL_LARM_DAGAR = 7;
+
+/** Del 290 · Larmen från och med i dag och `dagar` dagar framåt, i tidsordning. */
+export function mobilLarmSchema(s: Struktur, skolarId: string, idag: string, inst: MobilInstallningar, dagar: number = MOBIL_LARM_DAGAR): MobilLarmPost[] {
+  const ut: MobilLarmPost[] = [];
+  const start = Date.UTC(Number(idag.slice(0, 4)), Number(idag.slice(5, 7)) - 1, Number(idag.slice(8, 10)));
+  for (let i = 0; i <= dagar; i++) {
+    const datum = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+    const pass = mobilDag(s, skolarId, datum, idag);
+    for (const l of mobilLarm(pass, inst)) {
+      const p = pass.find((x) => x.nyckel === l.passNyckel);
+      if (p === undefined) continue;
+      ut.push({
+        nyckel: l.nyckel, typ: l.typ, datum, tid: l.tid,
+        rubrik: l.typ === 'start' ? `${p.klassNamn} ${p.amnesNamn} börjar ${p.start}` : `${p.klassNamn} ${p.amnesNamn} slutar ${p.slut}`,
+        text: p.lektion,
+      });
+    }
+  }
+  return ut;
+}
+
 /**
  * Larmet som ska gå nu: det senaste vars klockslag har passerats de senaste `fonster` minuterna och som inte redan
  * har visats. Ett larm som missades med mer än så (appen var stängd) går inte i efterhand.

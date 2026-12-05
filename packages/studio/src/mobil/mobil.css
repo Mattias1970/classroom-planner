@@ -201,3 +201,5 @@
 .mb-trend-snittvarde { transition: opacity .3s ease; }
 .mb-trend-grupp.alla .mb-trend-snittvarde { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .mb-trend-elev, .mb-trend-initial, .mb-trend-snittvarde, .mb-trend-grupp .mb-trend-linje { transition: none; } .mb-svepval { animation: none; } }
+/* Del 290 · Det som saknas för larmen i Android-appen */
+.mb-varning { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #FFF3DC; color: #6B3A00; font-size: 13px; font-weight: 600; }

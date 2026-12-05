@@ -1,0 +1,111 @@
+package se.superteach.mobil;
+
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+
+/**
+ * Tar emot ett larm: telefonen vibrerar (som ett alarm, alltså också i tyst läge), ett meddelande visas och —
+ * när telefonen är låst eller vilar — öppnas appen ovanpå låsskärmen med lektionen. Lampan blinkar om det är valt.
+ */
+public class LarmMottagare extends BroadcastReceiver {
+    private static final long[] START = { 0, 400, 200, 400 };
+    private static final long[] SLUTAR = { 0, 200, 120, 200, 120, 200 };
+
+    @Override
+    public void onReceive(Context c, Intent intent) {
+        String nyckel = intent.getStringExtra(Larm.NYCKEL);
+        if (nyckel == null) nyckel = "";
+        String rubrik = intent.getStringExtra(Larm.RUBRIK);
+        String text = intent.getStringExtra(Larm.TEXT);
+        boolean slut = intent.getBooleanExtra(Larm.SLUT, false);
+        boolean blink = intent.getBooleanExtra(Larm.BLINK, false);
+
+        Larm.skapaKanal(c);
+        Larm.minns(c, nyckel);
+
+        Intent oppna = new Intent(c, MainActivity.class);
+        oppna.putExtra(Larm.NYCKEL, nyckel);
+        oppna.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, nyckel.hashCode(), oppna, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification meddelande = new Notification.Builder(c, Larm.KANAL)
+                .setSmallIcon(R.drawable.ikon_notis)
+                .setContentTitle(rubrik == null ? "Lektion" : rubrik)
+                .setContentText(text == null ? "" : text)
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setShowWhen(true)
+                .setWhen(System.currentTimeMillis())
+                .setTimeoutAfter(15 * 60 * 1000L)
+                .setContentIntent(pi)
+                .setFullScreenIntent(pi, true)
+                .build();
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) {
+            try {
+                nm.notify(nyckel.hashCode(), meddelande);
+            } catch (SecurityException e) {
+                // meddelanden är avstängda för appen — vibrationen går ändå
+            }
+        }
+
+        try {
+            Vibrator v = c.getSystemService(Vibrator.class);
+            if (v != null && v.hasVibrator()) {
+                AudioAttributes somAlarm = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
+                v.vibrate(VibrationEffect.createWaveform(slut ? SLUTAR : START, -1), somAlarm);
+            }
+        } catch (Exception e) {
+            // vibration saknas
+        }
+
+        if (blink) {
+            final PendingResult vantar = goAsync();
+            final Context app = c.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    blinka(app);
+                } finally {
+                    vantar.finish();
+                }
+            }).start();
+        }
+    }
+
+    /** Sex blinkar med kamerans lampa. Kräver ingen kamerabehörighet. */
+    private static void blinka(Context c) {
+        try {
+            CameraManager kameror = c.getSystemService(CameraManager.class);
+            if (kameror == null) return;
+            String lampa = null;
+            for (String id : kameror.getCameraIdList()) {
+                CameraCharacteristics egenskaper = kameror.getCameraCharacteristics(id);
+                Boolean harLampa = egenskaper.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer riktning = egenskaper.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(harLampa) && riktning != null && riktning == CameraCharacteristics.LENS_FACING_BACK) {
+                    lampa = id;
+                    break;
+                }
+            }
+            if (lampa == null) return;
+            for (int i = 0; i < 6; i++) {
+                kameror.setTorchMode(lampa, true);
+                Thread.sleep(250);
+                kameror.setTorchMode(lampa, false);
+                Thread.sleep(250);
+            }
+        } catch (Exception e) {
+            // lampan är upptagen eller saknas
+        }
+    }
+}

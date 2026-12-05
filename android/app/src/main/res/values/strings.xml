@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_namn">SuperTeach</string>
+    <string name="kanal_namn">Lektionslarm</string>
+    <string name="kanal_text">Larm före lektionens start och slut</string>
+</resources>

@@ -7,13 +7,14 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, allaRiskLarm, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilGruppTrend, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, allaRiskLarm, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
   type MobilGruppTrend, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
 import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
 import { Ikon } from '../v3/ikoner.js';
 import { blinkaLampa } from './lampa.js';
+import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import './mobil.css';
 
@@ -225,6 +226,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const [inst, setInstRa] = useState<MobilInstallningar>(() => mobilInstallningar(lasInstallning<unknown>('cp.mobil.larm', null)));
   const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
   const [visning, setVisning] = useState<Visning | null>(null);
+  /** Del 290 · Bron till Android-appen — null i en vanlig webbläsare. */
+  const bro = useMemo(() => androidBro(), []);
   /** Del 288 · Riskzonslarmen som larmar nu (inte de tystade), per klass och ämne, med initialer. */
   const riskGrupper = useMemo(() => {
     let larm: ReturnType<typeof allaRiskLarm> = [];
@@ -292,11 +295,38 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
     if (l === null) return;
     visade.current.nycklar = [...visade.current.nycklar, l.nyckel];
     sparaInstallning('cp.mobil.visade', visade.current);
-    vibrera(VIBRATION[l.typ]);
-    ljus(inst);
+    // I Android-appen har telefonens eget alarm redan vibrerat och blinkat (Del 290)
+    if (bro === null) { vibrera(VIBRATION[l.typ]); ljus(inst); }
     const p = pass.find((x) => x.nyckel === l.passNyckel);
     if (p !== undefined) setVisning({ pass: p, typ: l.typ, forhand: false });
   }, [larm, nu.datum, nu.tid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Del 290 · Android-appen: larmen för de närmaste dagarna ställs i telefonen, så att de går också när den är låst
+  useEffect(() => {
+    if (bro === null || skolarId === '') return;
+    try { bro.sattLarm(larmTillAndroid(mobilLarmSchema(s, skolarId, nu.datum, inst), inst.blinkLampa)); } catch { /* bron svarar inte */ }
+  }, [bro, s, skolarId, nu.datum, inst]);
+  // … och när ett alarm har gått och appen öppnas visas lektionen
+  const larmRef = useRef(larm); larmRef.current = larm;
+  const passRef = useRef(pass); passRef.current = pass;
+  useEffect(() => {
+    if (bro === null) return;
+    const hamta = () => {
+      let nyckel = '';
+      try { nyckel = bro.hamtaLarm(); } catch { return; }
+      if (nyckel === '') return;
+      const l = larmRef.current.find((x) => x.nyckel === nyckel);
+      const p = l === undefined ? undefined : passRef.current.find((x) => x.nyckel === l.passNyckel);
+      if (l === undefined || p === undefined) return;
+      if (!visade.current.nycklar.includes(l.nyckel)) { visade.current.nycklar = [...visade.current.nycklar, l.nyckel]; sparaInstallning('cp.mobil.visade', visade.current); }
+      setVisning({ pass: p, typ: l.typ, forhand: false });
+    };
+    const synlig = () => { if (document.visibilityState === 'visible') hamta(); };
+    hamta();
+    window.addEventListener('superteach-larm', hamta);
+    document.addEventListener('visibilitychange', synlig);
+    return () => { window.removeEventListener('superteach-larm', hamta); document.removeEventListener('visibilitychange', synlig); };
+  }, [bro]);
 
   // Skärmen hålls tänd så länge vyn är öppen (om webbläsaren kan)
   const [vakenStatus, setVakenStatus] = useState<'pa' | 'av' | 'saknas'>('av');
@@ -389,7 +419,14 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
           )}
           <section className="mb-kort" aria-label="Larm i mobilen">
             <h2>Larm i mobilen</h2>
-            <p className="mb-mut">Mobilen vibrerar och visar lektionen. Larmen går när appen är öppen på skärmen.</p>
+            {bro === null
+              ? <p className="mb-mut">Mobilen vibrerar och visar lektionen. Larmen går när appen är öppen på skärmen.</p>
+              : (
+                <div aria-label="Android-larm">
+                  <p className="mb-mut">Android-appen ställer larmen som alarm i telefonen. De går också när telefonen är låst, och lektionen öppnas på låsskärmen.</p>
+                  {androidSaknas(bro).map((x) => <p key={x} className="mb-varning">{x}</p>)}
+                </div>
+              )}
             <div className="mb-rad"><span>Före start</span><Minuter varde={inst.minStart} etikett="minuter före start" onByte={(v) => setInst({ minStart: v })} /><Brytare pa={inst.start} etikett="Larm före lektionens start" hjalp="Vibrera och visa lektionen före passets start" onByte={(v) => setInst({ start: v })} /></div>
             <div className="mb-rad"><span>Före slut</span><Minuter varde={inst.minSlut} etikett="minuter före slut" onByte={(v) => setInst({ minSlut: v })} /><Brytare pa={inst.slut} etikett="Larm före lektionens slut" hjalp="Vibrera och visa det som är kvar före passets slut" onByte={(v) => setInst({ slut: v })} /></div>
             <div className="mb-rad"><span>Visa tavlan (BAM) vid larm</span><Brytare pa={inst.visaTavla} etikett="Visa tavlan vid larm" hjalp="Visa lektionens delar med klockslag när larmet går" onByte={(v) => setInst({ visaTavla: v })} /></div>
