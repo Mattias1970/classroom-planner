@@ -209,6 +209,9 @@ export function slaIhopElever(s: Struktur, franId: string, tillId: string): Samm
     ...(s.sittplatser !== undefined ? {
       sittplatser: s.sittplatser.map((x) => ({ ...x, platser: x.platser.map((p) => (p.elevId === franId ? { ...p, elevId: tillId } : p)) })),
     } : {}),
+    // Del 288 · anpassningar och tystade larm följer med eleven
+    ...(s.anpassningar !== undefined ? { anpassningar: s.anpassningar.map((x) => (x.elevId === franId ? { ...x, elevId: tillId } : x)) } : {}),
+    ...(s.riskTystnader !== undefined ? { riskTystnader: s.riskTystnader.filter((x) => x.elevId !== franId || !s.riskTystnader!.some((y) => y.elevId === tillId && y.amneId === x.amneId)).map((x) => (x.elevId === franId ? { ...x, elevId: tillId } : x)) } : {}),
   };
   return { s: ut, flyttade, dubbletter };
 }

@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, allaRiskLarm, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
   type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
@@ -225,6 +225,14 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const [inst, setInstRa] = useState<MobilInstallningar>(() => mobilInstallningar(lasInstallning<unknown>('cp.mobil.larm', null)));
   const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
   const [visning, setVisning] = useState<Visning | null>(null);
+  /** Del 288 · Riskzonslarmen som larmar nu (inte de tystade), per klass och ämne, med initialer. */
+  const riskGrupper = useMemo(() => {
+    let larm: ReturnType<typeof allaRiskLarm> = [];
+    try { larm = allaRiskLarm(s, nu.datum).filter((l) => l.lage !== 'tystad'); } catch { larm = []; }
+    const per = new Map<string, typeof larm>();
+    for (const l of larm) per.set(`${l.klassNamn} ${l.amnesNamn}`, [...(per.get(`${l.klassNamn} ${l.amnesNamn}`) ?? []), l]);
+    return { antal: larm.length, igen: larm.filter((l) => l.lage === 'igen').length, grupper: [...per.entries()].map(([plats, xs]) => { const korta = unikaInitialer(xs.map((l) => l.namn)); return { plats, elever: xs.map((l, i) => ({ elevId: l.elevId, namn: l.namn, initialer: korta[i], igen: l.lage === 'igen' })) }; }) };
+  }, [s, nu.datum]);
   /** Del 286 · Klassens trendkurvor för det visade passets ämne — hålls ”Läxförhör” eller ”Exit ticket” på tavlan visas kurvan. */
   const passTrend = useMemo(() => {
     const p = visning?.pass;
@@ -360,6 +368,21 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
             <section className="mb-kort" aria-label="Nästa lektion"><h2>{pass.length === 0 ? 'Inga lektioner i dag' : 'Dagens lektioner är slut'}</h2><p className="mb-mut">{pass.length === 0 ? 'Schemat har inga pass den här dagen.' : `${pass.length} pass i dag.`}</p></section>
           )}
 
+          {riskGrupper.antal > 0 && (
+            <section className="mb-startstod" aria-label="Anpassning behövs">
+              <b>Anpassning behövs</b>
+              <small>{riskGrupper.antal} {riskGrupper.antal === 1 ? 'larm' : 'larm'} om elever i riskzonen{riskGrupper.igen > 0 ? ` · ${riskGrupper.igen} går igen utan förbättring` : ''}</small>
+              {riskGrupper.grupper.map((g) => (
+                <div className="mb-riskgrupp" key={g.plats}>
+                  <small>{g.plats}</small>
+                  {inst.visaNamn
+                    ? <ul className="mb-initialer" aria-label={`Riskzonslarm i ${g.plats}`}>{g.elever.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul>
+                    : <p>{g.elever.length} {g.elever.length === 1 ? 'elev' : 'elever'}</p>}
+                </div>
+              ))}
+              <small className="mb-startstod-hjalp">Anpassningar läggs in i elevkortet på datorn. Där går larmet också att tysta.</small>
+            </section>
+          )}
           <section className="mb-kort" aria-label="Larm i mobilen">
             <h2>Larm i mobilen</h2>
             <p className="mb-mut">Mobilen vibrerar och visar lektionen. Larmen går när appen är öppen på skärmen.</p>

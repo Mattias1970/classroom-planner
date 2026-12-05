@@ -62,3 +62,4 @@ export * from './domain/planeringsgrupp.js';
 export * from './domain/anonymt.js';
 export * from './domain/mobil.js';
 export * from './domain/studiostod.js';
+export * from './domain/anpassning.js';

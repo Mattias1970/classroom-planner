@@ -1659,3 +1659,26 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .studiostod-ny { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .studiostod-elever { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .studiostod-elev { white-space: nowrap; }
+
+/* Del 288 · Riskzonslarm och anpassningar */
+.risklarm { border: 1px solid #d9534f; background: #fdecea; border-radius: 8px; padding: 4px 10px; margin: 6px 0 10px; }
+.risklarm.lugn { border-color: #cfd6e0; background: #f4f6f9; }
+.risklarm.oppen { padding-bottom: 8px; }
+.risklarm-huvud { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 30px; }
+.risklarm-vaxla { background: none; border: 0; padding: 2px 4px; font: inherit; cursor: pointer; color: inherit; }
+.risklarm-vaxla:hover b { text-decoration: underline; }
+.risklarm-bricka { background: #f8d0cc; border: 1px solid #e08a84; border-radius: 999px; padding: 0 9px; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.risklarm-bricka.igen { background: #d9534f; border-color: #b52b27; color: #fff; font-weight: 600; }
+.risklarm-bricka.tyst { background: #eef1f5; border-color: #cfd6e0; }
+.risklarm-lista { list-style: none; margin: 6px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.risklarm-rad { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff; border: 1px solid #ecd0cd; border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.risklarm-rad.tystad { border-color: #dde2ea; color: #4d5868; }
+.risklarm-rad.igen { border-color: #d9534f; }
+.risklarm-text { flex: 1 1 320px; min-width: 0; }
+.risklarm-knappar { display: flex; gap: 6px; flex-wrap: wrap; }
+.risklarm-marke { background: #d9534f; color: #fff; border-radius: 4px; padding: 0 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+.ek-anp-lista { margin: 4px 0 6px; padding-left: 18px; }
+.ek-anp-lista li.avslutad { color: #6b7686; }
+.ek-anp-ny label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #55606e; }
+.ek-anp-ny .ek-anp-text { flex: 1 1 320px; }
+.ek-anp-ny textarea { font: inherit; padding: 4px 6px; resize: vertical; }

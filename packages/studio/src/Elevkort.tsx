@@ -10,6 +10,7 @@ import {
   bytElevNamn, slaIhopElever, vandNamnordning, elevIKlassen, elevkort, giltigEpost, laggTillVardnadshavare, sattElevStatus, taBortVardnadshavare, vardnadshavareMailto,
   type ElevkortSerie, type ResultatKalla, type Struktur,
 } from '@planner/kernel';
+import { AnpassningarPanel } from './RiskLarm.js';
 import { lasStruktur } from './store.js';
 
 const FARG: Record<ResultatKalla, string> = {
@@ -158,6 +159,9 @@ export function Elevkort({ s, elevId, amneId, kor, onTillbaka }: {
           </section>
         ))}
       </div>
+
+      {/* ── Del 288 · Anpassningar och elevens riskzonslarm ── */}
+      <AnpassningarPanel s={s} elevId={elev.id} {...(amneId !== undefined ? { amneId } : {})} kor={kor} />
 
       {/* ── Vårdnadshavare ── */}
       <section className="ek-vh">

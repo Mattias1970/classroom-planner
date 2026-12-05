@@ -9,6 +9,7 @@ import { Fragment, createContext, useCallback, useContext, useLayoutEffect, useM
 import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import {
+  allaRiskLarm,
   NO_TK, NO_TK_AMNEN, STANDARD_AMNEN, amneBakgrund, amneVidKlassbyte, anonymText, anonymisera, avklaradeLektioner, sorteraKlasser, antalSlots, arbetsNivaer, arHalvklass,
   begreppsRum, delaHalvklassPass, delkapitelUrAvsnitt, foreslagnaRum, hamtaLektionsplan,
   effektivaNivaer, kombineraHalvklassPass, slaIhopSchema, tolkaSchemaPdf,
@@ -61,6 +62,7 @@ import { DigiExamImport } from './DigiExamImport.js';
 import { TeamsImport } from './TeamsImport.js';
 import { Utvecklingssamtal } from './Utvecklingssamtal.js';
 import { VeckorapportLarm, Veckorapporter, nuSvensk } from './Veckorapporter.js';
+import { RiskLarmBand } from './RiskLarm.js';
 import { DigiExamLarmPanel } from './ProvLarm.js';
 import { Elevkort } from './Elevkort.js';
 import { ProvlappPanel } from './Provlapp.js';
@@ -266,6 +268,9 @@ export function App() {
       oppnaImport={(klassId, amneId) => { setFilter((f) => ({ ...f, klassId, amneId })); setVy({ typ: 'resultat' }); setHuvudvy('superteach'); }}
       oppnaDatarepo={() => { setVy({ typ: 'datarepo' }); setHuvudvy('struktur'); setVald({ typ: 'github' }); }} />
   );
+  // Del 288 · Riskzonslarm: elever i riskzonen som behöver en anpassning, och larm som går igen
+  const riskLarmLista = useMemo(() => { try { return allaRiskLarm(s, nuSvensk().datum); } catch { return []; } }, [s]);
+  const [oppnaKort, setOppnaKort] = useState<{ elevId: string; n: number } | undefined>(undefined);
   // Notiser: förväntade prov utan resultat i vald klass (samma varning som i SuperTeach)
   const notiser = useMemo(() => {
     const idag = new Date().toISOString().slice(0, 10);
@@ -281,8 +286,10 @@ export function App() {
     const larm = veckorapportLarm(s, nuSvensk());
     for (const v of larm.saknade) ut.unshift({ text: `Veckorapport ${veckaText(v)} är dags`, onKlick: () => setVy({ typ: 'elever' }) });
     for (const r of larm.oklara) ut.unshift({ text: `Veckorapport ${veckaText(r)}: ${r.todo.filter((t) => !t.klar).length} punkter kvar att göra`, onKlick: () => setVy({ typ: 'elever' }) });
+    const larmar = riskLarmLista.filter((l) => l.lage !== 'tystad').length;
+    if (larmar > 0) ut.unshift({ text: `Riskzon: ${larmar} larm om anpassning`, onKlick: () => setVy({ typ: 'elever' }) });
     return ut.slice(0, 8);
-  }, [s, filter.klassId]);
+  }, [s, filter.klassId, riskLarmLista]);
 
   if (lage.mobil) {
     return (
@@ -325,6 +332,7 @@ export function App() {
           <QuizVakt s={s} kor={kor} />
           {arkivBevakning}
           {vy.typ !== 'elever' && <VeckorapportLarm s={s} kor={kor} onOppna={() => setVy({ typ: 'elever' })} />}
+          <RiskLarmBand larm={riskLarmLista} kor={kor} onOppna={(l) => { setFilter((f) => ({ ...f, klassId: l.klassId, amneId: l.amneId })); setVy({ typ: 'elever' }); setOppnaKort({ elevId: l.elevId, n: Date.now() }); }} />
           {vy.typ === 'oversikt' && <Oversikt s={s} filter={filter} setVy={setVy} struktur={struktur} lasaret={<Lasaret s={s} skolarId={filter.skolarId} kor={kor} />} vikarie={<VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} />} />}
           {vy.typ === 'planering' && (
             <div className="v3-sida-innehall">
@@ -340,7 +348,7 @@ export function App() {
           {vy.typ === 'kalender' && <Kort rubrik="Kalender" hoger={<span className="rad" style={{ gap: 8 }}><VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} /><button className="v3-lank" onClick={() => setVy({ typ: 'planering' })}>Planering →</button></span>}><KalenderVy s={s} kor={kor} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} onOppnaLektion={(amneId, i) => { setLektionsHopp({ amneId, i, n: Date.now() }); setVy({ typ: 'planering' }); }} /></Kort>}
           {vy.typ === 'classroom' && <Classroom s={s} filter={filter} setVy={setVy} />}
           {vy.typ === 'resultat' && <SuperTeachVy s={s} kor={kor} meddela={setMsg} klassIdIn={filter.klassId} amneIdIn={filter.amneId} periodIn={filter.periodText} sokIn={filter.sok} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}
-          {vy.typ === 'elever' && <RapportVy s={s} kor={kor} meddela={setMsg} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} />}
+          {vy.typ === 'elever' && <RapportVy s={s} kor={kor} meddela={setMsg} kontext={filter} onKontext={(k) => setFilter((f) => ({ ...f, ...k }))} {...(oppnaKort !== undefined ? { oppnaKort } : {})} />}
           {vy.typ === 'foraldrakontakt' && <Foraldrakontakt s={s} filter={filter} setVy={setVy} />}
           {vy.typ === 'datarepo' && <Datarepo s={verklig} spara={spara} kor={kor} meddela={setMsg} />}
           {vy.typ === 'bam' && (
@@ -397,10 +405,11 @@ export function App() {
       <QuizVakt s={s} kor={kor} />
       {arkivBevakning}
       {huvudvy !== 'rapporter' && <VeckorapportLarm s={s} kor={kor} onOppna={() => setHuvudvy('rapporter')} />}
+      <RiskLarmBand larm={riskLarmLista} kor={kor} onOppna={(l) => { setHuvudvy('rapporter'); setOppnaKort({ elevId: l.elevId, n: Date.now() }); }} />
       {huvudvy === 'kalender' || huvudvy === 'superteach' || huvudvy === 'rapporter' ? (
         <main className="panel full">
           {msg && <p className="status">{msg}</p>}
-          {huvudvy === 'rapporter' && <RapportVy s={s} kor={kor} meddela={setMsg} />}
+          {huvudvy === 'rapporter' && <RapportVy s={s} kor={kor} meddela={setMsg} {...(oppnaKort !== undefined ? { oppnaKort } : {})} />}
           {huvudvy === 'superteach' && <SuperTeachVy s={s} kor={kor} klassIdIn={filter.klassId} amneIdIn={filter.amneId} />}
           {huvudvy === 'kalender' && <KalenderVy s={s} kor={kor} onOppnaLektion={(amneId, i) => { setLektionsHopp({ amneId, i, n: Date.now() }); setHuvudvy('planering'); }} />}
         </main>
@@ -6030,13 +6039,15 @@ interface RapportVyProps {
   s: Struktur; kor: (fn: () => Struktur, m: string) => void; meddela: (m: string) => void;
   /** Del 201: topplistens klass/ämne/period/sök styr vyn, och vyns egna val rapporteras tillbaka. */
   kontext?: Filter; onKontext?: (k: KontextPatch) => void;
+  /** Del 288 · Öppna en elevs elevkort (från riskzonslarmet). `n` ändras för varje tryck. */
+  oppnaKort?: { elevId: string; n: number };
 }
 /** Del 256 · Utan klasser visas bara beskedet — se SuperTeachVy (annars blir sidan vit när datan kommer). */
 function RapportVy(p: RapportVyProps) {
   if (p.s.klasser.length === 0) return <div className="card"><h2>📄 Rapporter</h2><p className="muted">Skapa klasser och elever under 🗂 Struktur först.</p></div>;
   return <RapportVyMedKlass {...p} />;
 }
-function RapportVyMedKlass({ s, kor, meddela, kontext, onKontext }: RapportVyProps) {
+function RapportVyMedKlass({ s, kor, meddela, kontext, onKontext, oppnaKort }: RapportVyProps) {
   const [design, setDesign] = useState(false);
   const [vecko, setVecko] = useState(false);
   const [mallAlla, setMallAlla] = useState<string | null>(null);
@@ -6056,6 +6067,7 @@ function RapportVyMedKlass({ s, kor, meddela, kontext, onKontext }: RapportVyPro
   // Del 154: elevkortet — eget läge, öppnas från listan (även för elever som inte ingår i klassen)
   const [kortElev, setKortElev] = useState('');
   const [samtal, setSamtal] = useState(false);   // Del 164
+  useEffect(() => { if (oppnaKort !== undefined && s.elever.some((e) => e.id === oppnaKort.elevId)) { setSamtal(false); setKortElev(oppnaKort.elevId); } }, [oppnaKort?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [visaSlutade, setVisaSlutade] = useState(false);
   const [sok, setSokRaw] = useState(kontext?.sok ?? '');
   const setSok = (v: string) => { setSokRaw(v); onKontext?.({ sok: v }); };

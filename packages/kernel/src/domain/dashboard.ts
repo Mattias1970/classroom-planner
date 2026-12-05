@@ -381,6 +381,22 @@ export const KLUSTER_NAMN: Record<Kluster, string> = { stigande: 'Stigande', sta
 export interface KlusterGrupp { kluster: Kluster; elever: Elev[]; serie: number[]; }
 
 /**
+ * Del 288 · Resultatgruppen för en elevs kurva — samma regel som `trendKluster` använder, utbruten så att
+ * riskzonens historik (anpassning.ts) räknar på exakt samma sätt. `k` = elevens resultat i procent i
+ * tidsordning, `lax` = läxförhören, `grans` = lägsta kravet i urvalet (annars 60).
+ */
+export function klusterFor(k: readonly number[], lax: readonly number[], grans: number): Kluster {
+  const laxKrav = kravFor('socrative-laxforhor') ?? 90;
+  const m = snitt([...k]) ?? 0;
+  const hopp = k.slice(1).map((v, i) => Math.abs(v - k[i]));
+  const laxStark = lax.length >= 2 && lax[lax.length - 1] >= laxKrav && trendFor([...lax]) !== 'ned';
+  return laxStark ? (trendFor([...k]) === 'upp' || trendFor([...lax]) === 'upp' ? 'stigande' : 'stabil')
+    : m < grans ? 'riskzon'
+      : hopp.length >= 2 && (snitt(hopp) ?? 0) > 25 ? 'ojamn'
+        : trendFor([...k]) === 'upp' ? 'stigande' : 'stabil';
+}
+
+/**
  * Delar in elever efter hur de trendar: Riskzon = snitt under lägsta krav
  * i urvalet (annars < 60 %), Ojämn = stora kast mellan tillfällen,
  * Stigande = trend upp, annars Stabil. `serie` = klustrets snitt per tillfälle.
@@ -393,19 +409,12 @@ export function trendKluster(s: Struktur, f: DashboardFilter): KlusterGrupp[] {
   const kurvor = new Map<string, number[]>();
   // Läxförhören är aggregerande (4.1 testas av i alla senare förhör), så en elev som
   // ligger ≥ 90 % och stiger har visat att den kan allt hittills — aldrig riskzon.
-  const laxKrav = kravFor('socrative-laxforhor') ?? 90;
   for (const elev of sokElever(s, f.klassId, '')) {
     const k = elevKurva(s, elev.id, f).map((p) => p.procent);
     if (k.length === 0) continue;
     kurvor.set(elev.id, k);
-    const m = snitt(k) ?? 0;
-    const hopp = k.slice(1).map((v, i) => Math.abs(v - k[i]));
     const lax = elevKurva(s, elev.id, { ...f, kallor: ['socrative-laxforhor'] }).map((p) => p.procent);
-    const laxStark = lax.length >= 2 && lax[lax.length - 1] >= laxKrav && trendFor(lax) !== 'ned';
-    const kluster: Kluster = laxStark ? (trendFor(k) === 'upp' || trendFor(lax) === 'upp' ? 'stigande' : 'stabil')
-      : m < grans ? 'riskzon'
-        : hopp.length >= 2 && (snitt(hopp) ?? 0) > 25 ? 'ojamn'
-          : trendFor(k) === 'upp' ? 'stigande' : 'stabil';
+    const kluster = klusterFor(k, lax, grans);
     per.get(kluster)!.push(elev);
   }
   return (['stigande', 'stabil', 'riskzon', 'ojamn'] as Kluster[]).map((kluster) => {

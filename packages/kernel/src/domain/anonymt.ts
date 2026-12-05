@@ -48,7 +48,7 @@ const ANONYMA = new WeakMap<Struktur, Struktur>();
 const SAMLINGAR = new WeakMap<object, { n: Nyckel; anon: unknown }>();
 
 /** Samlingarna där lärarens egna texter kan nämna elever vid namn. */
-const TEXTSAMLINGAR = ['sittplatser', 'samtalsArkiv', 'samtalsUtvarderingar', 'veckorapporter', 'vikarieTexter', 'lektionsplaner', 'gruppLektioner', 'planeringsGrupper', 'studioStod'] as const;
+const TEXTSAMLINGAR = ['sittplatser', 'samtalsArkiv', 'samtalsUtvarderingar', 'veckorapporter', 'vikarieTexter', 'lektionsplaner', 'gruppLektioner', 'planeringsGrupper', 'studioStod', 'anpassningar'] as const;
 
 const TOKEN = String.raw`Elev (?:\d+|[A-Z]{1,3})|(?:vh\d+\.)?elev\d+@anonym\.invalid`;
 const FORE = String.raw`(?<![\p{L}\p{N}])`;
