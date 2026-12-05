@@ -29,8 +29,14 @@ export interface MobilInstallningar {
   visaNamn: boolean;
   /** Håll skärmen tänd så länge mobilvyn är öppen. */
   vaken: boolean;
+  /** Del 282 · Blinka med skärmen när larmet går. */
+  blinkSkarm: boolean;
+  /** Del 282 · Blinka med telefonens lampa (kameralampan) när larmet går. */
+  blinkLampa: boolean;
 }
-export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true };
+export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false };
+/** Del 282 · Ljusblinkningen: sex blinkningar, två i sekunden — under gränsen tre i sekunden för blinkande ljus (WCAG 2.3.1). */
+export const MOBIL_BLINK = { antal: 6, pa: 250, av: 250 } as const;
 export const MOBIL_MIN_MINUTER = 1;
 export const MOBIL_MAX_MINUTER = 30;
 
@@ -39,7 +45,7 @@ export function mobilInstallningar(v: unknown): MobilInstallningar {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<Record<keyof MobilInstallningar, unknown>>;
   const bool = (k: keyof MobilInstallningar) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (MOBIL_STANDARD[k] as boolean));
   const min = (k: 'minStart' | 'minSlut') => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.max(MOBIL_MIN_MINUTER, Math.min(MOBIL_MAX_MINUTER, Math.round(o[k] as number))) : MOBIL_STANDARD[k]);
-  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken') };
+  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken'), blinkSkarm: bool('blinkSkarm'), blinkLampa: bool('blinkLampa') };
 }
 
 // ── Dagens pass ──────────────────────────────────────────────────────────────────────────────────────────

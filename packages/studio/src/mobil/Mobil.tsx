@@ -7,12 +7,13 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, sorteraKlasser,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, sorteraKlasser,
   type MobilInstallningar, type MobilPass, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
 import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
 import { Ikon } from '../v3/ikoner.js';
+import { blinkaLampa } from './lampa.js';
 import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'resultat';
@@ -140,6 +141,17 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
   const [visning, setVisning] = useState<Visning | null>(null);
   const [besked, setBesked] = useState('');
+  // Del 282 · ljusblinkningen: skärmen blinkar så länge `blink` är satt (ett nytt nummer per larm)
+  const [blink, setBlink] = useState(0);
+  const ljus = useCallback((i: MobilInstallningar) => {
+    if (i.blinkSkarm) setBlink((n) => n + 1);
+    if (i.blinkLampa) void blinkaLampa();
+  }, []);
+  useEffect(() => {
+    if (blink === 0) return undefined;
+    const t = window.setTimeout(() => setBlink(0), MOBIL_BLINK.antal * (MOBIL_BLINK.pa + MOBIL_BLINK.av) + 100);
+    return () => window.clearTimeout(t);
+  }, [blink]);
   const visade = useRef<{ datum: string; nycklar: string[] }>({ datum: '', nycklar: [] });
 
   const skolarId = (s.skolar.find((la) => la.start <= nu.datum && nu.datum <= la.slut) ?? s.skolar[0])?.id ?? '';
@@ -167,8 +179,9 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
     visade.current.nycklar = [...visade.current.nycklar, l.nyckel];
     sparaInstallning('cp.mobil.visade', visade.current);
     vibrera(VIBRATION[l.typ]);
+    ljus(inst);
     setVisning({ passNyckel: l.passNyckel, typ: l.typ });
-  }, [larm, nu.datum, nu.tid]);
+  }, [larm, nu.datum, nu.tid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Skärmen hålls tänd så länge vyn är öppen (om webbläsaren kan)
   const [vakenStatus, setVakenStatus] = useState<'pa' | 'av' | 'saknas'>('av');
@@ -187,10 +200,11 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const testaLarm = useCallback(() => {
     const p = nasta ?? pass[0];
     const vibrerade = vibrera(VIBRATION.start);
+    ljus(inst);
     setBesked(vibrerade ? '' : 'Den här webbläsaren vibrerade inte — larmet visas ändå på skärmen.');
     if (p === undefined) { setBesked(`Inga pass i dag att visa.${vibrerade ? '' : ' Webbläsaren vibrerade inte.'}`); return; }
     setVisning({ passNyckel: p.nyckel, typ: 'start' });
-  }, [nasta, pass]);
+  }, [nasta, pass, inst, ljus]);
 
   // ── Resultat: klass och ämne ──
   const klasser = useMemo(() => sorteraKlasser(s.klasser), [s.klasser]);
@@ -205,6 +219,16 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const visat = visning === null ? undefined : pass.find((p) => p.nyckel === visning.passNyckel);
   const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
   const skarm = typeof window !== 'undefined' ? `${window.innerWidth} × ${window.innerHeight}` : '';
+  // Lampan nås genom kameran: när reglaget slås på frågar webbläsaren om lov och lampan blinkar två gånger som prov
+  const bytLampa = (pa: boolean) => {
+    setInst({ blinkLampa: pa });
+    if (!pa) return;
+    void blinkaLampa(2).then((r) => {
+      if (r === 'ok') { setBesked(''); return; }
+      setInst({ blinkLampa: false });
+      setBesked(r === 'nekad' ? 'Lampan nås genom kameran, och webbläsaren fick inte använda den. Tillåt kameran för sidan och slå på reglaget igen.' : 'Den här webbläsaren når inte telefonens lampa. Skärmen kan blinka i stället.');
+    });
+  };
 
   return (
     <div className="mb" data-flik={flik}>
@@ -233,6 +257,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
             <div className="mb-rad"><span>Före slut</span><Minuter varde={inst.minSlut} etikett="minuter före slut" onByte={(v) => setInst({ minSlut: v })} /><Brytare pa={inst.slut} etikett="Larm före lektionens slut" hjalp="Vibrera och visa det som är kvar före passets slut" onByte={(v) => setInst({ slut: v })} /></div>
             <div className="mb-rad"><span>Visa tavlan (BAM) vid larm</span><Brytare pa={inst.visaTavla} etikett="Visa tavlan vid larm" hjalp="Visa lektionens delar med klockslag när larmet går" onByte={(v) => setInst({ visaTavla: v })} /></div>
             <div className="mb-rad"><span>Visa namn på startstöd</span><Brytare pa={inst.visaNamn} etikett="Visa namn på startstöd" hjalp="Av: bara antalet elever visas, om skärmen syns för eleverna" onByte={(v) => setInst({ visaNamn: v })} /></div>
+            <div className="mb-rad"><span>Blinka med skärmen vid larm</span><Brytare pa={inst.blinkSkarm} etikett="Blinka med skärmen vid larm" hjalp="Skärmen blinkar ljust sex gånger när larmet går — två blinkningar i sekunden" onByte={(v) => { setInst({ blinkSkarm: v }); if (v) setBlink((n) => n + 1); }} /></div>
+            <div className="mb-rad"><span>Blinka med lampan vid larm</span><Brytare pa={inst.blinkLampa} etikett="Blinka med lampan vid larm" hjalp="Telefonens lampa blinkar sex gånger när larmet går. Lampan nås genom kameran — webbläsaren frågar om lov första gången, och ingen bild tas" onByte={bytLampa} /></div>
             <div className="mb-rad"><span>Skärmen tänd när appen är öppen</span><Brytare pa={inst.vaken} etikett="Skärmen tänd när appen är öppen" hjalp="Håller skärmen tänd så att larmen kan gå — drar mer batteri" onByte={(v) => setInst({ vaken: v })} /></div>
             <p className="mb-mut" aria-label="Skärmens status">{vakenStatus === 'pa' ? 'Skärmen hålls tänd.' : vakenStatus === 'saknas' ? 'Den här webbläsaren kan inte hålla skärmen tänd.' : inst.vaken ? 'Skärmen hålls tänd när appen syns.' : 'Skärmen släcks som vanligt — då går inga larm.'}</p>
             <button type="button" className="mb-knapp sek" title="Vibrera och visa larmet för nästa pass, för att prova" onClick={testaLarm}>Testa larmet</button>
@@ -307,6 +333,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
         <button type="button" aria-current={flik === 'resultat' ? 'page' : undefined} title="Resultat per klass och ämne" onClick={() => setFlik('resultat')}><Ikon.staplar storlek={22} /><span>Resultat</span></button>
       </nav>
 
+      {blink !== 0 && <div key={blink} className="mb-blink" aria-hidden="true" style={{ animationDuration: `${MOBIL_BLINK.pa + MOBIL_BLINK.av}ms`, animationIterationCount: MOBIL_BLINK.antal }} />}
       {visning !== null && visat !== undefined && (
         <Larmvy pass={visat} typ={visning.typ} nu={nu.tid} inst={inst} nasta={pass.find((p) => p.start >= visat.slut) ?? null}
           onKlar={() => { setVisning(null); setFlik('idag'); }}

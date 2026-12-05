@@ -80,7 +80,8 @@ describe('Del 281 · Översikt', () => {
     // Alla reglage har hjälptext och är minst 44 punkter i stilmallen (klassen mb-brytare)
     const brytare = [...div.querySelectorAll('.mb-brytare')] as HTMLButtonElement[];
     expect(brytare.map((b) => `${b.getAttribute('aria-label')}: ${b.getAttribute('aria-checked')}`)).toEqual([
-      'Larm före lektionens start: true', 'Larm före lektionens slut: true', 'Visa tavlan vid larm: true', 'Visa namn på startstöd: true', 'Skärmen tänd när appen är öppen: true',
+      'Larm före lektionens start: true', 'Larm före lektionens slut: true', 'Visa tavlan vid larm: true', 'Visa namn på startstöd: true',
+      'Blinka med skärmen vid larm: false', 'Blinka med lampan vid larm: false', 'Skärmen tänd när appen är öppen: true',
     ]);
     expect(brytare.every((b) => b.title !== '')).toBe(true);
     // Tio minuter före start

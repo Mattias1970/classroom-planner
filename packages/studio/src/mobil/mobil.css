@@ -115,3 +115,7 @@
 .mb-moln .gh-knapp { min-height: 44px; flex: 1 1 140px; white-space: normal; font-size: 15px; font-weight: 700; border-radius: 12px; }
 .mb-moln .gh-knapp:first-child, .mb-moln .gh-versioner { display: none; }
 .mb-moln .gh-status { white-space: normal; text-align: left; font-size: 13px; }
+
+/* Del 282 · Ljusblinkningen: hela skärmen blinkar vitt över allt annat — tar inte emot tryck */
+.mb-blink { position: fixed; inset: 0; z-index: 70; background: #fff; pointer-events: none; opacity: 0; animation-name: mb-blink; animation-timing-function: steps(1, end); animation-fill-mode: forwards; }
+@keyframes mb-blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
