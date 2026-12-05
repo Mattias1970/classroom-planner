@@ -59,6 +59,8 @@ export interface MobilGrupp {
   extra: string | null;
   /** Gruppens egna tider — bara när gruppen har en egen BAM (annars följer den klassens). */
   tider: string[] | null;
+  /** Del 284 · Eleverna i gruppen som har passet, med initialerna som visas först. */
+  elever: Array<{ elevId: string; namn: string; initialer: string }>;
 }
 export interface MobilPass {
   /** 'datum|ämne|start|grupp' — larmens och visningens nyckel. */
@@ -126,11 +128,15 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   // Startstödet gäller ämnet, också när passet saknar planering
   const klasser = new Set(h.klassIds ?? [h.klassId]);
   const risk = new Set([...klasser].flatMap((k) => eleverIResultatgrupp(s, k, 'riskzon', amne.id)));
-  const stod = s.elever
-    .filter((e) => risk.has(e.id) && elevIKlassen(e, h.datum) && (h.grupp === undefined || e.grupp === h.grupp))
-    .map((e) => ({ elevId: e.id, namn: e.namn })).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
-  const korta = unikaInitialer(stod.map((e) => e.namn));
-  const startstod = stod.map((e, i) => ({ ...e, initialer: korta[i] }));
+  const harPasset = (e: { startDatum?: string; slutDatum?: string; aktiv?: boolean; grupp?: string }) => elevIKlassen(e, h.datum) && (h.grupp === undefined || e.grupp === h.grupp);
+  const ordnade = <T extends { namn: string }>(xs: T[]) => xs.sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+  const stod = ordnade(s.elever.filter((e) => risk.has(e.id) && harPasset(e)).map((e) => ({ elevId: e.id, namn: e.namn })));
+  // Initialerna är olika för alla elever som visas på passet — i startstödet och i grupperna (Del 284)
+  const gruppElever = amnetsGrupper(s, amne.id).map((g) => ({ g, elever: ordnade(gruppensElever(s, g, amne.id).filter(harPasset).map((e) => ({ elevId: e.id, namn: e.namn }))) }));
+  const visade = new Map([...stod, ...gruppElever.flatMap((x) => x.elever)].map((e) => [e.elevId, e.namn]));
+  const korta = new Map(unikaInitialer([...visade.values()]).map((k, i) => [[...visade.keys()][i], k]));
+  const medInitialer = (xs: Array<{ elevId: string; namn: string }>) => xs.map((e) => ({ ...e, initialer: korta.get(e.elevId) ?? initialer(e.namn) }));
+  const startstod = medInitialer(stod);
   const bok = s.bocker.find((b) => b.id === amne.bokId);
   const ap = amnesPlanFor(s, amne.id, idag, false);
   const plan = ap === null ? [] : h.grupp === 'B' ? ap.b : ap.a;
@@ -148,12 +154,12 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   const arbete = ([1, 2, 3] as const).filter((i) => har(uppgift(i))).map((i) => `${etikett(i)} ${uppgift(i).trim()}`).join(' · ');
   const radNyckel = r.nyckel ?? `i:${h.lektionsIndex!}`;
   const grupper: MobilGrupp[] = [];
-  for (const g of amnetsGrupper(s, amne.id)) {
-    const antal = gruppensElever(s, g, amne.id).filter((e) => elevIKlassen(e, h.datum) && (h.grupp === undefined || e.grupp === h.grupp)).length;
+  for (const { g, elever } of gruppElever) {
+    const antal = elever.length;
     if (antal === 0) continue;
     const arb = gruppensArbete(hamtaGruppLektion(s, g.id, amne.id, radNyckel)?.arbete, nivaer, bok.nivaer);
     const gb = gruppensBam(s, g, amne, { datum: h.datum, nyckel: radNyckel, typ: r.lektion.typ }, klassens);
-    grupper.push({ namn: g.namn, antal, arbete: arb.arbete, extra: arb.extra, tider: gb.kalla === 'klassen' ? null : tider(gb.delar) });
+    grupper.push({ namn: g.namn, antal, arbete: arb.arbete, extra: arb.extra, tider: gb.kalla === 'klassen' ? null : tider(gb.delar), elever: medInitialer(elever) });
   }
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), arbete,
@@ -179,6 +185,11 @@ export function mobilDag(s: Struktur, skolarId: string, datum: string, idag: str
     ut.push(passFor(s, hel, idag));
   }
   return ut.sort((a, b) => a.start.localeCompare(b.start) || a.klassNamn.localeCompare(b.klassNamn, 'sv', { numeric: true }) || a.amnesNamn.localeCompare(b.amnesNamn, 'sv'));
+}
+
+/** Del 284 · Dagarna som har pass, i ordning — för att bläddra till en annan dag i mobilvyn. */
+export function mobilDagar(s: Struktur, skolarId: string, idag: string): string[] {
+  return [...new Set(kalenderHandelser(s, skolarId, idag).map((h) => h.datum))].sort();
 }
 
 // ── Larm ─────────────────────────────────────────────────────────────────────────────────────────────────

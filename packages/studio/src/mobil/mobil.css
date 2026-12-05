@@ -124,3 +124,13 @@
 /* Del 282 · Ljusblinkningen: hela skärmen blinkar vitt över allt annat — tar inte emot tryck */
 .mb-blink { position: fixed; inset: 0; z-index: 70; background: #fff; pointer-events: none; opacity: 0; animation-name: mb-blink; animation-timing-function: steps(1, end); animation-fill-mode: forwards; }
 @keyframes mb-blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+
+/* Del 284 · Bläddra mellan dagar, och gruppernas elever som initialer */
+.mb-dagar { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; gap: 10px; }
+.mb-dagar .mb-knapp { padding: 0; font-size: 16px; }
+.mb-dagar .mb-knapp:first-child, .mb-dagar .mb-knapp:last-child { font-size: 24px; }
+.mb-knapp:disabled { opacity: .45; cursor: default; }
+.mb-initialer { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mb-initialer li { display: flex; }
+.mb-initialer .mb-initial { border-color: var(--mb-ram); }
+.mb-initialer .mb-initial.namn { border-color: var(--mb-marin); }
