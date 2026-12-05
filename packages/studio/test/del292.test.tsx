@@ -204,6 +204,15 @@ describe('Del 292 · Android-projektet', () => {
     expect(upp).toContain('PackageInstaller');
   });
 
+  it('Del 293 · ett misslyckat bygge skriver ut felraderna öppet, så att de går att läsa utan inloggning', () => {
+    const bygge = las('.github/workflows/android.yml');
+    expect(bygge).toContain('tee "$RUNNER_TEMP/bygglogg.txt"');
+    expect(bygge).toContain('set -o pipefail');                                  // annars döljer tee att bygget misslyckades
+    expect(bygge).toContain('if: failure()');
+    expect(bygge).toContain('::error title=Byggfel');
+    expect(bygge).toContain('GITHUB_STEP_SUMMARY');
+  });
+
   it('appen signeras med en fast nyckel när hemligheten finns, och manifestet har rättigheterna', () => {
     const bygge = las('.github/workflows/android.yml');
     expect(bygge).toContain('secrets.ANDROID_NYCKEL');

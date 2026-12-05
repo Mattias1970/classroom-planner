@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
@@ -43,8 +43,30 @@ jobs:
           path: ~/.android/debug.keystore
           key: superteach-android-nyckel-v1
       - name: Bygg appen
-        run: gradle --no-daemon assembleDebug
+        run: |
+          set -o pipefail
+          gradle --no-daemon assembleDebug 2>&1 | tee "$RUNNER_TEMP/bygglogg.txt"
         working-directory: android
+      # Del 293 · Loggen syns bara för den som är inloggad på GitHub. Misslyckas bygget skrivs därför felraderna ut
+      # som öppna anteckningar på byggsidan (Annotations) och i sammanfattningen — de går att läsa utan inloggning.
+      - name: Visa felet öppet på byggsidan
+        if: failure()
+        run: |
+          logg="$RUNNER_TEMP/bygglogg.txt"
+          [ -f "$logg" ] || { echo "::error title=Byggfel::Ingen bygglogg finns — felet kom före bygget."; exit 0; }
+          {
+            grep -n -A3 -E "error:|: error |FAILED$|Exception" "$logg" | head -48
+            echo "---- What went wrong ----"
+            grep -n -A16 "What went wrong" "$logg" | head -40
+            echo "---- loggens slut ----"
+            tail -n 12 "$logg"
+          } > fel.txt || true
+          { echo '### Byggfel'; echo; echo '```'; cat fel.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          split -l 11 fel.txt felbit_
+          for bit in felbit_*; do
+            text=$(sed -e 's/%/%25/g' "$bit" | awk 'BEGIN { ORS = "%0A" } { print }')
+            echo "::error title=Byggfel ($bit)::${text}"
+          done
       - name: Appen och dess versionsnummer
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk SuperTeach.apk
