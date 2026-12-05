@@ -134,3 +134,29 @@
 .mb-initialer li { display: flex; }
 .mb-initialer .mb-initial { border-color: var(--mb-ram); }
 .mb-initialer .mb-initial.namn { border-color: var(--mb-marin); }
+
+/* Del 286 · Trendkurvan — visas på skärmens undre halva medan fingret hålls på Läxförhör eller Exit ticket */
+.mb-trendyta { font: inherit; color: inherit; text-align: left; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.mb-kort.mb-trendyta { align-items: stretch; min-height: 44px; }
+.mb-kort.mb-trendyta.aktiv { border-color: var(--mb-bla); box-shadow: 0 0 0 1px var(--mb-bla); }
+.mb-trend-hjalp { margin-top: -4px; }
+.mb-tavla-trend { justify-self: start; background: transparent; border: 0; padding: 12px 0; margin: -12px 0; color: #fff; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 4px; }
+.mb-tavla-trend.aktiv { color: #C9D8FF; }
+.mb-trend { position: fixed; left: 0; right: 0; bottom: 0; height: 50vh; height: 50dvh; z-index: 60; pointer-events: none; background: #fff; color: var(--mb-text); border-top: 1px solid var(--mb-ram); border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 24px rgba(11, 42, 91, .18); padding: 14px 16px calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 15px; font-weight: 400; }
+.mb .mb-trend header { background: transparent; padding: 0; display: flex; flex-direction: column; color: var(--mb-text); }
+.mb .mb-trend header b { font-size: 17px; font-weight: 700; color: var(--mb-text); }
+.mb .mb-trend small { display: block; margin: 0; font-size: 13px; font-weight: 400; color: var(--mb-mut); }
+.mb .mb-trend .mb-trend-forklaring { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.mb .mb-trend .mb-trend-forklaring span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--mb-mut); }
+.mb-trend-forklaring i { display: inline-block; width: 18px; }
+.mb-trend-forklaring i.snitt { border-top: 2px solid var(--mb-marin); }
+.mb-trend-forklaring i.godkant { border-top: 1px solid #1E9E57; }
+.mb-trend-kurva { flex: 1 1 auto; min-height: 0; width: 100%; }
+.mb-trend-rutnat { stroke: var(--mb-ram); stroke-width: 1; }
+.mb-trend-godkant { stroke: #1E9E57; stroke-width: 1; }
+.mb-trend-linje { fill: none; stroke: var(--mb-marin); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.mb-trend-punkt { fill: var(--mb-marin); stroke: #fff; stroke-width: 2; }
+.mb-trend-axel { font-size: 11px; fill: var(--mb-mut); font-variant-numeric: tabular-nums; }
+.mb-trend-varde { font-size: 12px; font-weight: 600; fill: var(--mb-mut); paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.mb-trend-varde.sist { font-size: 13px; font-weight: 700; fill: var(--mb-text); }

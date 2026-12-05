@@ -7,13 +7,14 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, sorteraKlasser,
-  type MobilInstallningar, type MobilPass, type Struktur,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, mobilNastaPass, mobilResultat, mobilTrend, sorteraKlasser,
+  type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
 import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
 import { Ikon } from '../v3/ikoner.js';
 import { blinkaLampa } from './lampa.js';
+import { TrendHall, trendTypFor } from './Trend.js';
 import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'resultat';
@@ -59,14 +60,24 @@ function Minuter({ varde, etikett, onByte }: { varde: number; etikett: string; o
 }
 
 /** Tavlan: det som ska skrivas upp, med ämne och tid överst. `fran` = bara delarna som inte har slutat vid det klockslaget. */
-function Tavla({ pass, rubrik, fran }: { pass: MobilPass; rubrik: string; fran?: string }) {
+/** Del 286 · Klassens trendkurvor för passets ämne — null när passet saknar ämne. */
+type PassTrend = { plats: string; kurvor: Record<MobilTrendTyp, MobilTrend> } | null;
+
+function Tavla({ pass, rubrik, fran, trend }: { pass: MobilPass; rubrik: string; fran?: string; trend: PassTrend }) {
   const rader = fran === undefined ? pass.tavla : pass.tavla.filter((r) => r.slice(6, 11) > fran);
   return (
     <section className="mb-tavla" aria-label={rubrik}>
       <small>{rubrik}</small>
       <b className="mb-tavla-rubrik">{pass.tavelRubrik}</b>
       {rader.length > 0
-        ? <ul>{rader.map((r) => <li key={r}><span>{r.slice(0, 5)}</span><span>{r.slice(12)}</span></li>)}</ul>
+        ? <ul>{rader.map((r) => {
+          const typ = trend === null ? null : trendTypFor(r.slice(12));
+          return (
+            <li key={r}><span>{r.slice(0, 5)}</span>{typ !== null && trend !== null
+              ? <TrendHall trend={trend.kurvor[typ]} plats={trend.plats} className="mb-tavla-trend" etikett={`${r.slice(12)} — håll för att se klassens trendkurva`}>{r.slice(12)}</TrendHall>
+              : <span>{r.slice(12)}</span>}</li>
+          );
+        })}</ul>
         : <p>{pass.oplanerad ? 'Passet har ingen planering.' : 'Inga delar kvar.'}</p>}
       {pass.laxa !== null && <p className="mb-tavla-laxa"><b>Läxa</b> · {pass.laxa}</p>}
     </section>
@@ -95,8 +106,8 @@ function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
   );
 }
 
-function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, onKlar, onSlut }: {
-  pass: MobilPass; typ: Visning['typ']; nu: string; forhand: boolean; annanDag: string | null; inst: MobilInstallningar; nasta: MobilPass | null; onKlar: () => void; onSlut?: () => void;
+function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, onSlut }: {
+  pass: MobilPass; trend: PassTrend; typ: Visning['typ']; nu: string; forhand: boolean; annanDag: string | null; inst: MobilInstallningar; nasta: MobilPass | null; onKlar: () => void; onSlut?: () => void;
 }) {
   const kvar = (till: string) => Math.max(0, Number(till.slice(0, 2)) * 60 + Number(till.slice(3, 5)) - (Number(nu.slice(0, 2)) * 60 + Number(nu.slice(3, 5))));
   const besked = `${forhand ? `Förhandsvisning${annanDag !== null ? ` · ${annanDag}` : ''} · ` : ''}${typ === 'start' ? `${forhand ? 'b' : 'B'}örjar om ${kvar(pass.start)} min` : `${forhand ? 's' : 'S'}lutar om ${kvar(pass.slut)} min`}`;
@@ -109,8 +120,8 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, onKlar, onSlut 
       </header>
       <div className="mb-larm-innehall">
         {typ === 'slut'
-          ? <Tavla pass={pass} rubrik="Kvar på tavlan" fran={nu} />
-          : inst.visaTavla && <Tavla pass={pass} rubrik="Skriv på tavlan" />}
+          ? <Tavla pass={pass} rubrik="Kvar på tavlan" fran={nu} trend={trend} />
+          : inst.visaTavla && <Tavla pass={pass} rubrik="Skriv på tavlan" trend={trend} />}
         {typ !== 'slut' && (pass.arbete !== '' || pass.grupper.length > 0) && (
           <section className="mb-kort" aria-label="Grupperna">
             <h2>Grupperna</h2>
@@ -184,6 +195,12 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const [inst, setInstRa] = useState<MobilInstallningar>(() => mobilInstallningar(lasInstallning<unknown>('cp.mobil.larm', null)));
   const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
   const [visning, setVisning] = useState<Visning | null>(null);
+  /** Del 286 · Klassens trendkurvor för det visade passets ämne — hålls ”Läxförhör” eller ”Exit ticket” på tavlan visas kurvan. */
+  const passTrend = useMemo(() => {
+    const p = visning?.pass;
+    if (p === undefined || p.amneId === null) return null;
+    return { plats: `${p.klassNamn} ${p.amnesNamn}`, kurvor: { 'socrative-laxforhor': mobilTrend(s, p.klassId, p.amneId, 'socrative-laxforhor'), 'socrative-exit': mobilTrend(s, p.klassId, p.amneId, 'socrative-exit') } };
+  }, [s, visning]);
   // Del 284 · dagen som visas under Idag — null = i dag. Bläddringen går mellan dagarna som har pass
   const [visadDag, setVisadDag] = useState<string | null>(null);
   const [besked, setBesked] = useState('');
@@ -270,6 +287,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
   const amnen = useMemo(() => (valdKlass === undefined ? [] : s.amnen.filter((a) => amnetGallerKlass(a, valdKlass.id)).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'))), [s.amnen, valdKlass]);
   const valtAmne = amnen.find((a) => a.id === amneId) ?? amnen.find((a) => a.id === nasta?.amneId) ?? amnen.find((a) => (s.resultat ?? []).some((r) => r.amneId === a.id)) ?? amnen[0];
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id)), [s, valdKlass, valtAmne]);
+  const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}`.trim();
   const [oppet, setOppet] = useState<string | null>('riskzon');
 
   const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
@@ -372,9 +390,10 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
             <section className="mb-kort"><p className="mb-mut">Inga resultat är inlästa för {valdKlass?.namn ?? 'klassen'}{valtAmne !== undefined ? ` i ${valtAmne.namn}` : ''}.</p></section>
           ) : (<>
             <div className="mb-nyckeltal">
-              <section className="mb-kort" aria-label="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></section>
-              <section className="mb-kort" aria-label="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></section>
+              <TrendHall trend={resultat.trend.laxforhor} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>
+              <TrendHall trend={resultat.trend.exit} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>
             </div>
+            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för att se klassens trendkurva.</p>
             <section className="mb-kort" aria-label="Trendkluster">
               <h2>Trendkluster</h2>
               {resultat.kluster.map((k) => (
@@ -410,7 +429,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka }: {
         const sammaDag = p.datum === nu.datum ? pass : dagensPass.some((x) => x.nyckel === p.nyckel) ? dagensPass : [p];
         return (
           <Larmvy pass={p} typ={visning.typ} nu={tid} forhand={visning.forhand} annanDag={p.datum === nu.datum ? null : kortDag(p.datum)} inst={inst}
-            nasta={sammaDag.find((x) => x.start >= p.slut) ?? null}
+            nasta={sammaDag.find((x) => x.start >= p.slut) ?? null} trend={passTrend}
             onKlar={() => { setVisning(null); setFlik('idag'); if (p.datum !== nu.datum) setVisadDag(p.datum); }}
             onSlut={visning.typ === 'slut' ? undefined : () => setVisning({ pass: p, typ: 'slut', forhand: true })} />
         );

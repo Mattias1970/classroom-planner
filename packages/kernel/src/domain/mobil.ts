@@ -12,7 +12,7 @@ import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
 import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, hamtaGruppLektion } from './planeringsgrupp.js';
-import type { ResultatKalla } from './resultat.js';
+import { kravFor, type ResultatKalla } from './resultat.js';
 import { studioStodForPass } from './studiostod.js';
 import { amnesPlanFor, elevIKlassen, hamtaLektionsplan, kortetPassarRaden, lektionsNamn } from './struktur.js';
 import type { Struktur } from './typer.js';
@@ -242,6 +242,21 @@ export function mobilNastaPass(pass: readonly MobilPass[], nu: string): MobilPas
 
 // ── Resultat ─────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Testtyperna som har en trendkurva i mobilvyn. */
+export type MobilTrendTyp = 'socrative-laxforhor' | 'socrative-exit';
+
+/** Del 286 · Klassens snitt på de senaste testen av en typ — underlaget till trendkurvan i mobilvyn. */
+export interface MobilTrend {
+  kalla: MobilTrendTyp;
+  /** Gränsen för godkänt i procent (läxförhör 90, exit ticket 70). */
+  krav: number;
+  /** Ett värde per test, äldst först: klassens snitt i procent och antalet elever som har ett resultat. */
+  punkter: Array<{ prov: string; datum: string; snitt: number; antal: number }>;
+}
+
+/** Så många test trendkurvan visar som mest. */
+export const MOBIL_TREND_ANTAL = 8;
+
 export interface MobilResultat {
   laxforhor: { snitt: number | null; antal: number };
   exit: { snitt: number | null; antal: number };
@@ -249,6 +264,29 @@ export interface MobilResultat {
   kluster: Array<{ kluster: Kluster; namn: string; elever: Array<{ elevId: string; namn: string; senaste: number[] }> }>;
   /** De senaste testen med klassens snitt i procent, nyast först. */
   senaste: Array<{ prov: string; kalla: ResultatKalla; datum: string; snitt: number; antal: number }>;
+  /** Del 286 · Klassens snitt test för test, till trendkurvorna. */
+  trend: { laxforhor: MobilTrend; exit: MobilTrend };
+}
+
+/**
+ * Del 286 · Klassens snitt på de senaste läxförhören eller exit ticketsen i ett ämne, äldst först.
+ * Ett test = samma typ, namn och datum. Beskriver resultaten — drar inga slutsatser.
+ */
+export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, antal: number = MOBIL_TREND_ANTAL): MobilTrend {
+  const iKlassen = new Set(s.elever.filter((e) => e.klassId === klassId).map((e) => e.id));
+  const test = new Map<string, { prov: string; datum: string; tid: string; varden: number[] }>();
+  for (const r of s.resultat ?? []) {
+    if (!iKlassen.has(r.elevId) || r.amneId !== amneId || !(r.maxPoang > 0) || (r.inkluderadSom ?? r.kalla) !== kalla) continue;
+    const k = `${r.prov}|${r.datum}`;
+    const t = test.get(k) ?? { prov: r.prov, datum: r.datum, tid: r.tid ?? '', varden: [] };
+    if ((r.tid ?? '') !== '' && (t.tid === '' || (r.tid ?? '') < t.tid)) t.tid = r.tid ?? '';
+    t.varden.push((r.poang / r.maxPoang) * 100); test.set(k, t);
+  }
+  const ordnade = [...test.values()].sort((a, b) => a.datum.localeCompare(b.datum) || a.tid.localeCompare(b.tid) || a.prov.localeCompare(b.prov, 'sv', { numeric: true }));
+  return {
+    kalla, krav: kravFor(kalla) ?? 0,
+    punkter: ordnade.slice(-Math.max(1, Math.round(antal))).map((t) => ({ prov: t.prov, datum: t.datum, snitt: Math.round(t.varden.reduce((x, y) => x + y, 0) / t.varden.length), antal: t.varden.length })),
+  };
 }
 
 const KLUSTERORDNING: Kluster[] = ['riskzon', 'ojamn', 'stabil', 'stigande'];
@@ -282,5 +320,6 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string): Mob
     })),
     senaste: [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv')).slice(0, 5)
       .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length })),
+    trend: { laxforhor: mobilTrend(s, klassId, amneId, 'socrative-laxforhor'), exit: mobilTrend(s, klassId, amneId, 'socrative-exit') },
   };
 }
