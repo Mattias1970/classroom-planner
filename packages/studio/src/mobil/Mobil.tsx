@@ -24,6 +24,7 @@ import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
 import { SchemaKalender } from './Kalender.js';
 import { Typval, arResultatTyp, type ResultatTyp } from './Typval.js';
 import { VRIDNING_START, sidsvep, vrid, type Vridning } from './gester.js';
+import { KALLKOD, tal } from '../kallkod.js';
 import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'schema' | 'resultat';
@@ -551,20 +552,28 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   // Listan: ett varv medsols med fingret visar kalendern. Fingret rullar sidan samtidigt, så varvet läses ur
   // pekhändelserna utan att stoppa rullningen
   const listVrid = useRef<Vridning>(VRIDNING_START);
-  /** Del 306 · Var fingret sattes ned i listan — ett svep åt sidan byter vecka. */
-  const listStart = useRef<{ x: number; y: number } | null>(null);
+  /** Del 306 · Var fingret sattes ned i listan och var det är nu — ett svep åt sidan byter vecka. */
+  const listStart = useRef<{ x0: number; y0: number; x: number; y: number } | null>(null);
   const listGest = {
-    onTouchStart: (e: React.TouchEvent) => { listVrid.current = VRIDNING_START; listStart.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; },
+    onTouchStart: (e: React.TouchEvent) => {
+      listVrid.current = VRIDNING_START;
+      const t = e.touches?.[0];
+      listStart.current = e.touches?.length === 1 && t !== undefined ? { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY } : null;
+    },
     onTouchEnd: (e: React.TouchEvent) => {
       const s0 = listStart.current; listStart.current = null;
-      const t = e.changedTouches[0];
-      if (s0 === null || t === undefined || e.touches.length > 0) return;
-      const r = sidsvep(t.clientX - s0.x, t.clientY - s0.y, listVrid.current);
+      if (s0 === null || (e.touches?.length ?? 0) > 0) return;
+      // Del 307 · Där fingret släpptes — eller där det senast var, om händelsen inte säger det
+      const t = e.changedTouches?.[0];
+      const x = t?.clientX ?? s0.x; const y = t?.clientY ?? s0.y;
+      const r = sidsvep(x - s0.x0, y - s0.y0, listVrid.current);
       if (r !== null) { vibrera(10); setSchemaFokus(plusDagar(mandag, 7 * r)); }
     },
     onTouchMove: (e: React.TouchEvent) => {
-      if (e.touches.length !== 1) { listVrid.current = VRIDNING_START; listStart.current = null; return; }
-      const r = vrid(listVrid.current, e.touches[0].clientX, e.touches[0].clientY);
+      if (e.touches?.length !== 1) { listVrid.current = VRIDNING_START; listStart.current = null; return; }
+      const t = e.touches[0];
+      if (listStart.current !== null) { listStart.current.x = t.clientX; listStart.current.y = t.clientY; }
+      const r = vrid(listVrid.current, t.clientX, t.clientY);
       listVrid.current = r.v;
       if (r.varv === 'medsols') { listVrid.current = VRIDNING_START; setSchemaTyp('kalender'); }
     },
@@ -752,6 +761,10 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               </>);
             })()}
             <p className="mb-mut" aria-label="Skärmens storlek">Skärm: {skarm} punkter</p>
+            {/* Del 307 · Raderna källkod, räknade när appen byggdes */}
+            <p className="mb-mut mb-kallkod" aria-label="Källkod">{KALLKOD === null
+              ? 'Källkod: raderna räknas när appen byggs.'
+              : <>Källkod: <span className="mb-kallkod-del">webbappen {tal(KALLKOD.webb.rader)} rader</span> · <span className="mb-kallkod-del">Android-appen {tal(KALLKOD.android.rader)} rader</span></>}</p>
           </section>
         </>)}
 

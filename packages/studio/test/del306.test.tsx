@@ -198,6 +198,13 @@ describe('Del 306 · mobilvyn', () => {
     expect(rubrik()).toBe('Vecka 49');
     await svep(200, 500, 160, 300);
     expect(rubrik()).toBe('Vecka 49');
+    // Del 307 · Säger släpphändelsen inte var fingret släpptes räknas platsen där det senast var — och inget går sönder
+    await skicka(lista, 'touchstart', { touches: [{ clientX: 300, clientY: 400 }] });
+    await skicka(lista, 'touchmove', { touches: [{ clientX: 170, clientY: 405 }] });
+    await skicka(lista, 'touchend', { touches: [] });
+    expect(rubrik()).toBe('Vecka 50');
+    await skicka(lista, 'touchend', {});
+    expect(rubrik()).toBe('Vecka 50');
   });
 
   it('diagrammets panel: reglaget läxa/exit byter typ med samma grupp och visning; nästa gång börjar det på kortets typ', async () => {

@@ -266,3 +266,5 @@ body[data-layout="v3"] .studio { max-width: none; padding: 0; }
 .v3-vag-antal { border: 1px solid var(--v3-ram); background: #fff; border-radius: 7px; padding: 1px 7px; font-size: 13px; line-height: 1.5; cursor: pointer; }
 .v3-vag-antal:hover, .v3-vag-antal:focus-visible { border-color: var(--v3-bla); background: var(--v3-bla-ljus); }
 .v3-ikonknapp.v3-angra { width: auto; padding: 0 12px; gap: 6px; font-weight: 600; }
+/* Del 307 · Appens källkod längst ned på Datarepo */
+.v3-kallkod { margin-top: 14px; }

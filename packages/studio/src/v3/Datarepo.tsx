@@ -16,6 +16,7 @@ import {
 import { exportJson, importJson, LAGRINGSGRANS_TECKEN, lagradeTecken, lagringsinfo, lasReservkopia, lasStruktur, reservSomBackup, storLagring, taBortReservkopia, vantaPaLagring, type Lagringsinfo } from '../store.js';
 import { hamtaTillImport, listaArkiv, skickaKoade, useUppladdningsko } from '../resultatarkiv.js';
 import { versionsbeskrivning } from '../GitHubSynk.js';
+import { KALLKOD, delText } from '../kallkod.js';
 
 type Test = Awaited<ReturnType<typeof testaAnslutning>>;
 
@@ -203,6 +204,10 @@ export function Datarepo({ s, spara, kor, meddela }: {
       </div>
       {/* Del 239: hela bredden — mapparna och sökvägarna behöver plats */}
       <Resultatarkiv s={s} cfg={cfg} klar={klar} meddela={meddela} uppdatera={() => spara(lasStruktur(), '')} />
+      {/* Del 307 · Appens storlek i rader källkod, räknade när appen byggdes */}
+      <p className="small muted v3-kallkod" aria-label="Appens källkod">{KALLKOD === null
+        ? 'Appens källkod: raderna räknas när appen byggs.'
+        : <>Appens källkod: <b>webbappen</b> {delText(KALLKOD.webb)} · <b>tester</b> {delText(KALLKOD.tester)} · <b>Android-appen</b> {delText(KALLKOD.android)}.</>}</p>
     </div>
   );
 }

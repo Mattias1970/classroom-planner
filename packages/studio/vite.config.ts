@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
 import { dirname, resolve } from 'path';
+import { raknaKallkod } from './radrakning';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -15,10 +16,13 @@ const version = (() => {
   } catch { return 'okänd'; }
 })();
 
+// Del 307: hur många rader källkod webbappen och Android-appen har — visas längst ned i Översikt och på Datarepo
+const kallkod = raknaKallkod(resolve(__dirname, '../..'));
+
 export default defineConfig({
   // Del 252: App.tsx är större än 500 kB — utan compact: false skriver Babel en rad om det vid varje start
   plugins: [react({ babel: { compact: false } })],
   base: './',
-  define: { __CP_VERSION__: JSON.stringify(version), __CP_BYGGD__: JSON.stringify(new Date().toISOString()) },
+  define: { __CP_VERSION__: JSON.stringify(version), __CP_BYGGD__: JSON.stringify(new Date().toISOString()), __CP_KALLKOD__: JSON.stringify(kallkod) },
   resolve: { alias: { '@planner/kernel': resolve(__dirname, '../kernel/src/index.ts') } },
 });

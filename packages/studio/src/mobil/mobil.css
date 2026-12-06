@@ -456,3 +456,6 @@
 .mb .mb-trend header.mb-trend-rubrik-typ > .mb-trend-rubrik-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .mb .mb-trend header.mb-trend-rubrik-typ b { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .mb-kal-fram, .mb-kal-bak, .mb-kal-in, .mb-kal-ut, .mb-strale { animation: none; } }
+/* Del 307 · Raderna källkod längst ned i Översikt */
+.mb-kallkod { font-size: 13px; }
+.mb-kallkod-del { white-space: nowrap; }
