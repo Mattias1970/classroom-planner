@@ -10,6 +10,7 @@ import { elevernaIKlassen } from './struktur.js';
 import { isoVecka } from './skolar.js';
 import { klaratKrav, kravFor, resultatProcent, type Resultat, type ResultatKalla } from './resultat.js';
 import { koderForProv } from './delkapitelkoder.js';
+import { kapitelMatcharFor } from './planeratkapitel.js';
 import type { Elev, Struktur } from './typer.js';
 
 export interface DashboardFilter {
@@ -17,7 +18,10 @@ export interface DashboardFilter {
   amneId?: string;
   /** Flera ämnen på en gång (alla NO-ämnen). Tar över amneId när det är satt. */
   amneIds?: string[];
-  /** Bara prov vars delkapitelkoder hör till kapitlet (4 → 4.1, 4.2 …); prov utan koder utesluts. */
+  /**
+   * Bara prov vars delkapitelkoder hör till kapitlet (4 → 4.1, 4.2 …); prov utan koder utesluts.
+   * Del 310 · Med ämne gäller det planerade kapitlet: också delkapitel som planeringen lånar in (kemins 10.1 i kapitel 7).
+   */
   kapitel?: number;
   /** Tom/undefined = alla källor. */
   kallor?: ResultatKalla[];
@@ -99,10 +103,11 @@ export function dashboardResultat(s: Struktur, f: DashboardFilter): Resultat[] {
 
 function dashboardResultatRaknad(s: Struktur, f: DashboardFilter): Resultat[] {
   const elevIds = new Set(elevernaIKlassen(s, f.klassId).map((e) => e.id));
+  const iKapitlet = kapitelMatcharFor(s, f.amneId, f.kapitel);
   return (s.resultat ?? [])
     .filter((r) => elevIds.has(r.elevId))
     .filter((r) => amneMatchar(f, r.amneId))
-    .filter((r) => kapitelMatchar(f.kapitel, r.prov, r.rum))
+    .filter((r) => iKapitlet(r.prov, r.rum))
     .filter((r) => f.kallor === undefined || f.kallor.length === 0 || f.kallor.includes(r.kalla))
     .filter((r) => inomVeckor(r.datum, f))
     .filter((r) => (f.fran === undefined || r.datum >= f.fran) && (f.till === undefined || r.datum <= f.till))

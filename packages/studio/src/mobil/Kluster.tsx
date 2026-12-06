@@ -1,6 +1,6 @@
 /**
  * Del 298 · Trendkluster i mobilens Resultat: en boll per resultatgrupp till höger om rubriken — grön (Stigande), blå
- * (Stabil), brunorange (Ojämn utveckling), röd (Riskzon) och en diamant med facetter (Utmärkt) — med antalet elever.
+ * (Stabil), brunorange (Ojämn utveckling), röd (Riskzon) och guld (Utmärkt, Del 310 — diamanten var för ljus) — med antalet elever.
  *
  * Ingen lista öppnas av sig själv. Håll fingret på en boll: telefonen vibrerar och frågar efter fingeravtrycket, och
  * sedan visas gruppens elever med initialer och sina tre senaste resultat. Namnen visas först efter ett nytt
@@ -15,30 +15,6 @@ import { vibrera } from './vibration.js';
 /** Tiden fingret ska ligga kvar på en boll — samma som för initialerna och trendkurvan. */
 export const BOLL_HALLTID_MS = 300;
 
-
-/** Diamanten med facetter (Utmärkt): en blågrön kula med slipade ytor. */
-function Diamant({ antal }: { antal: number }) {
-  return (
-    <svg viewBox="0 0 40 40" className="mb-boll-diamant" aria-hidden="true">
-      <defs>
-        <radialGradient id="mb-diamant-glans" cx="35%" cy="30%" r="75%">
-          <stop offset="0%" stopColor="#F2FEFF" />
-          <stop offset="45%" stopColor="#7FDDE8" />
-          <stop offset="100%" stopColor="#00737D" />
-        </radialGradient>
-      </defs>
-      <circle cx="20" cy="20" r="19" fill="url(#mb-diamant-glans)" stroke="#00626B" strokeWidth="1" />
-      <g fill="none" stroke="#FFFFFF" strokeOpacity=".7" strokeWidth="0.9" strokeLinejoin="round">
-        <polygon points="20,3 31,12 20,15 9,12" />
-        <polyline points="9,12 3,22 20,15 37,22 31,12" />
-        <polyline points="3,22 12,33 20,15 28,33 37,22" />
-        <polyline points="12,33 20,37 28,33" />
-      </g>
-      <text x="20" y="25" textAnchor="middle" className="mb-boll-tal">{antal}</text>
-    </svg>
-  );
-}
-
 function Boll({ kluster, namn, antal, vald, onHall }: { kluster: Kluster; namn: string; antal: number; vald: boolean; onHall: () => void }) {
   const timer = useRef<number | undefined>(undefined);
   const [haller, setHaller] = useState(false);
@@ -50,7 +26,7 @@ function Boll({ kluster, namn, antal, vald, onHall }: { kluster: Kluster; namn: 
       title={`${namn} · ${antal} ${antal === 1 ? 'elev' : 'elever'} — håll fingret kvar för att se eleverna`} disabled={antal === 0}
       onPointerDown={ned} onPointerUp={upp} onPointerLeave={upp} onPointerCancel={upp} onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); onHall(); } }}>
-      {kluster === 'utmarkt' ? <Diamant antal={antal} /> : <span className="mb-boll-tal">{antal}</span>}
+      <span className="mb-boll-tal">{antal}</span>
     </button>
   );
 }

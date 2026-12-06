@@ -115,7 +115,7 @@ describe('Del 286 · håll fingret på Läxförhör eller Exit ticket', () => {
   it('Läxförhör: efter ett kort håll visas kurvan med åtta punkter och godkäntlinjen på 90 %; släpps fingret försvinner den', async () => {
     await tillResultat();
     const kort = q('button[aria-label="Läxförhör"]')!;
-    expect(kort.title).toBe('Håll fingret kvar för klassens trendkurva. Svep sedan upp, ner, fram eller bakåt för en grupp.');
+    expect(kort.title).toBe('Håll fingret kvar för klassens trendkurva. Dra sedan upp, ner, fram eller bakåt för en grupp — mellan två för båda — och släpp.');
     expect(div.textContent).toContain('Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva.');
     expect(q('.mb-trend')).toBeNull();
     await skicka(kort, 'pointerdown');

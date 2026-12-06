@@ -16,7 +16,8 @@ import { begreppUrFacit, type Resultat, type ResultatKalla } from './resultat.js
 import { svarText } from './trendkoll.js';
 import { enaFragor, fragenyckel, utanKapitelmarke, type TidigareKunskap } from './fragaidentitet.js';
 import { koderForProv } from './elevrapport.js';
-import { amneMatchar, kapitelMatchar } from './dashboard.js';
+import { amneMatchar } from './dashboard.js';
+import { kapitelMatcharFor } from './planeratkapitel.js';
 import { magmaKlassFor, magmaTestForProv } from './magmauppgifter.js';
 import { digiexamProvInfo } from './digiexam.js';
 
@@ -85,9 +86,10 @@ function tillfallenFor(s: Struktur, f: DelkapitelFilter): Tillfalle[] {
 /** Resultaten som filtret släpper igenom — oavsett om de har svar per fråga. */
 function resultatIFilter(s: Struktur, f: DelkapitelFilter): Resultat[] {
   const elevIds = new Set(elevernaIKlassen(s, f.klassId).map((e) => e.id));
+  const iKapitlet = kapitelMatcharFor(s, f.amneId, f.kapitel);   // Del 310 · det planerade kapitlet
   return (s.resultat ?? []).filter((r) => elevIds.has(r.elevId)
     && amneMatchar(f, r.amneId)
-    && kapitelMatchar(f.kapitel, r.prov, r.rum)
+    && iKapitlet(r.prov, r.rum)
     && matrisKallor(f.kallor).includes(r.kalla)
     && (f.fran === undefined || r.datum >= f.fran) && (f.till === undefined || r.datum <= f.till));
 }

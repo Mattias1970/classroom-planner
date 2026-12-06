@@ -117,8 +117,11 @@ describe('Del 301 · diagrammen i mobilvyn', () => {
   const riskzonAlla = async () => {
     await hall();
     await skicka(kortet(), 'pointermove', { clientX: 30, clientY: 210, pointerId: 1 });
-    for (const p of cirkel(1)) await skicka(kortet(), 'pointermove', { clientX: p.x, clientY: p.y, pointerId: 1, buttons: 1 });
-    await skicka(kortet(), 'pointerup', { pointerId: 1 });
+    await skicka(kortet(), 'pointerup', { pointerId: 1 });                         // Del 310: valet görs när fingret släpps
+    const fang = q('.mb-trend-fang')!;
+    await skicka(fang, 'pointerdown', { clientX: 240, clientY: 400, pointerId: 2 });
+    for (const p of cirkel(1)) await skicka(fang, 'pointermove', { clientX: p.x, clientY: p.y, pointerId: 2, buttons: 1 });
+    await skicka(fang, 'pointerup', { clientX: 240, clientY: 400, pointerId: 2 });
   };
   const bubbla = () => q('.mb-trend-namnbubbla')?.textContent ?? null;
 

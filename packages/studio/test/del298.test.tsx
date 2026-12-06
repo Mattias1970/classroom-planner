@@ -88,13 +88,15 @@ describe('Del 298 · bollarna i Resultat', () => {
   const visa = (anonymt = false) => { act(() => { rot!.render(<KlusterBollar kluster={mobilResultat(bygg(), 'b', 'maB').kluster} anonymt={anonymt} />); }); };
   const medBro = () => { (globalThis as Record<string, unknown>).SuperTeachAndroid = { version: () => 6, sattLarm: () => 0, hamtaLarm: () => '', bekrafta: (id: string, syfte: string) => { fragor.push({ id, syfte }); } }; };
 
-  it('fem bollar till höger om rubriken — grön, blå, brunorange, röd och diamanten — och ingen lista öppen', () => {
+  it('fem bollar till höger om rubriken — grön, blå, brunorange, röd och guldbollen (Del 310) — och ingen lista öppen', () => {
     visa();
     const bollar = [...div.querySelectorAll('.mb-kluster-huvud .mb-boll')] as HTMLElement[];
     expect(bollar.map((b) => [b.classList[1], b.getAttribute('aria-label')])).toEqual([
       ['mb-boll-stigande', 'Stigande: 0 elever'], ['mb-boll-stabil', 'Stabil: 1 elev'], ['mb-boll-ojamn', 'Ojämn utveckling: 0 elever'], ['mb-boll-riskzon', 'Riskzon: 1 elev'], ['mb-boll-utmarkt', 'Utmärkt: 1 elev'],
     ]);
-    expect(bollar[4].querySelector('svg.mb-boll-diamant polygon')).not.toBeNull();          // diamant med facetter
+    expect(bollar[4].classList.contains('mb-boll-utmarkt')).toBe(true);                   // Del 310: en guldboll, ingen diamant
+    expect(bollar[4].querySelector('svg')).toBeNull();
+    expect(bollar[4].querySelector('.mb-boll-tal')).not.toBeNull()
     expect(bollar.map((b) => b.textContent)).toEqual(['0', '1', '0', '1', '1']);
     expect(q('.mb-kluster-lista')).toBeNull();
     expect(div.textContent).toContain('Håll fingret på en boll för att se eleverna.');

@@ -8,7 +8,7 @@
  * kapitelval är bara ett bekvämt sätt att sätta veckorna.
  */
 import { useEffect, useRef, useState } from 'react';
-import { isoVecka, periodTextForKapitel, tolkaVeckor, type KapitelVeckor } from '@planner/kernel';
+import { delkapitelText, isoVecka, periodTextForKapitel, tolkaVeckor, type KapitelVeckor } from '@planner/kernel';
 
 export function PeriodFilter({ periodText, setPeriodText, kapitel, idag }: {
   periodText: string; setPeriodText: (v: string) => void;
@@ -59,8 +59,10 @@ export function PeriodFilter({ periodText, setPeriodText, kapitel, idag }: {
             {kapitel.map((k) => {
               const pa = valdaKap.includes(k.nr);
               return (
-                <button key={k.nr} type="button" className={`chipbtn${pa ? ' act' : ''}`} aria-pressed={pa} title={`${k.namn} · ${k.lektioner} lektioner · v.${k.veckaFran}–${k.veckaTill}`}
-                  onClick={() => valjKapitel(k.nr)}>Kap {k.nr} <small>v.{k.veckaFran}–{k.veckaTill}</small></button>
+                // Del 310 · Det planerade kapitlet: lånade delkapitel (kemins 10.1 före 7.1–7.6) står i chippet
+                <button key={k.nr} type="button" className={`chipbtn${pa ? ' act' : ''}`} aria-pressed={pa}
+                  title={`${k.namn}${k.delkapitel.length > 0 ? ` · ${delkapitelText(k.delkapitel)}` : ''} · ${k.lektioner} lektioner · v.${k.veckaFran}–${k.veckaTill}`}
+                  onClick={() => valjKapitel(k.nr)}>Kap {k.nr}{k.lanade.length > 0 ? ` + ${delkapitelText(k.lanade)}` : ''} <small>v.{k.veckaFran}–{k.veckaTill}</small></button>
               );
             })}
           </div>

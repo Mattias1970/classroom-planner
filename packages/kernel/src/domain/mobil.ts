@@ -9,7 +9,8 @@
 import { amnesForkortning } from './amnen.js';
 import { anpassningGaller, elevensAnpassningar } from './anpassning.js';
 import { lektionensBam } from './bammall.js';
-import { KLUSTER_NAMN, kapitelMatchar, trendKluster, type Kluster } from './dashboard.js';
+import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
+import { kapitelMatcharFor } from './planeratkapitel.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
 import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, hamtaGruppLektion } from './planeringsgrupp.js';
@@ -467,6 +468,11 @@ export interface MobilTrend {
   krav: number;
   /** Ett värde per test, äldst först: klassens snitt i procent och antalet elever som har ett resultat. */
   punkter: Array<{ prov: string; datum: string; snitt: number; antal: number }>;
+  /**
+   * Del 310 · Varje elevs resultat i procent på samma test (null = inget resultat) — klassens individuella linjer.
+   * Utan namn: klassens kurva bär inga namn (Del 286), och linjerna ritas i en och samma färg.
+   */
+  elever?: Array<{ elevId: string; varden: Array<number | null> }>;
 }
 
 /** Så många test trendkurvan visar som mest. */
@@ -568,30 +574,39 @@ export interface MobilResultat {
  */
 export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: MobilTrendTyp, antal: number = MOBIL_TREND_ANTAL, kapitel: number | null = null): MobilTrend {
   const iKlassen = new Set(s.elever.filter((e) => e.klassId === klassId).map((e) => e.id));
-  const test = new Map<string, { prov: string; datum: string; tid: string; varden: number[] }>();
+  const iKapitlet = kapitelMatcharFor(s, amneId, kapitel ?? undefined);   // Del 310 · det planerade kapitlet
+  const test = new Map<string, { prov: string; datum: string; tid: string; varden: number[]; perElev: Map<string, number[]> }>();
   for (const r of s.resultat ?? []) {
     if (!iKlassen.has(r.elevId) || r.amneId !== amneId || !(r.maxPoang > 0) || (r.inkluderadSom ?? r.kalla) !== kalla) continue;
-    if (!kapitelMatchar(kapitel ?? undefined, r.prov, r.rum)) continue;
+    if (!iKapitlet(r.prov, r.rum)) continue;
     const k = `${r.prov}|${r.datum}`;
-    const t = test.get(k) ?? { prov: r.prov, datum: r.datum, tid: r.tid ?? '', varden: [] };
+    const t = test.get(k) ?? { prov: r.prov, datum: r.datum, tid: r.tid ?? '', varden: [] as number[], perElev: new Map<string, number[]>() };
     if ((r.tid ?? '') !== '' && (t.tid === '' || (r.tid ?? '') < t.tid)) t.tid = r.tid ?? '';
-    t.varden.push((r.poang / r.maxPoang) * 100); test.set(k, t);
+    const procent = (r.poang / r.maxPoang) * 100;
+    t.varden.push(procent); t.perElev.set(r.elevId, [...(t.perElev.get(r.elevId) ?? []), procent]); test.set(k, t);
   }
   const ordnade = [...test.values()].sort((a, b) => a.datum.localeCompare(b.datum) || a.tid.localeCompare(b.tid) || a.prov.localeCompare(b.prov, 'sv', { numeric: true }));
+  const valda = ordnade.slice(-Math.max(1, Math.round(antal)));
+  // Del 310 · Varje elevs kurva över samma test — klassens individuella linjer
+  const medel = (xs: number[]) => Math.round(xs.reduce((x, y) => x + y, 0) / xs.length);
+  const elever = [...iKlassen].filter((id) => valda.some((t) => t.perElev.has(id))).sort()
+    .map((id) => ({ elevId: id, varden: valda.map((t) => { const v = t.perElev.get(id); return v === undefined ? null : medel(v); }) }));
   return {
     kalla, krav: kravFor(kalla) ?? 0,
-    punkter: ordnade.slice(-Math.max(1, Math.round(antal))).map((t) => ({ prov: t.prov, datum: t.datum, snitt: Math.round(t.varden.reduce((x, y) => x + y, 0) / t.varden.length), antal: t.varden.length })),
+    punkter: valda.map((t) => ({ prov: t.prov, datum: t.datum, snitt: medel(t.varden), antal: t.varden.length })),
+    elever,
   };
 }
 
-/** Del 298 · Ordningen som i bollarna i mobilen: grön, blå, brunorange, röd, och diamanten (Utmärkt) sist. */
+/** Del 298 · Ordningen som i bollarna i mobilen: grön, blå, brunorange, röd, och guldbollen (Utmärkt, Del 310) sist. */
 const KLUSTERORDNING: Kluster[] = ['stigande', 'stabil', 'ojamn', 'riskzon', 'utmarkt'];
 
 /** Resultaten för en klass i ett ämne, i den form mobilvyn visar dem. Beskriver resultaten — drar inga slutsatser. */
 export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapitel: number | null = null): MobilResultat {
   const iKlassen = new Set(s.elever.filter((e) => e.klassId === klassId).map((e) => e.id));
   // Del 295 · med `kapitel`: bara prov vars delkapitelkoder hör till kapitlet (samma regel som SuperTeach på datorn)
-  const rader = (s.resultat ?? []).filter((r) => iKlassen.has(r.elevId) && r.amneId === amneId && r.maxPoang > 0 && kapitelMatchar(kapitel ?? undefined, r.prov, r.rum));
+  const iKapitlet = kapitelMatcharFor(s, amneId, kapitel ?? undefined);   // Del 310 · det planerade kapitlet
+  const rader = (s.resultat ?? []).filter((r) => iKlassen.has(r.elevId) && r.amneId === amneId && r.maxPoang > 0 && iKapitlet(r.prov, r.rum));
   const procent = (r: { poang: number; maxPoang: number }) => (r.poang / r.maxPoang) * 100;
   const typ = (r: (typeof rader)[number]): ResultatKalla => r.inkluderadSom ?? r.kalla;
   const snitt = (xs: number[]) => (xs.length === 0 ? null : Math.round(xs.reduce((a, b) => a + b, 0) / xs.length));

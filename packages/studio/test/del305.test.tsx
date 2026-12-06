@@ -178,7 +178,10 @@ describe('Del 305 · mobilvyn', () => {
     const kortet = q('button[aria-label="Läxförhör"]')!;
     await skicka(kortet, 'pointerdown', { clientX: 90, clientY: 210, pointerId: 1 }); await fram(350);
     await skicka(kortet, 'pointermove', { clientX: 160, clientY: 210, pointerId: 1 });       // fram: över målet (tre elever)
-    for (const p of cirkel(1)) await skicka(kortet, 'pointermove', { clientX: p.x, clientY: p.y, pointerId: 1, buttons: 1 });
+    await skicka(kortet, 'pointerup', { pointerId: 1 });                                       // Del 310: valet görs när fingret släpps
+    const fang = q('.mb-trend-fang')!;
+    await skicka(fang, 'pointerdown', { clientX: 240, clientY: 400, pointerId: 2 });
+    for (const p of cirkel(1)) await skicka(fang, 'pointermove', { clientX: p.x, clientY: p.y, pointerId: 2, buttons: 1 });
     const linjer = alla('.mb-trend-elev').map((p) => p.style.stroke);
     expect(linjer).toHaveLength(3);
     expect(new Set(linjer).size).toBe(3);

@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { MOBIL_TRENDGRUPPER, MOBIL_TRENDGRUPP_NAMN, fornamn, isoVecka, type MobilGruppTrend, type MobilTrend, type MobilTrendGrupp, type MobilTrendTyp } from '@planner/kernel';
-import { VRIDNING_START, svepRiktning, vrid, type Svep, type Vridning } from './gester.js';
+import { SVEP_TROSKEL, VRIDNING_START, svepVal, vrid, type Svep, type Vridning } from './gester.js';
 import { TREND_ANDEL_MAX, TREND_ANDEL_MIN, diagramBredd, diagramHojd, trendAndel, useLiggande, useNypZoom } from './zoom.js';
 import { lasInstallning, sparaInstallning } from '../store.js';
 import { androidBro } from './android.js';
@@ -129,11 +129,17 @@ function Zoomyta({ zoom, children, bubbla = null }: { zoom: ReturnType<typeof us
   );
 }
 
-function Kurva({ trend, B = B_STAENDE, hojd = H }: { trend: MobilTrend; B?: number; hojd?: number }) {
+/**
+ * Klassens kurva. Del 310 · Med `visaElever` ligger varje elevs linje i bilden: i läget 'alla' syns de, högst tre
+ * punkter tjocka och till 70 % genomskinliga — där många linjer korsar täcks det mer och mer. I läget 'snitt' ligger
+ * de på snittlinjen och är osynliga, så att bytet kan animeras (som i gruppvyn).
+ */
+function Kurva({ trend, B = B_STAENDE, hojd = H, lage = 'snitt', visaElever = false }: { trend: MobilTrend; B?: number; hojd?: number; lage?: 'snitt' | 'alla'; visaElever?: boolean }) {
   const hall = useHallText();
   const zoom = useNypZoom(B, hojd);
   const p = trend.punkter;
-  const skala = trendSkala(p.map((q) => q.snitt), trend.krav);
+  const elever = visaElever ? trend.elever ?? [] : [];
+  const skala = trendSkala([...p.map((q) => q.snitt), ...elever.flatMap((e) => e.varden.filter((v): v is number => v !== null))], trend.krav);
   const axel = trendTidsaxel(p.map((q) => q.datum));
   const bredd = B - VANSTER - HOGER;
   const xs = axel.lage.map((l) => VANSTER + l * bredd);
@@ -146,10 +152,13 @@ function Kurva({ trend, B = B_STAENDE, hojd = H }: { trend: MobilTrend; B?: numb
   const veckobredd = bredd / Math.max(1, axel.veckor.length);
   const veckosteg = veckobredd >= 26 ? 1 : veckobredd >= 13 ? 2 : 4;
   const t = TYP[trend.kalla];
-  const beskrivning = `Klassens snitt på ${p.length === 1 ? `ett ${t.en}` : `de ${p.length} senaste ${t.flera}`}: ${p.map((q) => `${q.snitt}`).join(', ')} procent. Godkänt från ${trend.krav} procent.`;
+  const beskrivning = `Klassens snitt på ${p.length === 1 ? `ett ${t.en}` : `de ${p.length} senaste ${t.flera}`}: ${p.map((q) => `${q.snitt}`).join(', ')} procent. Godkänt från ${trend.krav} procent.${elever.length > 0 && lage === 'alla' ? ` Varje elevs linje visas (${elever.length} elever).` : ''}`;
+  const elevBana = (varden: Array<number | null>) => varden.map((v, i) => (v === null ? null : `${xs[i].toFixed(1)} ${(lage === 'alla' ? y(v) : y(p[i].snitt)).toFixed(1)}`))
+    .filter((s): s is string => s !== null).map((s, i) => `${i === 0 ? 'M' : 'L'}${s}`).join(' ');
   return (
     <Zoomyta zoom={zoom} bubbla={hall.vy}>
-    <svg className="mb-trend-kurva" viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" aria-label={beskrivning} {...zoom.handelser}>
+    <svg className={`mb-trend-kurva${visaElever ? ` mb-trend-klass ${lage}` : ''}`} viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" aria-label={beskrivning}
+      {...(visaElever ? { 'data-lage': lage } : {})} {...zoom.handelser}>
       {skala.streck.map((v) => (
         <g key={v}>
           <line className="mb-trend-rutnat" x1={VANSTER} x2={B - HOGER} y1={y(v)} y2={y(v)} />
@@ -167,6 +176,12 @@ function Kurva({ trend, B = B_STAENDE, hojd = H }: { trend: MobilTrend; B?: numb
       })}
       {p.map((q, i) => <line key={`${q.prov}|${q.datum}`} className="mb-trend-tillfalle" x1={xs[i]} x2={xs[i]} y1={TOPP} y2={hojd - BOTTEN + 4} />)}
       <line className={`mb-trend-godkant ${GODKANT_KLASS[trend.kalla]}`} data-krav={trend.krav} x1={VANSTER} x2={B - HOGER} y1={y(trend.krav)} y2={y(trend.krav)} />
+      {/* Del 310 · Klassens individuella linjer, under snittet */}
+      {elever.map((e) => <path key={e.elevId} className="mb-trend-klasselev" data-elev={e.elevId} d={elevBana(e.varden)} />)}
+      {/* Ett resultat utan grannar (ett enda test, eller luckor runt det) blir en punkt i stället för en linje */}
+      {elever.flatMap((e) => e.varden.map((v, i) => (v === null || (e.varden[i - 1] ?? null) !== null || (e.varden[i + 1] ?? null) !== null ? null : (
+        <circle key={`${e.elevId}|${i}`} className="mb-trend-klasspunkt" cx={xs[i]} cy={lage === 'alla' ? y(v) : y(p[i].snitt)} r={3} />
+      ))))}
       {p.length > 1 && <polyline className="mb-trend-linje" points={p.map((q, i) => `${xs[i].toFixed(1)},${y(q.snitt).toFixed(1)}`).join(' ')} />}
       {p.map((q, i) => (
         <g key={`${q.prov}|${q.datum}`}>
@@ -186,6 +201,17 @@ function Kurva({ trend, B = B_STAENDE, hojd = H }: { trend: MobilTrend; B?: numb
 const GRUPP_FOR_SVEP: Record<Svep, MobilTrendGrupp> = { upp: 'uppgang', ned: 'nedat', fram: 'stabil', bak: 'riskzon' };
 const SVEP_FOR_GRUPP: Record<MobilTrendGrupp, Svep> = { uppgang: 'upp', nedat: 'ned', stabil: 'fram', riskzon: 'bak' };
 const PIL: Record<Svep, string> = { upp: '↑', ned: '↓', fram: '→', bak: '←' };
+/** Del 310 · Gruppernas färger när två grupper visas samtidigt — samma som Trendklusters bollar. */
+export const GRUPP_FARG: Record<MobilTrendGrupp, string> = { uppgang: '#2E7D32', nedat: '#A4551A', stabil: '#1F4FB5', riskzon: '#B42318' };
+/** Del 310 · '↑ Stigande + → Över målet'. */
+const gruppNamn = (valda: readonly MobilTrendGrupp[]) => valda.map((g) => `${PIL[SVEP_FOR_GRUPP[g]]} ${MOBIL_TRENDGRUPP_NAMN[g]}`).join(' + ');
+/** Del 310 · Eleverna i de valda grupperna, var och en en gång (”Trendar nedåt” kan dela elever med en annan grupp). */
+export function gruppernasElever(data: MobilGruppTrend, valda: readonly MobilTrendGrupp[]): Array<{ elevId: string; namn: string; varden: Array<number | null>; grupp: MobilTrendGrupp }> {
+  const sedda = new Set<string>();
+  const ut: Array<{ elevId: string; namn: string; varden: Array<number | null>; grupp: MobilTrendGrupp }> = [];
+  for (const g of valda) for (const e of data.grupper[g].elever) if (!sedda.has(e.elevId)) { sedda.add(e.elevId); ut.push({ ...e, grupp: g }); }
+  return ut;
+}
 /** Gruppens regel i ord (Del 291: Trendklusters grupper, utom ”Trendar nedåt”). */
 export function trendGruppRegel(g: MobilTrendGrupp): string {
   if (g === 'uppgang') return 'Trendkluster: Stigande';
@@ -244,14 +270,18 @@ const GODKANT_KLASS: Record<MobilTrendTyp, string> = { 'socrative-laxforhor': 'l
  * Del 289 · Gruppens kurvor: gruppens snitt, och — i läget 'alla' — varje elevs egen kurva. Elevernas linjer ligger
  * alltid i bilden: i läget 'snitt' ligger de ovanpå snittlinjen och är genomskinliga, så att bytet kan animeras
  * (linjerna glider ut ur snittet och tillbaka). Varje kurva har högst fem punkter.
+ * Del 310 · Två grupper samtidigt: varje grupps snitt i gruppens färg, och eleverna ur båda.
  */
-function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: { data: MobilGruppTrend; grupp: MobilTrendGrupp; lage: 'snitt' | 'alla'; initialer: boolean; B?: number; hojd?: number }) {
+function Gruppkurva({ data, valda, lage, initialer, B = B_STAENDE, hojd = GH }: { data: MobilGruppTrend; valda: MobilTrendGrupp[]; lage: 'snitt' | 'alla'; initialer: boolean; B?: number; hojd?: number }) {
   const hall = useHallText();
   const zoom = useNypZoom(B, hojd);
   const aterstall = zoom.aterstall;
-  useEffect(() => { aterstall(); }, [grupp, aterstall]);
-  const g = data.grupper[grupp];
-  const alla = [...g.elever.flatMap((e) => e.varden), ...g.snitt].filter((v): v is number => v !== null);
+  const valdaNyckel = valda.join('+');
+  useEffect(() => { aterstall(); }, [valdaNyckel, aterstall]);
+  const flera = valda.length > 1;
+  const g = { elever: gruppernasElever(data, valda) };
+  const snittFor = (grupp: MobilTrendGrupp) => data.grupper[grupp].snitt;
+  const alla = [...g.elever.flatMap((e) => e.varden), ...valda.flatMap(snittFor)].filter((v): v is number => v !== null);
   const skala = trendSkala(alla, data.krav);
   const axel = trendTidsaxel(data.test.map((x) => x.datum));
   // Del 305 · Namnen vid linjernas slut — marginalen till höger rymmer det längsta namnet.
@@ -273,11 +303,11 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
   const slut = g.elever.map((e, i) => { const sista = e.varden.reduce<number>((m, v, j) => (v === null ? m : j), -1); return { i, x: sista === -1 ? 0 : xs[sista], y: sista === -1 ? 0 : y(e.varden[sista] as number), finns: sista !== -1 }; })
     .filter((s) => s.finns);
   const placering = placeraEtiketter(slut.map((s) => ({ i: s.i, x: s.x + 7, y: s.y + 4, w: etikettBredd(korta[s.i]) })), { xMax: B - 2, yMin: TOPP - 14, yMax: hojd - BOTTEN + 2 });
-  const snittText = g.snitt.filter((v): v is number => v !== null).join(', ');
+  const snittText = valda.map((v) => `${flera ? `${MOBIL_TRENDGRUPP_NAMN[v]} ` : ''}${snittFor(v).filter((x): x is number => x !== null).join(', ')}`).join('; ');
   return (
     <Zoomyta zoom={zoom} bubbla={hall.vy}>
-    <svg className={`mb-trend-kurva mb-trend-grupp ${lage}`} viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" data-lage={lage} {...zoom.handelser}
-      aria-label={`${MOBIL_TRENDGRUPP_NAMN[grupp]}: ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}. Gruppens snitt på de ${data.test.length} senaste testen: ${snittText} procent. Godkänt från ${data.krav} procent.${lage === 'alla' ? ' Varje elevs kurva visas.' : ''}`}>
+    <svg className={`mb-trend-kurva mb-trend-grupp ${lage}${flera ? ' flera' : ''}`} viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" data-lage={lage} {...zoom.handelser}
+      aria-label={`${valda.map((v) => MOBIL_TRENDGRUPP_NAMN[v]).join(' och ')}: ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}. ${flera ? 'Gruppernas snitt' : 'Gruppens snitt'} på de ${data.test.length} senaste testen: ${snittText} procent. Godkänt från ${data.krav} procent.${lage === 'alla' ? ' Varje elevs kurva visas.' : ''}`}>
       {skala.streck.map((v) => (
         <g key={v}>
           <line className="mb-trend-rutnat" x1={VANSTER} x2={B - hoger} y1={y(v)} y2={y(v)} />
@@ -297,15 +327,24 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
       <line className={`mb-trend-godkant ${GODKANT_KLASS[data.kalla]}`} data-krav={data.krav} x1={VANSTER} x2={B - hoger} y1={y(data.krav)} y2={y(data.krav)} />
       {g.elever.map((e, i) => (
         <path key={e.elevId} className="mb-trend-elev" data-elev={e.elevId} style={{ stroke: elevFarg(i).farg, strokeDasharray: elevFarg(i).streck }}
-          d={bana(e.varden, (j) => (lage === 'alla' ? y(e.varden[j] as number) : y(g.snitt[j] ?? (e.varden[j] as number))))} />
+          d={bana(e.varden, (j) => (lage === 'alla' ? y(e.varden[j] as number) : y(snittFor(e.grupp)[j] ?? (e.varden[j] as number))))} />
       ))}
-      <path className="mb-trend-linje" d={bana(g.snitt, (j) => y(g.snitt[j] as number))} />
-      {g.snitt.map((v, i) => (v === null ? null : (
-        <g key={`${data.test[i].prov}|${data.test[i].datum}`}>
-          <circle className="mb-trend-punkt" cx={xs[i]} cy={y(v)} r={4} />
-          {varden[i] && <text className={`mb-trend-varde mb-trend-snittvarde${i === g.snitt.length - 1 ? ' sist' : ''}`} x={xs[i]} y={y(v) - 9} textAnchor="middle">{v}</text>}
-        </g>
-      )))}
+      {valda.map((v) => {
+        const snitt = snittFor(v);
+        const farg = flera ? GRUPP_FARG[v] : undefined;
+        return (
+          <g key={v} data-grupp={v}>
+            <path className="mb-trend-linje" style={farg !== undefined ? { stroke: farg } : undefined} d={bana(snitt, (j) => y(snitt[j] as number))} />
+            {snitt.map((x, i) => (x === null ? null : (
+              <g key={`${data.test[i].prov}|${data.test[i].datum}`}>
+                <circle className="mb-trend-punkt" cx={xs[i]} cy={y(x)} r={4} style={farg !== undefined ? { fill: farg } : undefined} />
+                {/* Två grupper: bara det senaste värdet, i gruppens färg — annars skulle siffrorna krocka */}
+                {varden[i] && (!flera || i === snitt.length - 1) && <text className={`mb-trend-varde mb-trend-snittvarde${i === snitt.length - 1 ? ' sist' : ''}`} x={xs[i]} y={y(x) - 9} textAnchor="middle" style={farg !== undefined ? { fill: farg } : undefined}>{x}</text>}
+              </g>
+            )))}
+          </g>
+        );
+      })}
       {/* Del 301 · Namnen ritas sist på en skylt, så att inga streck går genom dem.
           Del 305 · Skylten har elevens färg, samma som kurvan. Del 306 · Fingret på skylten visar förnamnet */}
       {initialer && slut.filter((s) => placering.has(s.i)).map((s) => {
@@ -371,8 +410,10 @@ const TREND_TYPVAL: ReadonlyArray<RullVal<MobilTrendTyp>> = [
   { id: 'socrative-exit', text: 'Exit', namn: 'Exit ticket', titel: 'Visa exit ticketsen' },
 ];
 
-export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt', initialer = false, onGrupp, onLage, onStang, liggande = false, klassVald = false, onKlass, andel = TREND_ANDEL_MIN, onAndel, onTyp }: {
-  trend: MobilTrend; plats: string; grupper?: MobilGruppTrend; grupp?: MobilTrendGrupp | null; lage?: 'snitt' | 'alla'; initialer?: boolean;
+export function Trendpanel({ trend, plats, grupper, valda = [], lage = 'snitt', initialer = false, onGrupp, onLage, onStang, liggande = false, klassVald = false, onKlass, andel = TREND_ANDEL_MIN, onAndel, onTyp }: {
+  trend: MobilTrend; plats: string; grupper?: MobilGruppTrend;
+  /** Del 310 · De valda grupperna — en, eller två när svepet gick mellan två håll. */
+  valda?: MobilTrendGrupp[]; lage?: 'snitt' | 'alla'; initialer?: boolean;
   onGrupp?: (g: MobilTrendGrupp) => void; onLage?: (l: 'snitt' | 'alla') => void; onStang?: () => void;
   /** Del 295 · Telefonen ligger ner: panelen fyller skärmen och diagrammet blir bredare. */
   liggande?: boolean;
@@ -404,39 +445,50 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
     <div className="mb-trend-val" role="group" aria-label="Grupp och visning">
       <button type="button" aria-pressed={klassVald} aria-label="Klassens snitt" title="Klassens snitt" onClick={() => onKlass?.()}>Klass</button>
       {MOBIL_TRENDGRUPPER.map((x) => (
-        <button key={x} type="button" aria-pressed={!klassVald && x === grupp} aria-label={`${MOBIL_TRENDGRUPP_NAMN[x]}, ${grupper.grupper[x].elever.length} elever`} title={`${MOBIL_TRENDGRUPP_NAMN[x]}: ${trendGruppRegel(x)}`}
+        <button key={x} type="button" aria-pressed={!klassVald && valda.includes(x)} aria-label={`${MOBIL_TRENDGRUPP_NAMN[x]}, ${grupper.grupper[x].elever.length} elever`} title={`${MOBIL_TRENDGRUPP_NAMN[x]}: ${trendGruppRegel(x)}`}
           onClick={() => onGrupp?.(x)}>{PIL[SVEP_FOR_GRUPP[x]]} {grupper.grupper[x].elever.length}</button>
       ))}
       {g !== null && (
-        <button type="button" className="bred" aria-pressed={lage === 'alla'} disabled={g.elever.length === 0} aria-label={lage === 'alla' ? 'Visa bara snittet' : 'Visa alla kurvor'} title={lage === 'alla' ? 'Visa bara gruppens snitt' : 'Visa varje elevs kurva'}
+        <button type="button" className="bred" aria-pressed={lage === 'alla'} disabled={g.elever.length === 0} aria-label={lage === 'alla' ? 'Visa bara snittet' : 'Visa alla kurvor'} title={lage === 'alla' ? (klassVald ? 'Visa bara klassens snitt' : 'Visa bara gruppens snitt') : 'Visa varje elevs kurva'}
           onClick={() => onLage?.(lage === 'alla' ? 'snitt' : 'alla')}>{lage === 'alla' ? 'Snitt' : 'Alla'}</button>
       )}
       <button type="button" aria-label="Stäng trendkurvan" title="Stäng" onClick={() => onStang?.()}>✕</button>
     </div>
   );
   if (klassVald && grupper !== undefined) {
+    // Del 310 · Klassens individuella linjer: ett varv medsols visar dem, ett varv motsols bara snittet igen
+    const elever = trend.elever ?? [];
+    const varvText = elever.length === 0 ? '' : lage === 'alla' ? 'alla elever · ett varv motsols ger snittet · ' : 'ett varv medsols ger alla elever · ';
     return (
       <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: klassens snitt`} style={stil}>
         {handtag}
         {rubrik(onTyp === undefined ? `${t.rubrik} · klassens snitt` : 'Klassens snitt', `${plats}${p.length > 0 ? ` · ${p.length === 1 ? `1 ${t.en}` : `de ${p.length} senaste`}` : ''} · godkänt ${trend.krav} %`)}
         {p.length === 0
           ? <p className="mb-mut mb-trend-tom">Inga {t.inga} är inlästa för {plats}.</p>
-          : <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 132)} hojd={hojdFor(H)} />}
-        <small className="mb-trend-sist">{p.length > 0 ? `Senaste: ${sist.prov} · ${dagKort(sist.datum)} · ${sist.snitt} % · ` : ''}nyp för att zooma</small>
-        {knappar(null)}
+          : <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 132)} hojd={hojdFor(H)} lage={lage} visaElever />}
+        <small className="mb-trend-sist">{p.length > 0 ? `Senaste: ${sist.prov} · ${dagKort(sist.datum)} · ${sist.snitt} % · ` : ''}{varvText}nyp för att zooma</small>
+        {knappar({ elever })}
       </div>
     );
   }
-  if (grupp !== null && grupper !== undefined) {
-    const g = grupper.grupper[grupp];
+  if (valda.length > 0 && grupper !== undefined) {
+    const g = { elever: gruppernasElever(grupper, valda) };
+    const flera = valda.length > 1;
+    // 'Trendkluster: Stigande · Stabil och Ojämn' — prefixet en gång
+    const regel = valda.map(trendGruppRegel).map((r, i, a) => (i > 0 && a.slice(0, i).some((x) => x.startsWith('Trendkluster: ')) ? r.replace(/^Trendkluster: /, '') : r)).join(' · ');
     return (
-      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: ${MOBIL_TRENDGRUPP_NAMN[grupp]}`} style={stil}>
+      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: ${valda.map((v) => MOBIL_TRENDGRUPP_NAMN[v]).join(' och ')}`} style={stil}>
         {handtag}
-        {rubrik(`${PIL[SVEP_FOR_GRUPP[grupp]]} ${MOBIL_TRENDGRUPP_NAMN[grupp]} · ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}`, `${typText}${plats} · ${trendGruppRegel(grupp)}`)}
+        {rubrik(`${gruppNamn(valda)} · ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}`, `${typText}${plats} · ${regel}`)}
+        {flera && g.elever.length > 0 && (
+          <div className="mb-trend-forklaring mb-trend-gruppforklaring">{valda.map((v) => (
+            <span key={v}><i className="snitt" style={{ borderTopColor: GRUPP_FARG[v] }} />{PIL[SVEP_FOR_GRUPP[v]]} {MOBIL_TRENDGRUPP_NAMN[v]} {grupper.grupper[v].elever.length}</span>
+          ))}</div>
+        )}
         {g.elever.length === 0
-          ? <p className="mb-mut mb-trend-tom">Inga elever i gruppen.</p>
-          : <Gruppkurva data={grupper} grupp={grupp} lage={lage} initialer={initialer} B={diagramBredd(liggande, GH, fonster, 132)} hojd={hojdFor(GH)} />}
-        <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : 'Gruppens snitt · ett varv medsols ger alla kurvor'} · nyp för att zooma</small>
+          ? <p className="mb-mut mb-trend-tom">{flera ? 'Inga elever i grupperna.' : 'Inga elever i gruppen.'}</p>
+          : <Gruppkurva data={grupper} valda={valda} lage={lage} initialer={initialer} B={diagramBredd(liggande, GH, fonster, 132)} hojd={hojdFor(GH)} />}
+        <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : `${flera ? 'Gruppernas snitt' : 'Gruppens snitt'} · ett varv medsols ger alla kurvor`} · nyp för att zooma</small>
         {knappar(g)}
       </div>
     );
@@ -458,18 +510,52 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
   );
 }
 
-/** Menyn runt fingret: fyra håll att svepa åt, med antalet elever i varje grupp. */
-function Svepmeny({ x, y, grupper }: { x: number; y: number; grupper: MobilGruppTrend }) {
+/** Del 310 · Så långt från fingret menyns håll står: upp och ner, fram och bakåt. */
+export const SVEP_AVSTAND = { lodratt: 124, vagratt: 118 } as const;
+/** Halva bredden på ett håll i menyn (”← Riskzon 8”) — så mycket plats behövs vid skärmens kant. */
+const SVEPVAL_HALV = 66;
+/** Grannarna runt fingret — mellan två av dem visas båda grupperna. */
+const GRANNAR: Array<[Svep, Svep]> = [['upp', 'fram'], ['fram', 'ned'], ['ned', 'bak'], ['bak', 'upp']];
+
+/**
+ * Menyn runt fingret: fyra håll att svepa åt, med antalet elever i varje grupp.
+ * Del 310 · Hållen står längre ut, med en eker från fingret till var och en. Det eller de håll fingret pekar mot lyser
+ * — mellan två lyser båda, och linjen mellan dem — och valet görs när fingret släpps.
+ */
+function Svepmeny({ x: fx, y: fy, grupper, markerade, finger }: { x: number; y: number; grupper: MobilGruppTrend; markerade: Svep[]; finger: { x: number; y: number } | null }) {
   const bredd = typeof window === 'undefined' ? 360 : window.innerWidth;
-  const hall = (dx: number, dy: number) => ({ left: Math.max(72, Math.min(bredd - 72, x + dx)), top: Math.max(24, y + dy) });
-  const lage: Record<Svep, { left: number; top: number }> = { upp: hall(0, -84), ned: hall(0, 84), fram: hall(104, 0), bak: hall(-104, 0) };
+  const hojd = typeof window === 'undefined' ? 699 : window.innerHeight;
+  const x0 = Number.isFinite(fx) ? fx : bredd / 2; const y = Number.isFinite(fy) ? fy : hojd / 2;
+  // Menyns mitt står vid fingret, men flyttas i sidled så att hållen till vänster och höger får plats — på en smal
+  // skärm hamnar den mitt på skärmen. Hållet väljs ändå av åt vilket håll fingret dras.
+  const minX = SVEPVAL_HALV + SVEP_AVSTAND.vagratt + 6; const maxX = bredd - minX;
+  const x = minX > maxX ? bredd / 2 : Math.max(minX, Math.min(maxX, x0));
+  const hall = (dx: number, dy: number) => ({ left: Math.max(SVEPVAL_HALV, Math.min(bredd - SVEPVAL_HALV, x + dx)), top: Math.max(26, Math.min(hojd - 26, y + dy)) });
+  const lage: Record<Svep, { left: number; top: number }> = {
+    upp: hall(0, -SVEP_AVSTAND.lodratt), ned: hall(0, SVEP_AVSTAND.lodratt), fram: hall(SVEP_AVSTAND.vagratt, 0), bak: hall(-SVEP_AVSTAND.vagratt, 0),
+  };
+  const lyser = (s: Svep) => markerade.includes(s);
+  const tva = markerade.length === 2;
+  // Gummibandet visar hur fingret har dragits — från menyns mitt, i samma riktning som fingret
+  const drag = finger !== null && Math.hypot(finger.x - x0, finger.y - y) > 8 ? { x: x + finger.x - x0, y: y + finger.y - y } : null;
   return (
-    <div className="mb-svepmeny" role="menu" aria-label="Svep för en grupp">
+    <div className={`mb-svepmeny${markerade.length > 0 ? ' vald' : ''}`} role="menu" aria-label="Svep för en grupp — mellan två visas båda">
+      <svg className="mb-svep-ekrar" aria-hidden="true" width={bredd} height={hojd}>
+        <circle className="mb-svep-skiva" cx={x} cy={y} r={SVEP_AVSTAND.lodratt + 34} />
+        <circle className="mb-svep-troskel" cx={x} cy={y} r={SVEP_TROSKEL} />
+        {GRANNAR.map(([a, b]) => (
+          <line key={`${a}-${b}`} className={`mb-svep-mellan${tva && lyser(a) && lyser(b) ? ' lyser' : ''}`} x1={lage[a].left} y1={lage[a].top} x2={lage[b].left} y2={lage[b].top} />
+        ))}
+        {(Object.keys(lage) as Svep[]).map((s) => <line key={s} className={`mb-svep-eker ${s}${lyser(s) ? ' lyser' : ''}`} x1={x} y1={y} x2={lage[s].left} y2={lage[s].top} />)}
+        {drag !== null && <line className="mb-svep-drag" x1={x} y1={y} x2={drag.x} y2={drag.y} />}
+        <circle className="mb-svep-mitt" cx={x} cy={y} r={9} />
+      </svg>
       {(Object.keys(lage) as Svep[]).map((s) => (
-        <span key={s} role="menuitem" className={`mb-svepval ${s}`} style={lage[s]}>
+        <span key={s} role="menuitem" aria-current={lyser(s) ? 'true' : undefined} className={`mb-svepval ${s}${lyser(s) ? ' lyser' : ''}`} style={lage[s]}>
           <b>{PIL[s]}</b>{MOBIL_TRENDGRUPP_NAMN[GRUPP_FOR_SVEP[s]]} <i>{grupper.grupper[GRUPP_FOR_SVEP[s]].elever.length}</i>
         </span>
       ))}
+      {tva && <span className="mb-svep-bada" role="status" style={{ left: (lage[markerade[0]].left + lage[markerade[1]].left) / 2, top: (lage[markerade[0]].top + lage[markerade[1]].top) / 2 }}>båda</span>}
     </div>
   );
 }
@@ -480,8 +566,9 @@ function Svepmeny({ x, y, grupper }: { x: number; y: number; grupper: MobilGrupp
  *
  * 1. Håll: efter en kort stund vibrerar telefonen, klassens kurva visas på skärmens undre halva och en meny med
  *    fyra håll visas runt fingret. Släpps fingret utan svep försvinner allt.
- * 2. Svep upp, ner, fram (höger) eller bakåt (vänster): gruppens kurva visas och stannar kvar när fingret släpps.
- * 3. Rita ett varv medsols med fingret: alla elevers kurvor. Ett varv motsols: bara gruppens snitt igen.
+ * 2. Dra upp, ner, fram (höger) eller bakåt (vänster): hållet lyser. Del 310 · Dras fingret mellan två håll lyser
+ *    båda. När fingret släpps visas gruppens — eller de två gruppernas — kurvor, och de stannar kvar.
+ * 3. Rita ett varv medsols med fingret: alla elevers kurvor. Ett varv motsols: bara snittet igen (också för klassen).
  * Allt går också att göra med knapparna i panelen och med tangentbordet (håll mellanslag, välj med piltangenterna).
  */
 export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, className, etikett, initialer = false, children }: {
@@ -504,7 +591,12 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
     try { bro?.tillatVridning?.(true); } catch { /* bron svarar inte */ }
     return () => { try { bro?.tillatVridning?.(false); } catch { /* bron svarar inte */ } };
   }, [oppet]);
-  const [grupp, setGrupp] = useState<MobilTrendGrupp | null>(null);
+  const [valda, setValda] = useState<MobilTrendGrupp[]>([]);
+  // Del 310 · Håll som lyser medan fingret dras i menyn, och var fingret är
+  const [markerade, setMarkeradeRa] = useState<Svep[]>([]);
+  const markeradeRef = useRef<Svep[]>([]);
+  const setMarkerade = (m: Svep[]) => { markeradeRef.current = m; setMarkeradeRa(m); };
+  const [finger, setFinger] = useState<{ x: number; y: number } | null>(null);
   const [klassVald, setKlassVald] = useState(false);
   // Del 301 · Hur högt diagrammet är draget — telefonen minns det till nästa gång
   const [andel, setAndelRa] = useState(() => { const a = Number(lasInstallning<unknown>('cp.mobil.trendhojd', TREND_ANDEL_MIN)); return Number.isFinite(a) ? Math.min(TREND_ANDEL_MAX, Math.max(TREND_ANDEL_MIN, a)) : TREND_ANDEL_MIN; });
@@ -523,15 +615,16 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
   const langst = useRef(0);
   const knapp = useRef<HTMLButtonElement>(null);
 
-  const stang = () => { window.clearTimeout(timer.current); setFas('vila'); setBytt(false); setGrupp(null); setKlassVald(false); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; };
-  const oppna = () => { origoRef.current = { ...senaste.current }; setOrigo(origoRef.current); setFas('meny'); vibrera(30); };
-  const valj = (g: MobilTrendGrupp) => { if (grupper === undefined) return; setKlassVald(false); setGrupp(g); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; setFas('grupp'); vibrera(20); };
-  /** Fingret rör sig: i menyn väljer ett svep grupp, i gruppvyn räknas varven. */
+  const stang = () => { window.clearTimeout(timer.current); setFas('vila'); setBytt(false); setValda([]); setMarkerade([]); setFinger(null); setKlassVald(false); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; };
+  const oppna = () => { origoRef.current = { ...senaste.current }; setOrigo(origoRef.current); setMarkerade([]); setFinger(null); setFas('meny'); vibrera(30); };
+  const valj = (g: MobilTrendGrupp[]) => { if (grupper === undefined || g.length === 0) return; setKlassVald(false); setValda(g); setMarkerade([]); setFinger(null); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; setFas('grupp'); vibrera(20); };
+  /** Fingret rör sig: i menyn lyser hållet (eller de två hållen) fingret dras mot, i gruppvyn räknas varven. */
   const ror = (x: number, y: number) => {
     senaste.current = { x, y };
     if (fasRef.current === 'meny') {
-      const s = svepRiktning(x - origoRef.current.x, y - origoRef.current.y);
-      if (s !== null) valj(GRUPP_FOR_SVEP[s]);
+      const m = svepVal(x - origoRef.current.x, y - origoRef.current.y);
+      setFinger({ x, y });
+      if (m.join() !== markeradeRef.current.join()) { setMarkerade(m); if (m.length > 0) vibrera(10); }
     } else if (fasRef.current === 'grupp') {
       const r = vrid(vridning.current, x, y);
       vridning.current = r.v;
@@ -545,7 +638,13 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
     window.clearTimeout(timer.current);
     if (fasRef.current === 'vila') timer.current = window.setTimeout(oppna, TREND_HALLTID_MS);
   };
-  const upp = () => { window.clearTimeout(timer.current); vridning.current = VRIDNING_START; if (fasRef.current === 'meny') stang(); };
+  // Del 310 · Valet görs när fingret släpps: det eller de håll som lyser — annars stängs allt
+  const upp = () => {
+    window.clearTimeout(timer.current); vridning.current = VRIDNING_START;
+    if (fasRef.current !== 'meny') return;
+    const m = markeradeRef.current;
+    if (m.length > 0 && grupper !== undefined) valj(m.map((s) => GRUPP_FOR_SVEP[s])); else stang();
+  };
   const lamnar = () => { if (fasRef.current === 'vila') window.clearTimeout(timer.current); };
   const avbruten = () => { window.clearTimeout(timer.current); if (fasRef.current === 'meny') stang(); };
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -567,24 +666,24 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
   return (
     <>
       <button ref={knapp} type="button" className={`${className} mb-trendyta${fas !== 'vila' ? ' aktiv' : ''}`} aria-label={etikett} aria-pressed={fas !== 'vila'}
-        title="Håll fingret kvar för klassens trendkurva. Svep sedan upp, ner, fram eller bakåt för en grupp."
+        title="Håll fingret kvar för klassens trendkurva. Dra sedan upp, ner, fram eller bakåt för en grupp — mellan två för båda — och släpp."
         onPointerDown={ned} onPointerMove={(e) => ror(e.clientX, e.clientY)} onPointerUp={upp} onPointerLeave={lamnar} onPointerCancel={avbruten} onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && fasRef.current === 'vila') { const r = knapp.current?.getBoundingClientRect(); senaste.current = { x: (r?.left ?? 0) + (r?.width ?? 0) / 2, y: (r?.top ?? 0) + (r?.height ?? 0) / 2 }; oppna(); }
-          else if (fasRef.current === 'meny' && PILTANGENT[e.key] !== undefined) { e.preventDefault(); valj(GRUPP_FOR_SVEP[PILTANGENT[e.key]]); }
+          else if (fasRef.current === 'meny' && PILTANGENT[e.key] !== undefined) { e.preventDefault(); valj([GRUPP_FOR_SVEP[PILTANGENT[e.key]]]); }
         }}
         onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') upp(); }} onBlur={() => { if (fasRef.current === 'meny') stang(); }}>{children}</button>
       {fas === 'meny' && (<>
         <Trendpanel trend={trend} plats={plats} liggande={liggande} />
-        {grupper !== undefined && <Svepmeny x={origo.x} y={origo.y} grupper={grupper} />}
+        {grupper !== undefined && <Svepmeny x={origo.x} y={origo.y} grupper={grupper} markerade={markerade} finger={finger} />}
       </>)}
       {fas === 'grupp' && grupper !== undefined && (
         <div className="mb-trend-fang" data-testid="trendfang"
           onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY }; senaste.current = start.current; langst.current = 0; vridning.current = VRIDNING_START; }}
           onPointerMove={(e) => { if (e.buttons !== 0 || e.pointerType === 'touch') { langst.current = Math.max(langst.current, Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y)); ror(e.clientX, e.clientY); } }}
           onPointerUp={(e) => { vridning.current = VRIDNING_START; if (e.target === e.currentTarget && langst.current < 10) stang(); }}>
-          <Trendpanel trend={trend} plats={plats} grupper={grupper} grupp={grupp} lage={lage} initialer={initialer} onGrupp={valj} onLage={setLage} onStang={stang} liggande={liggande}
-            klassVald={klassVald} onKlass={() => { setKlassVald(true); vibrera(20); }} andel={andel} onAndel={setAndel}
+          <Trendpanel trend={trend} plats={plats} grupper={grupper} valda={valda} lage={lage} initialer={initialer} onGrupp={(g) => valj([g])} onLage={setLage} onStang={stang} liggande={liggande}
+            klassVald={klassVald} onKlass={() => { setKlassVald(true); lageRef.current = 'snitt'; setLageRa('snitt'); vibrera(20); }} andel={andel} onAndel={setAndel}
             onTyp={annan?.grupper === undefined ? undefined : (k) => setBytt(k !== egen.kalla)} />
         </div>
       )}

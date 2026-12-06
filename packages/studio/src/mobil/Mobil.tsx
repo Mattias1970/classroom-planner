@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, MOBIL_LJUDEN, MOBIL_LJUD_NAMN, MOBIL_LJUD_BESKRIVNING, TYPNAMN, fornamn, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, MOBIL_LJUDEN, MOBIL_LJUD_NAMN, MOBIL_LJUD_BESKRIVNING, TYPNAMN, fornamn, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, delkapitelText, planeratKapitelFor, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
   type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
@@ -521,6 +521,11 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     return kap !== null && mobilResultat(s, valdKlass.id, valtAmne.id, kap).senaste.length > 0 ? kap : null;
   }, [s, valdKlass, valtAmne, nu.datum]);
   const kapitel = helaAmnet ? null : aktivtKap;
+  // Del 310 · Det planerade kapitlet: delkapitel som planeringen lånar in (kemins 10.1 före 7.1–7.6)
+  const lanadeText = useMemo(() => {
+    if (aktivtKap === null || valtAmne === undefined) return '';
+    try { const l = planeratKapitelFor(s, valtAmne.id, aktivtKap, nu.datum)?.lanade ?? []; return l.length > 0 ? delkapitelText(l) : ''; } catch { return ''; }
+  }, [s, valtAmne, aktivtKap, nu.datum]);
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
   const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
   // Del 305 · Rullreglaget: läxförhör, exit tickets eller båda — appen minns valet.
@@ -839,7 +844,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
           </div>
           {aktivtKap !== null && (
             <div className="mb-kapitelval" role="radiogroup" aria-label="Omfång">
-              <button type="button" role="radio" aria-checked={!helaAmnet} title={`Bara proven i kapitel ${aktivtKap} — det kapitel planeringen är i`} onClick={() => setHelaAmnet(false)}>Kapitel {aktivtKap}</button>
+              <button type="button" role="radio" aria-checked={!helaAmnet} title={`Bara proven i kapitel ${aktivtKap}${lanadeText !== '' ? ` och ${lanadeText}` : ''} — det kapitel planeringen är i`} onClick={() => setHelaAmnet(false)}>Kapitel {aktivtKap}{lanadeText !== '' ? ` + ${lanadeText}` : ''}</button>
               <button type="button" role="radio" aria-checked={helaAmnet} title="Alla prov i ämnet" onClick={() => setHelaAmnet(true)}>Hela ämnet</button>
             </div>
           )}
@@ -850,7 +855,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} annan={{ trend: resultat.trend.exit, grupper: resultat.trendGrupper.exit }} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>
               <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} annan={{ trend: resultat.trend.laxforhor, grupper: resultat.trendGrupper.laxforhor }} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>
             </div>
-            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet. Byt mellan Läxa och Exit med reglaget i diagrammet.</p>
+            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Dra sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster — och släpp. Mellan två håll visas båda grupperna. Rita ett varv medsols för alla elevers kurvor, motsols för snittet; det gäller också klassens kurva. Byt mellan Läxa och Exit med reglaget i diagrammet.</p>
             <KlusterBollar kluster={resultat.kluster} anonymt={anonymt} />
             {/* Del 308 · Kunskapskedjan: klassen, lektionerna och eleven — samma analys som på datorn */}
             {valdKlass !== undefined && valtAmne !== undefined && <KunskapsKort s={s} klassId={valdKlass.id} klassNamn={valdKlass.namn} amneId={valtAmne.id} kapitel={kapitel} idag={nu.datum} anonymt={anonymt} />}

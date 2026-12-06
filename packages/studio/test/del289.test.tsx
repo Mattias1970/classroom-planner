@@ -170,21 +170,25 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect([q('.mb-trend'), q('.mb-svepmeny')]).toEqual([null, null]);
   });
 
-  it('svep upp: Stigande — gruppens kurva stannar kvar när fingret släpps', async () => {
+  it('svep upp: Stigande — hållet lyser, och gruppens kurva visas när fingret släpps och stannar kvar', async () => {
     await hall();
     await svep(0, -20);
     expect(q('.mb-svepmeny')).not.toBeNull();                                    // för kort svep väljer inget
+    expect(alla('.mb-svepval.lyser')).toHaveLength(0);
     await svep(0, -60);
+    // Del 310 · Hållet lyser medan fingret ligger kvar — valet görs när fingret släpps
+    expect(alla('.mb-svepval.lyser').map((x) => x.classList[1])).toEqual(['upp']);
+    expect(q('[role="dialog"]')).toBeNull();
+    await skicka(kortet(), 'pointerup', { pointerId: 1 });
     const panel = q('[role="dialog"][aria-label="Läxförhör: Stigande"]')!;
     // Del 306 · Typen står i reglaget läxa/exit till höger i rubriken
     expect(panel.querySelector('.mb-trend-rubrik-text')!.textContent).toBe('↑ Stigande · 1 elev8B Matematik · Trendkluster: Stigande');
     expect(panel.querySelector('header [role="radio"][aria-checked="true"]')!.getAttribute('aria-label')).toBe('Läxförhör');
     expect(q('.mb-svepmeny')).toBeNull();
-    expect(vibrationer).toEqual([30, 20]);
+    expect(vibrationer).toEqual([30, 10, 20]);                                   // håll, hållet lyser, valet
     expect(panel.querySelector('svg')!.getAttribute('data-lage')).toBe('snitt');
     expect([...panel.querySelectorAll('.mb-trend-snittvarde')].map((t) => t.textContent)).toEqual(['50', '60', '70', '80', '90']);
     expect(panel.querySelectorAll('.mb-trend-tillfalle')).toHaveLength(5);       // högst fem punkter
-    await skicka(kortet(), 'pointerup', { pointerId: 1 });
     expect(q('[aria-label="Läxförhör: Stigande"]')).not.toBeNull();
   });
 
@@ -192,6 +196,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     for (const [dx, dy, namn, antal] of [[0, 60, 'Trendar nedåt', '2 elever'], [60, 0, 'Över målet', '3 elever'], [-60, 0, 'Riskzon', '2 elever']] as const) {
       await hall();
       await svep(dx, dy);
+      await skicka(kortet(), 'pointerup', { pointerId: 1 });
       expect(q('[role="dialog"]')!.getAttribute('aria-label')).toBe(`Läxförhör: ${namn}`);
       expect(q('[role="dialog"] header b')!.textContent).toContain(antal);
       await tryck(q('button[aria-label="Stäng trendkurvan"]'));
@@ -202,12 +207,15 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
   it('ett varv medsols visar alla elevers kurvor, ett varv motsols bara snittet igen — elevernas linjer glider ut ur snittet', async () => {
     await hall();
     await svep(-60, 0);                                                          // Riskzon: Omar och Örjan
+    await skicka(kortet(), 'pointerup', { pointerId: 1 });
+    const fang = q('.mb-trend-fang')!;
+    await skicka(fang, 'pointerdown', { clientX: 240, clientY: 400, pointerId: 2 });
     const svg = () => q('[role="dialog"] svg')!;
     const linjer = () => alla('.mb-trend-elev').map((p) => p.getAttribute('d'));
     const snitt = q('[role="dialog"] path.mb-trend-linje')!.getAttribute('d');
     expect(alla('.mb-trend-elev')).toHaveLength(2);
     expect(linjer()).toEqual([snitt, snitt]);                                    // i snittläget ligger elevernas linjer på snittet
-    await ritaVarv(kortet(), 1);                                                 // samma finger fortsätter i en cirkel
+    await ritaVarv(fang, 1);                                                     // Del 310: ett nytt finger ritar varvet
     expect(svg().getAttribute('data-lage')).toBe('alla');
     expect(svg().classList.contains('alla')).toBe(true);
     expect(linjer()[0]).not.toBe(snitt); expect(linjer()[1]).not.toBe(snitt); expect(linjer()[0]).not.toBe(linjer()[1]);
@@ -215,7 +223,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect(alla('.mb-trend-initial').map((t) => t.textContent)).toEqual(['Omar', 'Örjan']);   // Del 305: förnamnen
     expect(q('.mb-trend-sist')!.textContent).toBe('Alla kurvor · ett varv motsols ger snittet · nyp för att zooma');
     expect(vibrationer.slice(-1)).toEqual([[20, 40, 20]]);
-    await ritaVarv(kortet(), -1);
+    await ritaVarv(fang, -1);
     expect(svg().getAttribute('data-lage')).toBe('snitt');
     expect(linjer()).toEqual([snitt, snitt]);
   });
@@ -266,6 +274,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     localStorage.setItem('cp.mobil.larm', JSON.stringify({ visaNamn: false }));
     await hall();
     await svep(-60, 0);
+    await skicka(kortet(), 'pointerup', { pointerId: 1 });
     await tryck(q('button[aria-label="Visa alla kurvor"]'));
     expect(alla('.mb-trend-elev')).toHaveLength(2);
     expect(alla('.mb-trend-initial')).toHaveLength(0);

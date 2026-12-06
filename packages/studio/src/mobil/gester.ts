@@ -17,6 +17,24 @@ export function svepRiktning(dx: number, dy: number, troskel: number = SVEP_TROS
   return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'fram' : 'bak') : (dy > 0 ? 'ned' : 'upp');
 }
 
+/** Del 310 · Så många grader åt vardera hållet kring upp, ner, fram och bak som räknas som det hållet (60° var). */
+export const SVEP_HUVUDVINKEL = 30;
+const SVEP_ORDNING: Svep[] = ['upp', 'ned', 'fram', 'bak'];
+
+/**
+ * Del 310 · Svepets val: ett håll, eller två när fingret dras mellan två (diagonalt) — då visas båda grupperna.
+ * Huvudhållen har 60° var och mellanlägena 30°. Tom lista när fingret inte har dragits långt nog.
+ */
+export function svepVal(dx: number, dy: number, troskel: number = SVEP_TROSKEL): Svep[] {
+  if (Math.hypot(dx, dy) < troskel) return [];
+  const vinkel = (Math.atan2(-dy, dx) * 180) / Math.PI;   // 0 = fram, 90 = upp
+  const avstand = (mal: number) => { const d = Math.abs(vinkel - mal) % 360; return d > 180 ? 360 - d : d; };
+  const hall: Array<[Svep, number]> = [['fram', 0], ['upp', 90], ['bak', 180], ['ned', -90]];
+  const narmast = hall.map(([s, m]) => ({ s, d: avstand(m) })).sort((a, b) => a.d - b.d);
+  if (narmast[0].d <= SVEP_HUVUDVINKEL) return [narmast[0].s];
+  return [narmast[0].s, narmast[1].s].sort((a, b) => SVEP_ORDNING.indexOf(a) - SVEP_ORDNING.indexOf(b));
+}
+
 export interface Vridning {
   /** Senaste punkten som räknades. */
   punkt: { x: number; y: number } | null;

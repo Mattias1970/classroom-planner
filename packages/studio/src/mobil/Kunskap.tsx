@@ -24,6 +24,9 @@ const STATUS_FARG: Record<BegreppStatus, string> = { r: '#2D8A57', t: '#E3B04B',
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x)} %`);
 const pe = (x: number | null | undefined) => { if (x === null || x === undefined) return '–'; const v = Math.round(x); return `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}`; };
 
+/** Del 310 · I mobilen är Utmärkt guld, som guldbollen i Trendkluster. */
+const MOBIL_KLUSTER_FARG = { ...KLUSTER_FARG, utmarkt: '#8A6200' };
+
 export function KunskapsKort({ s, klassId, klassNamn, amneId, kapitel, idag, anonymt }: {
   s: Struktur; klassId: string; klassNamn: string; amneId: string; kapitel: number | null; idag: string; anonymt: boolean;
 }) {
@@ -46,7 +49,7 @@ export function KunskapsKort({ s, klassId, klassNamn, amneId, kapitel, idag, ano
     setBesked(''); setNamnSynliga(true);
   };
   const Initial = ({ e, onTryck }: { e: KunskapsElev; onTryck?: () => void }) => {
-    const farg = e.kluster === null || e.litetUnderlag ? null : KLUSTER_FARG[e.kluster];
+    const farg = e.kluster === null || e.litetUnderlag ? null : MOBIL_KLUSTER_FARG[e.kluster];
     return (
       <button type="button" className={`mbk-initial${farg === null ? ' ihalig' : ''}${namnSynliga && !anonymt ? ' namn' : ''}`} style={farg !== null ? { background: farg } : undefined}
         aria-label={`${visas(e.elev.id)}${e.kluster !== null ? `, ${KLUSTER_NAMN[e.kluster]}` : ''}`} aria-pressed={elevId === e.elev.id}
@@ -126,7 +129,7 @@ export function KunskapsKort({ s, klassId, klassNamn, amneId, kapitel, idag, ano
         {valdElev === undefined ? <p className="mb-mut">Tryck på initialerna för att se elevens kedja.</p> : (<>
           <div className="mbk-elevtopp">
             <b>{visas(valdElev.elev.id)}</b>
-            {valdElev.kluster !== null && <span className="kk-etikett" style={{ background: KLUSTER_FARG[valdElev.kluster] }}>{KLUSTER_NAMN[valdElev.kluster]}</span>}
+            {valdElev.kluster !== null && <span className="kk-etikett" style={{ background: MOBIL_KLUSTER_FARG[valdElev.kluster] }}>{KLUSTER_NAMN[valdElev.kluster]}</span>}
             <small className="mb-mut">Läxförhör {pct(valdElev.laxforhor.snitt)} · exit {pct(valdElev.exit.snitt)} · {valdElev.laxforhor.antal} + {valdElev.exit.antal} förhör</small>
           </div>
           <Kedja kompakt varden={[valdElev.kedja.lektion, valdElev.kedja.laxa, valdElev.kedja.minne]} jamforelse={[k.klass.lektion, k.klass.laxa, k.klass.minne]} typ="elev" namn={visas(valdElev.elev.id)} jamforelseNamn="Klassen" />

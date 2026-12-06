@@ -225,7 +225,7 @@ describe('Del 295 · i mobilen', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 699 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 360 });
     const s = bygg();
-    act(() => { rot!.render(<Trendpanel trend={mobilTrend(s, 'b', 'maB', 'socrative-laxforhor')} plats="8B Matematik" grupper={mobilGruppTrend(s, 'b', 'maB', 'socrative-laxforhor')} grupp="riskzon" liggande />); });
+    act(() => { rot!.render(<Trendpanel trend={mobilTrend(s, 'b', 'maB', 'socrative-laxforhor')} plats="8B Matematik" grupper={mobilGruppTrend(s, 'b', 'maB', 'socrative-laxforhor')} valda={['riskzon']} liggande />); });
     const panel = q('[role="dialog"]')!;
     expect(panel.classList.contains('liggande')).toBe(true);
     expect(Number(panel.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[2])).toBeGreaterThan(328);

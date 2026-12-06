@@ -12,6 +12,7 @@
  */
 import type { DashboardFilter } from './dashboard.js';
 import { koderForProv } from './delkapitelkoder.js';
+import { delkapitelText, planeradeKapitel, planeratKapitelFor } from './planeratkapitel.js';
 import { planForAmne } from './studieguide.js';
 import { amnesPlanFor } from './struktur.js';
 import type { Struktur } from './typer.js';
@@ -31,12 +32,13 @@ export function noAmnenIKlass(s: Struktur, klassId: string): string[] {
 /**
  * Kapitlet som är aktivt idag: kapitlet för den senaste planerade lektionen
  * till och med idag. Saknas plan: det högsta kapitel som har resultat.
+ * Del 310 · Det planerade kapitlet: på en lektion i 10.1, som kemin läser före 7.1–7.6, är kapitel 7 aktivt.
  */
 export function aktivtKapitel(s: Struktur, amneId: string, idag: string): number | null {
   try {
     const plan = planForAmne(s, amneId, idag).filter((p) => p.datum !== null && p.datum <= idag);
     const sista = plan[plan.length - 1];
-    if (sista !== undefined) return sista.kapitel;
+    if (sista !== undefined) return planeratKapitelFor(s, amneId, sista.kapitel, idag)?.nr ?? sista.kapitel;
   } catch { /* ingen plan */ }
   let hogst: number | null = null;
   for (const r of (s.resultat ?? []).filter((x) => x.amneId === amneId)) {
@@ -79,7 +81,10 @@ export function omfangFilter(s: Struktur, klassId: string, amneId: string, omfan
   if (omfang === 'allt') return { filter: {}, etikett: amneId === '' ? 'alla ämnen' : amneNamn, kapitel: null };
   if (omfang === 'kapitel') {
     const kap = amneId === '' ? null : aktivtKapitel(s, amneId, idag);
-    return { filter: kap === null ? {} : { kapitel: kap }, etikett: kap === null ? `${amneNamn} · inget aktivt kapitel` : `Kap ${kap} · ${amneNamn}`, kapitel: kap };
+    // Del 310 · Lånar kapitlet delkapitel ur ett annat står de i etiketten: 'Kap 7 med 10.1 · Kemi'
+    const lanade = kap === null ? [] : planeratKapitelFor(s, amneId, kap, idag)?.lanade ?? [];
+    const med = lanade.length > 0 ? ` med ${delkapitelText(lanade)}` : '';
+    return { filter: kap === null ? {} : { kapitel: kap }, etikett: kap === null ? `${amneNamn} · inget aktivt kapitel` : `Kap ${kap}${med} · ${amneNamn}`, kapitel: kap };
   }
   if (omfang === 'termin') {
     const t = terminIntervall(idag);
@@ -100,19 +105,33 @@ export interface KapitelVeckor {
   veckaFran: number;
   veckaTill: number;
   lektioner: number;
+  /** Del 310 · Kapitlets delkapitel i planeringens ordning (kemin: 10.1, 7.1 … 7.6). */
+  delkapitel: string[];
+  /** Del 310 · Delkapitel ur andra kapitel som planeringen lägger i kapitlet (kemin: 10.1). */
+  lanade: string[];
 }
 
-/** Ämnets kapitel med veckospann ur planeringen — underlag för att välja period per kapitel. Tomt utan bok/planering. */
+/**
+ * Ämnets kapitel med veckospann ur planeringen — underlag för att välja period per kapitel. Tomt utan bok/planering.
+ * Del 310 · Det planerade kapitlet: ett lånat delkapitel (kemins 10.1 före 7.1–7.6) räknas in i kapitlet det läses i.
+ */
 export function kapitelVeckor(s: Struktur, amneId: string, idag?: string): KapitelVeckor[] {
   const amne = s.amnen.find((a) => a.id === amneId);
   const bok = s.bocker.find((b) => b.id === amne?.bokId);
   const ap = amnesPlanFor(s, amneId, idag);
   if (amne === undefined || bok === undefined || ap === null) return [];
+  const planerade = planeradeKapitel(s, amneId, idag);
   const ut: KapitelVeckor[] = [];
   for (const r of ap.a) {
     if (r.vecka === null || r.datum === null) continue;
-    let k = ut.find((x) => x.nr === r.kapitel);
-    if (k === undefined) { k = { nr: r.kapitel, namn: bok.kapitel.find((x) => x.nr === r.kapitel)?.namn ?? `Kapitel ${r.kapitel}`, veckaFran: r.vecka, veckaTill: r.vecka, lektioner: 0 }; ut.push(k); }
+    const p = planerade.find((x) => x.kapitel.includes(r.kapitel));
+    const nr = p?.nr ?? r.kapitel;
+    let k = ut.find((x) => x.nr === nr);
+    if (k === undefined) {
+      k = { nr, namn: p?.namn ?? bok.kapitel.find((x) => x.nr === nr)?.namn ?? `Kapitel ${nr}`, veckaFran: r.vecka, veckaTill: r.vecka, lektioner: 0,
+        delkapitel: p?.delkapitel ?? [], lanade: p?.lanade ?? [] };
+      ut.push(k);
+    }
     k.lektioner += 1; k.veckaTill = r.vecka;   // raderna ligger i datumordning — sista blir sista veckan
   }
   return ut;
