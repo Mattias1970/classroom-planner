@@ -44,7 +44,8 @@ describe('Del 287 · lektionens innehåll i mobilvyn', () => {
   it('Arbete bär uppgifterna, Genomgång det som ska gås igenom med exemplen, och passet bär bokens mål', () => {
     const p = mobilDag(bygg(), 'la', ONS)[0];
     expect(p.tavla.map((r) => r.slice(12))).toEqual(['Läxförhör', 'Genomgång', 'Arbete', 'Exit ticket']);
-    expect(p.tavelText).toEqual([null, 'Omkrets och area av rektanglar och trianglar · Exempel: Exempel 1 och 2 s. 96', 'ETT 1–10 · TVÅ 11–20 · TRE 21–26', null]);
+    // Del 299 · boken anger inget läxförhör och ingen exit ticket på lektionen — det står på raderna
+    expect(p.tavelText).toEqual(['Inget läxförhör på den här lektionen.', 'Omkrets och area av rektanglar och trianglar · Exempel: Exempel 1 och 2 s. 96', 'ETT 1–10 · TVÅ 11–20 · TRE 21–26', 'Ingen exit ticket på den här lektionen.']);
     expect(p.genomgang).toBe('Omkrets och area av rektanglar och trianglar');
     expect(p.exempel).toBe('Exempel 1 och 2 s. 96');
     expect(p.mal).toEqual(['beräkna omkrets och area av rektanglar', 'välja rätt enhet för area']);
@@ -56,7 +57,7 @@ describe('Del 287 · lektionens innehåll i mobilvyn', () => {
     s = sattLektionsplan(s, { id: 'kort1', amneId: 'maB', lektionsIndex: 0, genomgang: 'Repetera omkrets, sedan area', exempelRakna: 'Uppgift 4 och 9', laraOss: '• Area av trianglar\n- Enheter för area', vadGora: 'Räkna i par',
       bam: [{ namn: 'Läxförhör', minuter: 10, text: 'Rum Matte8B' }, { namn: 'Genomgång', minuter: 10 }, { namn: 'Arbete', minuter: 20 }, { namn: 'Exit ticket', minuter: 10 }] });
     const p = mobilDag(s, 'la', ONS)[0];
-    expect(p.tavelText).toEqual(['Rum Matte8B', 'Repetera omkrets, sedan area · Exempel: Uppgift 4 och 9', 'Räkna i par · ETT 1–10 · TVÅ 11–20 · TRE 21–26', null]);
+    expect(p.tavelText).toEqual(['Rum Matte8B', 'Repetera omkrets, sedan area · Exempel: Uppgift 4 och 9', 'Räkna i par · ETT 1–10 · TVÅ 11–20 · TRE 21–26', 'Ingen exit ticket på den här lektionen.']);
     expect(p.mal).toEqual(['Area av trianglar', 'Enheter för area']);
   });
 
@@ -118,10 +119,10 @@ describe('Del 287 · mobilvyn', () => {
     await oppnaLektionen(bygg());
     const rader = alla('.mb-tavla li').map((li) => [li.querySelector('.mb-tavla-del > :first-child')!.textContent, li.querySelector('.mb-tavla-del > small')?.textContent ?? null]);
     expect(rader).toEqual([
-      ['Läxförhör', null],
+      ['Läxförhör', 'Inget läxförhör på den här lektionen.'],
       ['Genomgång', 'Omkrets och area av rektanglar och trianglar · Exempel: Exempel 1 och 2 s. 96'],
       ['Arbete', 'ETT 1–10 · TVÅ 11–20 · TRE 21–26'],
-      ['Exit ticket', null],
+      ['Exit ticket', 'Ingen exit ticket på den här lektionen.'],
     ]);
     expect([...q('[aria-label="Kunskapsmål"]')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['beräkna omkrets och area av rektanglar', 'välja rätt enhet för area']);
   });

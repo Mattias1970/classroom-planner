@@ -154,6 +154,11 @@ export function vikarieArRubrik(rad: string): boolean {
   return /^[^():\d[\]]{2,40}$/.test(rad.trim()) && !/[.!?]$/.test(rad.trim());
 }
 
+/** Del 299 · Filmernas titlar för en lektion (lektionskortets, bokens och Binogis) — till tavlan i mobilen. */
+export function lektionensFilmTitlar(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): string[] {
+  return filmer(bok, r, lp).map((f) => f.titel);
+}
+
 function filmer(bok: Bok, r: PlaneradLektion, lp: LektionsPlan | null): VikarieFilm[] {
   const ut: Array<{ titel: string; url: string }> = [];
   for (const f of lp?.filmer ?? []) { const [titel, url] = f.split('|'); if (har(url)) ut.push({ titel: har(titel) ? titel.trim() : url.trim(), url: url.trim() }); }

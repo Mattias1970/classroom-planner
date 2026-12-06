@@ -66,6 +66,9 @@ type PassTrend = { plats: string; kurvor: Record<MobilTrendTyp, MobilTrend>; gru
 
 function Tavla({ pass, rubrik, fran, trend }: { pass: MobilPass; rubrik: string; fran?: string; trend: PassTrend }) {
   const rader = pass.tavla.map((r, i) => ({ r, text: pass.tavelText[i] ?? null })).filter((x) => fran === undefined || x.r.slice(6, 11) > fran);
+  // Del 299 · Begreppen står under Genomgång — eller sist, när lektionen inte har någon genomgång
+  const begreppText = pass.begrepp.length > 0 ? pass.begrepp.join(', ') : null;
+  const harGenomgang = rader.some(({ r }) => /genomgång/i.test(r.slice(12)));
   return (
     <section className="mb-tavla" aria-label={rubrik}>
       <small>{rubrik}</small>
@@ -80,10 +83,12 @@ function Tavla({ pass, rubrik, fran, trend }: { pass: MobilPass; rubrik: string;
                   ? <TrendHall trend={trend.kurvor[typ]} grupper={trend.grupper[typ]} initialer={trend.initialer} plats={trend.plats} className="mb-tavla-trend" etikett={`${r.slice(12)} — håll för att se klassens trendkurva`}>{r.slice(12)}</TrendHall>
                   : <span>{r.slice(12)}</span>}
                 {text !== null && <small>{text}</small>}
+                {begreppText !== null && /genomgång/i.test(r.slice(12)) && <small className="mb-tavla-begrepp"><b>Begrepp:</b> {begreppText}</small>}
               </div></li>
           );
         })}</ul>
         : <p>{pass.oplanerad ? 'Passet har ingen planering.' : 'Inga delar kvar.'}</p>}
+      {begreppText !== null && !harGenomgang && fran === undefined && <p className="mb-tavla-laxa"><b>Begrepp</b> · {begreppText}</p>}
       {pass.laxa !== null && <p className="mb-tavla-laxa"><b>Läxa</b> · {pass.laxa}</p>}
     </section>
   );

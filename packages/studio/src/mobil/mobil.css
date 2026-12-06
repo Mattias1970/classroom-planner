@@ -172,6 +172,7 @@
 /* Del 287 · Tavlans delar med innehåll, och lektionens kunskapsmål */
 .mb-tavla-del { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; font-weight: 600; }
 .mb .mb-tavla .mb-tavla-del > small { font-size: 13px; font-weight: 400; color: #DCE6FA; overflow-wrap: anywhere; }
+.mb .mb-tavla .mb-tavla-del > small.mb-tavla-begrepp b { font-weight: 700; color: #FFFFFF; } /* Del 299 */
 .mb-mal { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 /* Del 288 · Riskzonslarmet i översikten */
 .mb-riskgrupp { margin-top: 8px; }
