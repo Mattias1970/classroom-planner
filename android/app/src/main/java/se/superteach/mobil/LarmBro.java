@@ -24,7 +24,15 @@ final class LarmBro {
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 7;
+        return 8;
+    }
+
+    /** Del 305 · Spelar ljudsignalen ("pip", "dubbelpip", "ding", "mjuk") som ett alarm, på en egen tråd. Falskt = tyst. */
+    @JavascriptInterface
+    public boolean ljud(String namn) {
+        if (namn == null || "av".equals(namn)) return false;
+        new Thread(() -> Ljud.spela(namn)).start();
+        return true;
     }
 
     /**

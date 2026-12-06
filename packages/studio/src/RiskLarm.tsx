@@ -7,7 +7,7 @@
  */
 import React, { useState } from 'react';
 import {
-  RISKLARM_NYA_RESULTAT, allaRiskLarm, amnetGallerKlass, anpassningGaller, aterstallRiskLarm, avslutaAnpassning, elevensAnpassningar, laggTillAnpassning, riskLarmText, taBortAnpassning,
+  RISKLARM_NYA_RESULTAT, VANLIGA_ANPASSNINGAR, aktivAnpassning, vaxlaAnpassning, allaRiskLarm, amnetGallerKlass, anpassningGaller, aterstallRiskLarm, avslutaAnpassning, elevensAnpassningar, laggTillAnpassning, riskLarmText, taBortAnpassning,
   tystaRiskLarm, type RiskLarm, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, lasStruktur, sparaInstallning } from './store.js';
@@ -99,6 +99,25 @@ export function AnpassningarPanel({ s, elevId, amneId, kor, idag }: { s: Struktu
   return (
     <section className="ek-vh ek-anpassningar" aria-label="Anpassningar">
       <div className="rad" style={{ gap: 8, alignItems: 'baseline' }}><b>🧩 Anpassningar</b><small className="muted">det som görs annorlunda för eleven — i ett ämne eller i alla</small></div>
+      {/* Del 305 · Krysslistan: de vanligaste anpassningarna, i ämnet som är valt under Gäller (eller alla ämnen) */}
+      {(() => {
+        const valt = amnen.some((a) => a.id === amne) ? amne : undefined;
+        return (
+          <fieldset className="ek-anp-kryss" aria-label="Vanliga anpassningar">
+            <legend className="small">Kryssa i — gäller {valt === undefined ? 'alla ämnen' : amnesNamn(valt)} från i dag</legend>
+            {VANLIGA_ANPASSNINGAR.map((t) => {
+              const pa = aktivAnpassning(s, elevId, t, valt, nu) !== null;
+              return (
+                <label key={t} className="ek-anp-kryssrad" title={pa ? 'Kryssa ur: anpassningen avslutas i dag (den står kvar i listan som avslutad)' : 'Kryssa i: anpassningen läggs in från i dag'}>
+                  <input type="checkbox" checked={pa} aria-label={t}
+                    onChange={() => kor(() => vaxlaAnpassning(lasStruktur(), { elevId, text: t, idag: nu, ...(valt !== undefined ? { amneId: valt } : {}) }), pa ? `${t} avslutad för ${elev.namn}.` : `${t} inlagd för ${elev.namn}${valt !== undefined ? ` i ${amnesNamn(valt)}` : ''}.`)} />
+                  {t}
+                </label>
+              );
+            })}
+          </fieldset>
+        );
+      })()}
       {larm.length > 0 && <ul className="risklarm-lista ek-larm" aria-label="Elevens riskzonslarm">{larm.map((l) => <LarmRad key={l.amneId} l={l} kor={kor} idag={nu} medNamn={false} />)}</ul>}
       {lista.length === 0 ? <p className="small muted">Inga anpassningar är inlagda.</p> : (
         <ul className="ek-anp-lista" aria-label="Inlagda anpassningar">{lista.map((a) => {

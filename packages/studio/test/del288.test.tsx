@@ -271,7 +271,7 @@ describe('Del 288 · i appen', () => {
     const s = tystaRiskLarm(bygg(), 'e2', 'maB', IDAG);
     act(() => { rot!.render(<Mobil s={s} onDator={() => {}} klocka={() => ({ datum: IDAG, tid: '07:30' })} />); });
     const kort = q('[aria-label="Anpassning"]')!;
-    expect(kort.textContent).toContain('1 elev i riskzonen');
+    expect(kort.textContent).not.toContain('i riskzonen');                       // Del 305: bara Anpassning (och antalet nya)
     await tryck(kort.querySelector('.mb-risk-vaxla'));
     expect(kort.textContent).toContain('8B');
     expect(kort.textContent).toContain('Matematik');

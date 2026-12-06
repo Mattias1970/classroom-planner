@@ -40,7 +40,26 @@ export interface MobilInstallningar {
   blinkLampa: boolean;
   /** Del 297 · Hur telefonen vibrerar när larmet går. */
   vibration: MobilVibration;
+  /** Del 305 · Ljudsignalen när larmet går. */
+  ljud: MobilLjud;
 }
+/**
+ * Del 305 · Ljudsignalerna vid larm: korta, diskreta toner som appen gör själv (inga ljudfiler). Varje ton är
+ * frekvens (Hz), längd (ms) och paus efter (ms); `klang` = tonen klingar av som en klocka i stället för att sluta rakt.
+ * Android-appens Ljud.java har samma signaler.
+ */
+export type MobilLjud = 'av' | 'pip' | 'dubbelpip' | 'ding' | 'mjuk';
+export const MOBIL_LJUDEN: MobilLjud[] = ['av', 'pip', 'dubbelpip', 'ding', 'mjuk'];
+export const MOBIL_LJUD_NAMN: Record<MobilLjud, string> = { av: 'Av', pip: 'Pip', dubbelpip: 'Dubbel', ding: 'Ding', mjuk: 'Mjuk' };
+/** Del 305 · Signalerna beskrivna, till knapparnas hjälptext. */
+export const MOBIL_LJUD_BESKRIVNING: Record<MobilLjud, string> = { av: 'Tyst', pip: 'Ett kort pip', dubbelpip: 'Två korta pip', ding: 'Ding-dong som klingar av', mjuk: 'Två mjuka toner, stigande' };
+export const MOBIL_LJUD: Record<MobilLjud, { toner: Array<{ hz: number; ms: number; paus: number }>; klang: boolean }> = {
+  av: { toner: [], klang: false },
+  pip: { toner: [{ hz: 880, ms: 140, paus: 0 }], klang: false },
+  dubbelpip: { toner: [{ hz: 880, ms: 110, paus: 90 }, { hz: 880, ms: 110, paus: 0 }], klang: false },
+  ding: { toner: [{ hz: 1047, ms: 420, paus: 0 }, { hz: 784, ms: 650, paus: 0 }], klang: true },
+  mjuk: { toner: [{ hz: 523, ms: 240, paus: 60 }, { hz: 659, ms: 320, paus: 0 }], klang: false },
+};
 /** Del 297 · Vibrationen vid larm: av, kort, normal eller lång. */
 export type MobilVibration = 'av' | 'kort' | 'normal' | 'lang';
 export const MOBIL_VIBRATIONER: MobilVibration[] = ['av', 'kort', 'normal', 'lang'];
@@ -52,7 +71,7 @@ export const MOBIL_VIBRATION: Record<MobilVibration, { start: number[]; slut: nu
   normal: { start: [400, 200, 400], slut: [200, 120, 200, 120, 200] },
   lang: { start: [800, 300, 800, 300, 800], slut: [400, 200, 400, 200, 400, 200, 400] },
 };
-export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false, vibration: 'normal' };
+export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false, vibration: 'normal', ljud: 'pip' };
 /** Del 282 · Ljusblinkningen: sex blinkningar, två i sekunden — under gränsen tre i sekunden för blinkande ljus (WCAG 2.3.1). */
 export const MOBIL_BLINK = { antal: 6, pa: 250, av: 250 } as const;
 export const MOBIL_MIN_MINUTER = 1;
@@ -63,7 +82,8 @@ export function mobilInstallningar(v: unknown): MobilInstallningar {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<Record<keyof MobilInstallningar, unknown>>;
   const bool = (k: keyof MobilInstallningar) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (MOBIL_STANDARD[k] as boolean));
   const min = (k: 'minStart' | 'minSlut') => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.max(MOBIL_MIN_MINUTER, Math.min(MOBIL_MAX_MINUTER, Math.round(o[k] as number))) : MOBIL_STANDARD[k]);
-  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken'), blinkSkarm: bool('blinkSkarm'), blinkLampa: bool('blinkLampa'), vibration: MOBIL_VIBRATIONER.includes(o.vibration as MobilVibration) ? (o.vibration as MobilVibration) : MOBIL_STANDARD.vibration };
+  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken'), blinkSkarm: bool('blinkSkarm'), blinkLampa: bool('blinkLampa'), vibration: MOBIL_VIBRATIONER.includes(o.vibration as MobilVibration) ? (o.vibration as MobilVibration) : MOBIL_STANDARD.vibration,
+    ljud: MOBIL_LJUDEN.includes(o.ljud as MobilLjud) ? (o.ljud as MobilLjud) : MOBIL_STANDARD.ljud };
 }
 
 // ── Dagens pass ──────────────────────────────────────────────────────────────────────────────────────────
@@ -259,6 +279,23 @@ export function mobilDag(s: Struktur, skolarId: string, datum: string, idag: str
     ut.push(passFor(s, hel, idag));
   }
   return ut.sort((a, b) => a.start.localeCompare(b.start) || a.klassNamn.localeCompare(b.klassNamn, 'sv', { numeric: true }) || a.amnesNamn.localeCompare(b.amnesNamn, 'sv'));
+}
+
+/**
+ * Del 305 · Förnamnen för en lista elever — bara förnamnet när det är unikt, annars förnamnet och så många bokstäver
+ * ur efternamnet som behövs för att skilja eleverna åt ('Anna B', 'Anna Be').
+ */
+export function unikaFornamn(namn: readonly string[]): string[] {
+  const delar = namn.map((n) => { const t = n.trim(); const k = t.indexOf(','); const ord = (k >= 0 ? `${t.slice(k + 1)} ${t.slice(0, k)}` : t).split(/\s+/).filter((x) => x !== ''); return { for: ord[0] ?? t, efter: ord.length > 1 ? ord[ord.length - 1] : '' }; });
+  const langd = namn.map(() => 0);
+  const text = (i: number) => (langd[i] === 0 || delar[i].efter === '' ? delar[i].for : `${delar[i].for} ${[...delar[i].efter].slice(0, langd[i]).join('')}`);
+  for (let varv = 0; varv < 12; varv += 1) {
+    const nu = namn.map((_, i) => text(i));
+    const dubbla = nu.map((x, i) => nu.some((y, j) => j !== i && y === x && namn[j] !== namn[i]));
+    if (!dubbla.some((d) => d)) return nu;
+    dubbla.forEach((d, i) => { if (d) langd[i] += 1; });
+  }
+  return namn.map((_, i) => text(i));
 }
 
 /** Del 300 · Elevens förnamn: efter kommat i 'Efternamn, Förnamn', annars första ordet. */
@@ -517,6 +554,8 @@ export interface MobilResultat {
   kluster: Array<{ kluster: Kluster; namn: string; elever: Array<{ elevId: string; namn: string; senaste: number[] }> }>;
   /** De senaste testen med klassens snitt i procent, nyast först. */
   senaste: Array<{ prov: string; kalla: ResultatKalla; datum: string; snitt: number; antal: number }>;
+  /** Del 305 · De senaste läxförhören respektive exit ticketsen (högst fem var), nyast först — till rullreglaget. */
+  senastePerTyp: { laxforhor: MobilResultat['senaste']; exit: MobilResultat['senaste'] };
   /** Del 286 · Klassens snitt test för test, till trendkurvorna. */
   trend: { laxforhor: MobilTrend; exit: MobilTrend };
   /** Del 289 · Eleverna i gestmenyns fyra grupper, per testtyp. */
@@ -567,6 +606,8 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapi
     t.varden.push(procent(r)); test.set(k, t);
   }
   const grupper = trendKluster(s, { klassId, amneId, ...(kapitel !== null ? { kapitel } : {}) });
+  const allaTest = [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv'))
+    .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length }));
   return {
     laxforhor: per('socrative-laxforhor'), exit: per('socrative-exit'),
     kluster: KLUSTERORDNING.map((k) => ({
@@ -576,8 +617,8 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapi
         senaste: rader.filter((r) => r.elevId === e.id).sort((a, b) => a.datum.localeCompare(b.datum) || (a.tid ?? '').localeCompare(b.tid ?? '')).slice(-3).map((r) => Math.round(procent(r))),
       })).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true })),
     })),
-    senaste: [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv')).slice(0, 5)
-      .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length })),
+    senaste: allaTest.slice(0, 5),
+    senastePerTyp: { laxforhor: allaTest.filter((t) => t.kalla === 'socrative-laxforhor').slice(0, 5), exit: allaTest.filter((t) => t.kalla === 'socrative-exit').slice(0, 5) },
     trend: { laxforhor: mobilTrend(s, klassId, amneId, 'socrative-laxforhor', MOBIL_TREND_ANTAL, kapitel), exit: mobilTrend(s, klassId, amneId, 'socrative-exit', MOBIL_TREND_ANTAL, kapitel) },
     trendGrupper: { laxforhor: mobilGruppTrend(s, klassId, amneId, 'socrative-laxforhor', MOBIL_GRUPPTREND_PUNKTER, kapitel), exit: mobilGruppTrend(s, klassId, amneId, 'socrative-exit', MOBIL_GRUPPTREND_PUNKTER, kapitel) },
   };

@@ -60,6 +60,21 @@ function useKalenderGester(onZooma: (riktning: 1 | -1) => void, onVarv: (varv: '
   };
 }
 
+/**
+ * Del 305 · Ämnets färg ljusad till en bakgrund som mörk text syns bra mot (kontrast över 7:1). Kanten till vänster
+ * behåller kapitlets mättade färg, så att ämnet och kapitlet syns ändå.
+ */
+export function ljusFarg(farg: string, andel = 0.82): string {
+  const hex = /^#([0-9a-f]{6})$/i.exec(farg.trim());
+  if (hex !== null) {
+    const v = [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16));
+    return `#${v.map((x) => Math.round(x + (255 - x) * andel).toString(16).padStart(2, '0')).join('')}`;
+  }
+  const hsl = /^hsl\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%\s*\)$/i.exec(farg.trim());
+  if (hsl !== null) return `hsl(${hsl[1]}, ${hsl[2]}%, ${Math.round(Number(hsl[3]) + (100 - Number(hsl[3])) * andel)}%)`;
+  return '#F3F6FB';
+}
+
 function passText(p: KalenderPass): string {
   return `${p.start}–${p.slut} ${p.klassNamn} ${p.amnesNamn}${p.grupp !== undefined ? ` grupp ${p.grupp}` : ''}: ${p.avsnitt}`;
 }
@@ -113,7 +128,7 @@ function Tidsschema({ omfang, pass, idag, nuTid, onPass }: { omfang: SchemaOmfan
           {timmar.map((h) => <i key={h} className="mb-ts-timme" style={{ top: `${((h - t0) / (t1 - t0)) * 100}%` }} />)}
           {(pass.get(d) ?? []).map((p) => (
             <button key={`${p.start}|${p.amnesNamn}|${p.klassNamn}|${p.grupp ?? ''}`} type="button" className="mb-ts-pass" aria-label={passText(p)} title={passText(p)}
-              style={{ top: lage(p.start), height: `calc(${lage(p.slut)} - ${lage(p.start)})`, background: p.amnesFarg, borderLeftColor: p.kapitelFarg }}
+              style={{ top: lage(p.start), height: `calc(${lage(p.slut)} - ${lage(p.start)})`, background: ljusFarg(p.amnesFarg), borderLeftColor: p.amnesFarg }}
               onClick={() => onPass(p)}>
               {tat === 'smal'
                 ? <b>{amnesForkortning(p.amnesNamn)}</b>
@@ -149,7 +164,7 @@ function Rutnat({ omfang, pass, idag, onPass, onDag }: { omfang: SchemaOmfang; p
                     <small className="mb-rn-datum">{forsta ? `1 ${MANAD_KORT[Number(datum.slice(5, 7)) - 1]}` : dagNr(datum)}</small>
                     {dp.map((p) => (
                       <button key={`${p.start}|${p.amnesNamn}|${p.klassNamn}|${p.grupp ?? ''}`} type="button" className="mb-rn-pass" aria-label={passText(p)} title={passText(p)}
-                        style={{ background: p.amnesFarg, borderLeftColor: p.kapitelFarg }} onClick={() => onPass(p)}>
+                        style={{ background: ljusFarg(p.amnesFarg), borderLeftColor: p.amnesFarg }} onClick={() => onPass(p)}>
                         {amnesForkortning(p.amnesNamn)} {p.klassNamn}
                       </button>
                     ))}
@@ -158,7 +173,7 @@ function Rutnat({ omfang, pass, idag, onPass, onDag }: { omfang: SchemaOmfang; p
                     <button type="button" className="mb-rn-dagknapp" aria-label={rubrik} title={`${rubrik} — tryck för att visa dagen`} onClick={() => onDag(datum)} disabled={!i}>
                       {tat === 'kort' && <small className="mb-rn-datum">{forsta ? `1 ${MANAD_KORT[Number(datum.slice(5, 7)) - 1]}` : dagNr(datum)}</small>}
                       <span className="mb-rn-markar">
-                        {dp.map((p) => <i key={`${p.start}|${p.amnesNamn}|${p.klassNamn}|${p.grupp ?? ''}`} style={{ background: p.kapitelFarg }}>{tat === 'kort' ? amnesForkortning(p.amnesNamn) : ''}</i>)}
+                        {dp.map((p) => <i key={`${p.start}|${p.amnesNamn}|${p.klassNamn}|${p.grupp ?? ''}`} style={tat === 'kort' ? { background: ljusFarg(p.amnesFarg, 0.78), boxShadow: `inset 2px 0 0 ${p.amnesFarg}` } : { background: p.amnesFarg }}>{tat === 'kort' ? amnesForkortning(p.amnesNamn) : ''}</i>)}
                       </span>
                     </button>
                   )}

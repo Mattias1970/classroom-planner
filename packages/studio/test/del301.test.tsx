@@ -136,7 +136,7 @@ describe('Del 301 · diagrammen i mobilvyn', () => {
     await riskzonAlla();
     expect(q('[role="dialog"] svg')!.getAttribute('data-lage')).toBe('alla');
     const etiketter = alla('.mb-trend-initialyta');
-    expect(etiketter.map((g) => g.querySelector('text')!.textContent)).toEqual(['OA', 'ÖÖ']);
+    expect(etiketter.map((g) => g.querySelector('text')!.textContent)).toEqual(['Omar', 'Örjan']);   // Del 305: förnamnen
     // initialerna ligger efter strecken i bilden, så att inga streck ritas ovanpå dem
     const svgBarn = [...q('[role="dialog"] svg')!.children];
     expect(svgBarn.indexOf(etiketter[0])).toBeGreaterThan(Math.max(...alla('.mb-trend-tillfalle, .mb-trend-vecka').map((l) => svgBarn.indexOf(l.closest('svg > *')!))));

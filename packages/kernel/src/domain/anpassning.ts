@@ -83,6 +83,34 @@ export function elevensAnpassningar(s: Struktur, elevId: string, amneId?: string
 /** Anpassningen gäller den dagen. */
 export const anpassningGaller = (a: Anpassning, datum: string): boolean => a.datum <= datum && (a.avslutad === undefined || a.avslutad > datum);
 
+/**
+ * Del 305 · Krysslistan i elevkortet: vanliga anpassningar som kryssas i och ur. Lärarens egna texter läggs till som
+ * förut; krysslistan är ett snabbare sätt för de vanligaste.
+ */
+export const VANLIGA_ANPASSNINGAR: readonly string[] = [
+  'Extra startstöd', 'Egen planering', 'Stöd i studion', 'Sitter nära tavlan', 'Får uppgifterna upplästa',
+  'Färre eller kortare uppgifter', 'Bildstöd', 'Skriftliga instruktioner', 'Lugn plats eller hörselkåpor', 'Förlängd tid på prov',
+];
+
+const sammaText = (a: string, b: string) => a.trim().toLocaleLowerCase('sv') === b.trim().toLocaleLowerCase('sv');
+
+/** Del 305 · Anpassningen med texten som gäller i dag, i just det ämnet (eller i alla ämnen) — eller null. */
+export function aktivAnpassning(s: Struktur, elevId: string, text: string, amneId: string | undefined, idag: string): Anpassning | null {
+  return (s.anpassningar ?? []).find((a) => a.elevId === elevId && a.amneId === amneId && sammaText(a.text, text) && anpassningGaller(a, idag)) ?? null;
+}
+
+/**
+ * Del 305 · Kryssa i eller ur en anpassning. I: en anpassning som avslutades i dag gäller igen (ingen dubblett),
+ * annars läggs en ny in från i dag. Ur: den som gäller avslutas i dag — den står kvar i listan och går att ångra.
+ */
+export function vaxlaAnpassning(s: Struktur, post: { elevId: string; text: string; amneId?: string; idag: string }): Struktur {
+  const aktiv = aktivAnpassning(s, post.elevId, post.text, post.amneId, post.idag);
+  if (aktiv !== null) return aktiv.datum === post.idag ? taBortAnpassning(s, aktiv.id) : avslutaAnpassning(s, aktiv.id, post.idag);
+  const idag = (s.anpassningar ?? []).find((a) => a.elevId === post.elevId && a.amneId === post.amneId && sammaText(a.text, post.text) && a.avslutad === post.idag);
+  if (idag !== undefined) return avslutaAnpassning(s, idag.id, undefined);
+  return laggTillAnpassning(s, { elevId: post.elevId, text: post.text, datum: post.idag, ...(post.amneId !== undefined ? { amneId: post.amneId } : {}) }).s;
+}
+
 // ── Riskzonens historik ─────────────────────────────────────────────────────────────────────────────────
 
 export interface RiskPeriod {

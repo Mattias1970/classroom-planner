@@ -38,6 +38,8 @@ public class LarmMottagare extends BroadcastReceiver {
         String text = intent.getStringExtra(Larm.TEXT);
         boolean slut = intent.getBooleanExtra(Larm.SLUT, false);
         boolean blink = intent.getBooleanExtra(Larm.BLINK, false);
+        final String ljud = intent.getStringExtra(Larm.LJUD);
+        final boolean medLjud = ljud != null && !"av".equals(ljud);
         long[] vibration = monster(intent.getStringExtra(Larm.VIBRATION), slut);
 
         Larm.skapaKanal(c);
@@ -80,12 +82,19 @@ public class LarmMottagare extends BroadcastReceiver {
             // vibration saknas
         }
 
-        if (blink) {
+        // Del 305 · Ljudsignalen och lampan på egna trådar; mottagaren väntar tills båda är klara
+        if (blink || medLjud) {
             final PendingResult vantar = goAsync();
             final Context app = c.getApplicationContext();
+            final boolean blinkar = blink;
             new Thread(() -> {
+                Thread ton = null;
                 try {
-                    blinka(app, 6);
+                    if (medLjud) { ton = new Thread(() -> Ljud.spela(ljud)); ton.start(); }
+                    if (blinkar) blinka(app, 6);
+                    if (ton != null) ton.join(3000);
+                } catch (InterruptedException e) {
+                    // avbruten — mottagaren avslutas ändå
                 } finally {
                     vantar.finish();
                 }

@@ -79,7 +79,7 @@ describe('Del 303 · vibrationen', () => {
     const java = (namn: string) => readFileSync(resolve(__dirname, '../../..', `android/app/src/main/java/se/superteach/mobil/${namn}.java`), 'utf-8');
     expect(java('LarmBro')).toContain('public boolean vibrera(String monster, boolean larm)');
     expect(java('LarmBro')).toContain('public String lampStatus()');
-    expect(java('LarmBro')).toMatch(/public int version\(\) \{\s+return 7;/);
+    expect(java('LarmBro')).toMatch(/public int version\(\) \{\s+return [78];/);   // Del 305: v8
     expect(java('LarmMottagare')).toContain('if (reserv == null) reserv = id;');
   });
 });

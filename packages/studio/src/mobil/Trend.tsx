@@ -5,7 +5,7 @@
  * Kurvan beskriver resultaten — den drar inga slutsatser.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { MOBIL_TRENDGRUPPER, MOBIL_TRENDGRUPP_NAMN, isoVecka, unikaInitialer, type MobilGruppTrend, type MobilTrend, type MobilTrendGrupp, type MobilTrendTyp } from '@planner/kernel';
+import { MOBIL_TRENDGRUPPER, MOBIL_TRENDGRUPP_NAMN, isoVecka, unikaFornamn, type MobilGruppTrend, type MobilTrend, type MobilTrendGrupp, type MobilTrendTyp } from '@planner/kernel';
 import { VRIDNING_START, svepRiktning, vrid, type Svep, type Vridning } from './gester.js';
 import { TREND_ANDEL_MAX, TREND_ANDEL_MIN, diagramBredd, diagramHojd, trendAndel, useLiggande, useNypZoom } from './zoom.js';
 import { lasInstallning, sparaInstallning } from '../store.js';
@@ -194,6 +194,23 @@ export function trendGruppRegel(g: MobilTrendGrupp): string {
 }
 
 const GH = 208, G_HOGER = 36;
+/**
+ * Del 305 · Elevernas färger i gruppens kurvor — den validerade kategoripaletten i fast ordning (blå, orange, aqua, gul,
+ * magenta, grön, violett, röd). Fler än åtta elever får samma färger igen men streckade (och sedan prickade) linjer,
+ * så att ingen kurva ser ut som en annan. Namnet vid linjens slut står på en skylt i linjens färg.
+ */
+export const ELEV_FARGER = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'] as const;
+export function elevFarg(i: number): { farg: string; streck: string | undefined } {
+  const varv = Math.floor(i / ELEV_FARGER.length);
+  return { farg: ELEV_FARGER[i % ELEV_FARGER.length], streck: varv === 0 ? undefined : varv === 1 ? '5 3' : '1.5 2.5' };
+}
+/** Vit eller mörk text på en färgad skylt — den som syns bäst (WCAG-kontrast). */
+export function textPaFarg(hex: string): string {
+  const k = (i: number) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const l = 0.2126 * k(1) + 0.7152 * k(3) + 0.0722 * k(5);
+  const mork = 0.0237;  // #1B2A41
+  return (1.05) / (l + 0.05) >= (l + 0.05) / (mork + 0.05) ? '#ffffff' : '#1B2A41';
+}
 /** Del 301 · Så brett initialerna ritas (11 px fet stil), och avståndet mellan raderna när de måste stå under varandra. */
 const etikettBredd = (text: string) => [...text].length * 7.5 + 2;
 const ETIKETT_RAD = 12;
@@ -236,7 +253,11 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
   const alla = [...g.elever.flatMap((e) => e.varden), ...g.snitt].filter((v): v is number => v !== null);
   const skala = trendSkala(alla, data.krav);
   const axel = trendTidsaxel(data.test.map((x) => x.datum));
-  const bredd = B - VANSTER - G_HOGER;
+  // Del 305 · Förnamnen vid linjernas slut (efternamnets början bara när två heter likadant) — marginalen till höger
+  // rymmer det längsta namnet
+  const korta = unikaFornamn(g.elever.map((e) => e.namn));
+  const hoger = initialer ? Math.min(96, Math.max(G_HOGER, Math.max(0, ...korta.map(etikettBredd)) + 14)) : G_HOGER;
+  const bredd = B - VANSTER - hoger;
   const xs = axel.lage.map((l) => VANSTER + l * bredd);
   const y = (v: number) => TOPP + ((100 - v) * (hojd - TOPP - BOTTEN)) / (100 - skala.min);
   const bana = (varden: Array<number | null>, hojdFor: (i: number) => number) => varden.map((v, i) => (v === null ? null : `${xs[i].toFixed(1)} ${hojdFor(i).toFixed(1)}`)).filter((s): s is string => s !== null).map((s, i) => `${i === 0 ? 'M' : 'L'}${s}`).join(' ');
@@ -246,8 +267,7 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
   const varden = trendSynliga(xs, 22);
   const veckobredd = bredd / Math.max(1, axel.veckor.length);
   const veckosteg = veckobredd >= 26 ? 1 : veckobredd >= 13 ? 2 : 4;
-  const korta = unikaInitialer(g.elever.map((e) => e.namn));
-  // Initialerna vid linjernas slut. Del 301 · Slutar två linjer på samma ställe hamnar initialerna bredvid (eller
+  // Namnen vid linjernas slut. Del 301 · Slutar två linjer på samma ställe hamnar initialerna bredvid (eller
   // under) varandra — alla syns, och ingen skymmer en annan
   const slut = g.elever.map((e, i) => { const sista = e.varden.reduce<number>((m, v, j) => (v === null ? m : j), -1); return { i, x: sista === -1 ? 0 : xs[sista], y: sista === -1 ? 0 : y(e.varden[sista] as number), finns: sista !== -1 }; })
     .filter((s) => s.finns);
@@ -259,7 +279,7 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
       aria-label={`${MOBIL_TRENDGRUPP_NAMN[grupp]}: ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}. Gruppens snitt på de ${data.test.length} senaste testen: ${snittText} procent. Godkänt från ${data.krav} procent.${lage === 'alla' ? ' Varje elevs kurva visas.' : ''}`}>
       {skala.streck.map((v) => (
         <g key={v}>
-          <line className="mb-trend-rutnat" x1={VANSTER} x2={B - G_HOGER} y1={y(v)} y2={y(v)} />
+          <line className="mb-trend-rutnat" x1={VANSTER} x2={B - hoger} y1={y(v)} y2={y(v)} />
           <text className="mb-trend-axel" x={VANSTER - 6} y={y(v) + 4} textAnchor="end">{v}</text>
         </g>
       ))}
@@ -273,9 +293,9 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
         );
       })}
       {data.test.map((q, i) => <line key={`${q.prov}|${q.datum}`} className="mb-trend-tillfalle" x1={xs[i]} x2={xs[i]} y1={TOPP} y2={hojd - BOTTEN + 4} />)}
-      <line className={`mb-trend-godkant ${GODKANT_KLASS[data.kalla]}`} data-krav={data.krav} x1={VANSTER} x2={B - G_HOGER} y1={y(data.krav)} y2={y(data.krav)} />
+      <line className={`mb-trend-godkant ${GODKANT_KLASS[data.kalla]}`} data-krav={data.krav} x1={VANSTER} x2={B - hoger} y1={y(data.krav)} y2={y(data.krav)} />
       {g.elever.map((e, i) => (
-        <path key={e.elevId} className="mb-trend-elev" data-elev={e.elevId}
+        <path key={e.elevId} className="mb-trend-elev" data-elev={e.elevId} style={{ stroke: elevFarg(i).farg, strokeDasharray: elevFarg(i).streck }}
           d={bana(e.varden, (j) => (lage === 'alla' ? y(e.varden[j] as number) : y(g.snitt[j] ?? (e.varden[j] as number))))} />
       ))}
       <path className="mb-trend-linje" d={bana(g.snitt, (j) => y(g.snitt[j] as number))} />
@@ -285,13 +305,15 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: 
           {varden[i] && <text className={`mb-trend-varde mb-trend-snittvarde${i === g.snitt.length - 1 ? ' sist' : ''}`} x={xs[i]} y={y(v) - 9} textAnchor="middle">{v}</text>}
         </g>
       )))}
-      {/* Del 301 · Initialerna ritas sist med vit kant, så att inga streck går genom dem — fingret på dem visar namnet */}
+      {/* Del 301 · Namnen ritas sist på en skylt, så att inga streck går genom dem — fingret på dem visar hela namnet.
+          Del 305 · Skylten har elevens färg, samma som kurvan */}
       {initialer && slut.filter((s) => placering.has(s.i)).map((s) => {
         const pl = placering.get(s.i)!;
+        const f = elevFarg(s.i).farg;
         return (
-          <g key={g.elever[s.i].elevId} className="mb-trend-etikett mb-trend-initialyta" {...hall.props(g.elever[s.i].namn)}>
-            <rect className="mb-trend-traff mb-trend-initialbakgrund" x={pl.x - 3} y={pl.y - 11} width={etikettBredd(korta[s.i]) + 6} height={15} rx={3} />
-            <text className="mb-trend-initial" x={pl.x} y={pl.y} textAnchor="start">{korta[s.i]}</text>
+          <g key={g.elever[s.i].elevId} className="mb-trend-etikett mb-trend-initialyta" data-farg={f} {...hall.props(g.elever[s.i].namn)}>
+            <rect className="mb-trend-traff mb-trend-initialbakgrund" x={pl.x - 3} y={pl.y - 11} width={etikettBredd(korta[s.i]) + 6} height={15} rx={3} style={{ fill: f }} />
+            <text className="mb-trend-initial" x={pl.x} y={pl.y} textAnchor="start" style={{ fill: textPaFarg(f), stroke: 'none' }}>{korta[s.i]}</text>
           </g>
         );
       })}

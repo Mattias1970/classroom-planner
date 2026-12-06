@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, MOBIL_LJUDEN, MOBIL_LJUD_NAMN, MOBIL_LJUD_BESKRIVNING, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
   type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
@@ -16,11 +16,13 @@ import { AnonymtFlik } from './AnonymtFlik.js';
 import { Ikon } from '../v3/ikoner.js';
 import { blinkaLampa } from './lampa.js';
 import { vibrera } from './vibration.js';
+import { spelaLjud } from './ljud.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
 import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
 import { SchemaKalender } from './Kalender.js';
+import { Typval, arResultatTyp, type ResultatTyp } from './Typval.js';
 import { VRIDNING_START, vrid, type Vridning } from './gester.js';
 import './mobil.css';
 
@@ -345,6 +347,18 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   }, [arLast]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Del 294 · Listan med riskzonslarm i översikten är hopfälld tills man trycker på den. */
   const [riskOppen, setRiskOppen] = useState(false);
+  /**
+   * Del 305 · Krysslistan: eleverna läraren har kryssat som ordnade, sparat i telefonen (elev + ämnena). Får eleven
+   * larm i ett nytt ämne blir nyckeln en annan och eleven står okryssad igen.
+   */
+  const [anpKryss, setAnpKryss] = useState<string[]>(() => { const v = lasInstallning<unknown>('cp.mobil.anpkryss', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; });
+  const kryssNyckel = (e: { elevId: string; amnen: Array<{ amneId: string }> }) => `${e.elevId}|${e.amnen.map((x) => x.amneId).sort().join(',')}`;
+  const vaxlaKryss = (e: { elevId: string; amnen: Array<{ amneId: string }> }) => setAnpKryss((f) => {
+    const k = kryssNyckel(e);
+    const ny = f.includes(k) ? f.filter((x) => x !== k) : [...f, k];
+    sparaInstallning('cp.mobil.anpkryss', ny);
+    return ny;
+  });
   /** Del 288/294 · Eleverna med riskzonslarm som inte är tystade — varje elev en gång, med ämnena och unika initialer. */
   const riskLista = useMemo(() => {
     let elever: ReturnType<typeof riskElever> = [];
@@ -419,7 +433,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     visade.current.nycklar = [...visade.current.nycklar, l.nyckel];
     sparaInstallning('cp.mobil.visade', visade.current);
     // I Android-appen har telefonens eget alarm redan vibrerat och blinkat (Del 290)
-    if (bro === null) { if (inst.vibration !== 'av') vibrera(MOBIL_VIBRATION[inst.vibration][l.typ], true); ljus(inst); }
+    if (bro === null) { if (inst.vibration !== 'av') vibrera(MOBIL_VIBRATION[inst.vibration][l.typ], true); spelaLjud(inst.ljud); ljus(inst); }
     const p = pass.find((x) => x.nyckel === l.passNyckel);
     if (p !== undefined) setVisning({ pass: p, typ: l.typ, forhand: false });
   }, [larm, nu.datum, nu.tid]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -427,7 +441,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   // Del 290 · Android-appen: larmen för de närmaste dagarna ställs i telefonen, så att de går också när den är låst
   useEffect(() => {
     if (bro === null || skolarId === '') return;
-    try { bro.sattLarm(larmTillAndroid(mobilLarmSchema(s, skolarId, nu.datum, inst), inst.blinkLampa, inst.vibration)); } catch { /* bron svarar inte */ }
+    try { bro.sattLarm(larmTillAndroid(mobilLarmSchema(s, skolarId, nu.datum, inst), inst.blinkLampa, inst.vibration, inst.ljud)); } catch { /* bron svarar inte */ }
   }, [bro, s, skolarId, nu.datum, inst]);
   // … och när ett alarm har gått och appen öppnas visas lektionen
   const larmRef = useRef(larm); larmRef.current = larm;
@@ -470,6 +484,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const testaLarm = useCallback(() => {
     const p = nasta ?? nastaSenare ?? pass[0];
     const vibrerade = inst.vibration === 'av' || vibrera(MOBIL_VIBRATION[inst.vibration].start, true);
+    spelaLjud(inst.ljud);
     ljus(inst);
     const ej = bro !== null ? ' Telefonen vibrerade inte — uppdatera appen med knappen Sök efter uppdatering.' : ' Den här webbläsaren vibrerade inte.';
     setBesked(vibrerade ? '' : `${ej.trim()} Larmet visas ändå på skärmen.`);
@@ -503,6 +518,10 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const kapitel = helaAmnet ? null : aktivtKap;
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
   const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
+  // Del 305 · Rullreglaget: läxförhör, exit tickets eller båda — appen minns valet
+  const [resTyp, setResTypRa] = useState<ResultatTyp>(() => { const t = lasInstallning<unknown>('cp.mobil.resultattyp', 'bada'); return arResultatTyp(t) ? t : 'bada'; });
+  const setResTyp = (t: ResultatTyp) => { setResTypRa(t); sparaInstallning('cp.mobil.resultattyp', t); };
+  const visaLax = resTyp !== 'exit'; const visaExit = resTyp !== 'laxforhor';
 
   // ── Del 302 · Schema: veckan som visas (schemaFokus = en dag i den; null = i dag) ──
   const [schemaFokusRa, setSchemaFokus] = useState<string | null>(null);
@@ -632,19 +651,20 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
           )}
 
           {riskLista.length > 0 && (() => {
-            const igen = riskLista.filter((e) => e.amnen.some((x) => x.lage === 'igen')).length;
-            const ovanliga = riskLista.filter((e) => e.ovanlig).length;
+            const ovanliga = riskLista.filter((e) => e.ovanlig && !anpKryss.includes(kryssNyckel(e))).length;
             return (
               <section className={`mb-startstod mb-risklista${riskOppen ? ' oppen' : ''}`} aria-label="Anpassning">
                 <button type="button" className="mb-risk-vaxla" aria-expanded={riskOppen} title={riskOppen ? 'Dölj listan' : 'Visa eleverna i riskzonen som behöver en anpassning'} onClick={() => setRiskOppen(!riskOppen)}>
-                  <span><b>Anpassning</b><small>{riskLista.length} {riskLista.length === 1 ? 'elev' : 'elever'} i riskzonen{igen > 0 ? ` · ${igen} utan förbättring` : ''}{ovanliga > 0 ? ` · ${ovanliga} ${ovanliga === 1 ? 'ny' : 'nya'}` : ''}</small></span>
+                  <span><b>Anpassning</b>{ovanliga > 0 && <small>{ovanliga} {ovanliga === 1 ? 'ny' : 'nya'}</small>}</span>
                   <i aria-hidden="true">{riskOppen ? '▾' : '▸'}</i>
                 </button>
                 {riskOppen && (
                   <div className="mb-risk-rulla">
                     <ul className="mb-risk-elever" aria-label="Elever i riskzonen">
-                      {riskLista.map((e) => (
-                        <li key={e.elevId} className={e.ovanlig ? 'ovanlig' : undefined}>
+                      {[...riskLista].sort((a, b) => Number(anpKryss.includes(kryssNyckel(a))) - Number(anpKryss.includes(kryssNyckel(b)))).map((e) => (
+                        <li key={e.elevId} className={`${e.ovanlig ? 'ovanlig' : ''}${anpKryss.includes(kryssNyckel(e)) ? ' kryssad' : ''}`.trim() || undefined}>
+                          <input type="checkbox" className="mb-anp-kryss" checked={anpKryss.includes(kryssNyckel(e))} aria-label={`Anpassningen är ordnad${inst.visaNamn ? ` för ${e.initialer}` : ''} (${e.amnen.map((x) => x.amnesNamn).join(', ')})`}
+                            title="Kryssa när anpassningen är ordnad. Krysset sparas bara i den här telefonen — elevens data ändras inte." onChange={() => vaxlaKryss(e)} />
                           {inst.visaNamn ? <ul className="mb-initialer"><StartstodElev namn={e.namn} kort={e.initialer} /></ul> : <span className="mb-risk-klass">{e.klassNamn}</span>}
                           <span className="mb-risk-amnen">
                             {inst.visaNamn && <small>{e.klassNamn}</small>}
@@ -654,7 +674,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
                         </li>
                       ))}
                     </ul>
-                    <small className="mb-startstod-hjalp">Varje elev står en gång, med ämnena där eleven ligger i riskzonen. ”Ny i riskzonen” = inte i andra ämnen och inte tidigare under terminen. ↻ = larmet går igen. Avslutade ämnen och tystade larm visas inte. Anpassningar läggs in i elevkortet på datorn.</small>
+                    <small className="mb-startstod-hjalp">Kryssa eleverna när anpassningen är ordnad — krysset sparas i telefonen och tas bort om eleven får larm i ett nytt ämne. ”Ny i riskzonen” = inte i andra ämnen och inte tidigare under terminen. ↻ = larmet går igen. Anpassningar läggs in i elevkortet på datorn.</small>
                   </div>
                 )}
               </section>
@@ -677,6 +697,14 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
                 {MOBIL_VIBRATIONER.map((v) => (
                   <button key={v} type="button" role="radio" aria-checked={inst.vibration === v} title={v === 'av' ? 'Larmet vibrerar inte — det visas och blinkar som du har valt' : `${MOBIL_VIBRATION_NAMN[v]} vibration — telefonen vibrerar en gång som prov`}
                     onClick={() => { setInst({ vibration: v }); if (v !== 'av') vibrera(MOBIL_VIBRATION[v].start, true); }}>{MOBIL_VIBRATION_NAMN[v]}</button>
+                ))}
+              </span>
+            </div>
+            <div className="mb-rad mb-rad-val"><span>Ljud vid larm</span>
+              <span className="mb-segment mb-segment-ljud" role="radiogroup" aria-label="Ljud vid larm">
+                {MOBIL_LJUDEN.map((l) => (
+                  <button key={l} type="button" role="radio" aria-checked={inst.ljud === l} aria-label={MOBIL_LJUD_BESKRIVNING[l]} title={l === 'av' ? 'Larmet är tyst — det vibrerar och visas som du har valt' : `${MOBIL_LJUD_BESKRIVNING[l]} — signalen spelas en gång som prov`}
+                    onClick={() => { setInst({ ljud: l }); spelaLjud(l); }}>{MOBIL_LJUD_NAMN[l]}</button>
                 ))}
               </span>
             </div>
@@ -788,18 +816,24 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               <button type="button" role="radio" aria-checked={helaAmnet} title="Alla prov i ämnet" onClick={() => setHelaAmnet(true)}>Hela ämnet</button>
             </div>
           )}
+          <Typval varde={resTyp} onByte={setResTyp} />
           {resultat === null || (resultat.senaste.length === 0) ? (
             <section className="mb-kort"><p className="mb-mut">Inga resultat är inlästa för {valdKlass?.namn ?? 'klassen'}{valtAmne !== undefined ? ` i ${valtAmne.namn}` : ''}{kapitel !== null ? ` i kapitel ${kapitel}` : ''}.</p>{kapitel !== null && <button type="button" className="mb-knapp sek" onClick={() => setHelaAmnet(true)}>Visa hela ämnet</button>}</section>
           ) : (<>
-            <div className="mb-nyckeltal">
-              <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>
-              <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>
+            <div className={`mb-nyckeltal${resTyp !== 'bada' ? ' en' : ''}`}>
+              {visaLax && <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>}
+              {visaExit && <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>}
             </div>
-            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet.</p>
+            <p className="mb-mut mb-trend-hjalp">Håll fingret på {resTyp === 'laxforhor' ? 'Läxförhör' : resTyp === 'exit' ? 'Exit ticket' : 'Läxförhör eller Exit ticket'} för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet.</p>
             <KlusterBollar kluster={resultat.kluster} anonymt={anonymt} />
             <section className="mb-kort" aria-label="Senaste test">
               <h2>Senaste test</h2>
-              <ul className="mb-test">{resultat.senaste.map((t) => <li key={`${t.kalla}|${t.prov}|${t.datum}`}><span>{TYPNAMN[t.kalla]} {t.prov} · {kortDag(t.datum)}</span><b>{t.snitt} %</b></li>)}</ul>
+              {(() => {
+                const urval = resTyp === 'bada' ? resultat.senaste : resultat.senastePerTyp[resTyp];
+                return urval.length === 0
+                  ? <p className="mb-mut">Inga {resTyp === 'laxforhor' ? 'läxförhör' : 'exit tickets'} är inlästa här.</p>
+                  : <ul className="mb-test">{urval.map((t) => <li key={`${t.kalla}|${t.prov}|${t.datum}`}><span>{TYPNAMN[t.kalla]} {t.prov} · {kortDag(t.datum)}</span><b>{t.snitt} %</b></li>)}</ul>;
+              })()}
             </section>
           </>)}
         </>)}

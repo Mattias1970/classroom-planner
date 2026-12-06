@@ -210,7 +210,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect(svg().classList.contains('alla')).toBe(true);
     expect(linjer()[0]).not.toBe(snitt); expect(linjer()[1]).not.toBe(snitt); expect(linjer()[0]).not.toBe(linjer()[1]);
     expect(linjer().every((d) => (d!.match(/[ML]/g) ?? []).length === 5)).toBe(true);   // fem punkter var
-    expect(alla('.mb-trend-initial').map((t) => t.textContent)).toEqual(['OA', 'ÖÖ']);
+    expect(alla('.mb-trend-initial').map((t) => t.textContent)).toEqual(['Omar', 'Örjan']);   // Del 305: förnamnen
     expect(q('.mb-trend-sist')!.textContent).toBe('Alla kurvor · ett varv motsols ger snittet · nyp för att zooma');
     expect(vibrationer.slice(-1)).toEqual([[20, 40, 20]]);
     await ritaVarv(kortet(), -1);

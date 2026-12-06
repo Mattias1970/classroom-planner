@@ -4,7 +4,7 @@
  * I en vanlig webbläsare finns ingen bro, och appen larmar som förut (bara medan den är öppen).
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { MobilLarmPost, MobilVibration } from '@planner/kernel';
+import type { MobilLarmPost, MobilLjud, MobilVibration } from '@planner/kernel';
 
 export interface AndroidBro {
   version(): number;
@@ -37,6 +37,8 @@ export interface AndroidBro {
   vibrera?(monster: string, larm: boolean): boolean;
   /** Del 303 · Lampan appen hittade: 'ok', 'saknas' eller 'fel: …' — för att förklara varför lampan inte blinkar. */
   lampStatus?(): string;
+  /** Del 305 · Spelar ljudsignalen ('pip', 'dubbelpip', 'ding', 'mjuk') som ett alarm. Falskt = gick inte. */
+  ljud?(namn: string): boolean;
 }
 
 export function androidBro(): AndroidBro | null {
@@ -45,8 +47,8 @@ export function androidBro(): AndroidBro | null {
 }
 
 /** Larmlistan som Android-appen tar emot: klockslaget som millisekunder i telefonens lokala tid. Del 297: och vibrationen. */
-export function larmTillAndroid(poster: readonly MobilLarmPost[], blink: boolean, vibration: MobilVibration = 'normal'): string {
-  return JSON.stringify(poster.map((p) => ({ nyckel: p.nyckel, typ: p.typ, tid: new Date(`${p.datum}T${p.tid}:00`).getTime(), rubrik: p.rubrik, text: p.text, blink, vibration })));
+export function larmTillAndroid(poster: readonly MobilLarmPost[], blink: boolean, vibration: MobilVibration = 'normal', ljud: MobilLjud = 'av'): string {
+  return JSON.stringify(poster.map((p) => ({ nyckel: p.nyckel, typ: p.typ, tid: new Date(`${p.datum}T${p.tid}:00`).getTime(), rubrik: p.rubrik, text: p.text, blink, vibration, ljud })));
 }
 
 const SAKNAS: Record<string, string> = {

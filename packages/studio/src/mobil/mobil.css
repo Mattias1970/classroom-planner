@@ -396,7 +396,30 @@
 .mb-rn-dagknapp { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
 .mb-rn-dagknapp:disabled { cursor: default; }
 .mb-rn-markar { display: flex; flex-wrap: wrap; gap: 1px; min-height: 0; overflow: hidden; }
-.mb-rn-markar i { font-style: normal; font-size: 9px; font-weight: 700; color: #fff; border-radius: 3px; }
+.mb-rn-markar i { font-style: normal; font-size: 9px; font-weight: 700; color: var(--mb-text); border-radius: 3px; }
 .mb-rutnat.mb-rn-kort .mb-rn-markar i { padding: 0 2px; line-height: 12px; }
 .mb-rutnat.mb-rn-prick .mb-rn-markar i { width: 5px; height: 5px; border-radius: 1px; }
 .mb-rutnat.mb-rn-prick .mb-rn-ruta { padding: 1px; }
+
+/* Del 305 · Rullreglaget i Resultat: Läxförhör, Exit tickets eller båda */
+.mb-nyckeltal.en { grid-template-columns: minmax(0, 1fr); }
+.mb-typval { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: #E6EBF3; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.mb-typval-tumme { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgba(11, 42, 91, .2); transition: transform .22s ease; }
+.mb-typval button { position: relative; z-index: 1; min-height: 40px; padding: 0 6px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: var(--mb-mut); cursor: pointer; white-space: nowrap; }
+.mb-typval button[aria-checked="true"] { color: var(--mb-marin); }
+@media (prefers-reduced-motion: reduce) { .mb-typval-tumme { transition: none; } }
+/* Del 305 · Krysslistan med anpassningar i översikten */
+.mb-anp-kryss { width: 24px; height: 24px; margin: 0 4px 0 0; flex: 0 0 auto; accent-color: var(--mb-marin); cursor: pointer; }
+.mb-risk-elever > li.kryssad { opacity: .55; }
+.mb-risk-elever > li.kryssad .mb-risk-amnen { text-decoration: line-through; }
+/* Del 305 · Ljud vid larm: fem lika breda val på en egen rad */
+.mb-segment.mb-segment-ljud { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; }
+.mb-segment.mb-segment-ljud button { min-width: 0; padding: 0 2px; font-size: 12px; }
+.mb-risk-elever > li { grid-template-columns: auto auto minmax(0, 1fr); }
+/* Del 305 · Ljusare färger i schemat: ljus bakgrund i ämnets färg, mörk text och ämnets mättade färg i kanten */
+.mb-ts-pass { color: #13213A; box-shadow: 0 1px 2px rgba(11, 42, 91, .12), inset 0 0 0 1px rgba(11, 42, 91, .06); }
+.mb-ts-pass small { color: #3D4C66; }
+.mb-rn-pass { color: #13213A; }
+.mb-rutnat.mb-rn-kort .mb-rn-markar i { padding: 0 3px 0 4px; }
+/* Del 305 · Elevernas kurvor i egna färger */
+.mb-trend-grupp.alla .mb-trend-elev { stroke-width: 2; }
