@@ -139,7 +139,7 @@ describe('Del 287 · mobilvyn', () => {
     knapp.getBoundingClientRect = () => ({ left: 40, right: 100, top: 300, bottom: 344, width: 60, height: 44, x: 40, y: 300, toJSON: () => ({}) });
     await skicka(knapp, 'pointerdown'); await fram(350);
     const bubbla = q('.mb-namnbubbla')!;
-    expect(bubbla.textContent).toBe('Omar Ali');
+    expect(bubbla.textContent).toBe('Omar');                                 // Del 306 · bara förnamnet
     expect(bubbla.getAttribute('role')).toBe('tooltip');
     expect(knapp.textContent).toBe('OA');
     expect(parseFloat(bubbla.style.top)).toBeGreaterThan(344);                  // nedanför knappen — och fingret

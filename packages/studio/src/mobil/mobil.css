@@ -402,7 +402,6 @@
 .mb-rutnat.mb-rn-prick .mb-rn-ruta { padding: 1px; }
 
 /* Del 305 · Rullreglaget i Resultat: Läxförhör, Exit tickets eller båda */
-.mb-nyckeltal.en { grid-template-columns: minmax(0, 1fr); }
 .mb-typval { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 4px; border-radius: 999px; background: #E6EBF3; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 .mb-typval-tumme { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgba(11, 42, 91, .2); transition: transform .22s ease; }
 .mb-typval button { position: relative; z-index: 1; min-height: 40px; padding: 0 6px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: var(--mb-mut); cursor: pointer; white-space: nowrap; }
@@ -423,3 +422,37 @@
 .mb-rutnat.mb-rn-kort .mb-rn-markar i { padding: 0 3px 0 4px; }
 /* Del 305 · Elevernas kurvor i egna färger */
 .mb-trend-grupp.alla .mb-trend-elev { stroke-width: 2; }
+/* Del 306 · Kalendern: sidan glider in från det håll man bläddrade åt, och den nya zoomnivån visas en kort stund */
+.mb-kalender:focus-visible { outline: 3px solid var(--mb-bla); outline-offset: 2px; }
+.mb-kal-sida { position: relative; height: 100%; }
+.mb-kal-fram { animation: mb-kal-fram .2s ease-out; }
+.mb-kal-bak { animation: mb-kal-bak .2s ease-out; }
+.mb-kal-in { animation: mb-kal-in .18s ease-out; }
+.mb-kal-ut { animation: mb-kal-ut .18s ease-out; }
+@keyframes mb-kal-fram { from { transform: translateX(32px); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes mb-kal-bak { from { transform: translateX(-32px); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes mb-kal-in { from { transform: scale(.94); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes mb-kal-ut { from { transform: scale(1.05); opacity: .4; } to { transform: none; opacity: 1; } }
+.mb-kal-niva { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 8px 16px; border-radius: 999px; background: rgba(11, 42, 91, .86); color: #fff;
+  font-size: 16px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: mb-kal-niva .9s ease-out forwards; }
+@keyframes mb-kal-niva { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+/* Del 306 · Schemamenyn: genomskinliga strålar från fingret till veckovalen — den fingret följer fylls */
+.mb-straler { position: fixed; inset: 0; pointer-events: none; overflow: visible; }
+.mb-strale-borjan { stop-color: #0B2A5B; stop-opacity: .04; }
+.mb-strale-slut { stop-color: #0B2A5B; stop-opacity: .24; }
+.mb-strale { transform-box: view-box; animation: mb-strale-vax .24s ease-out backwards; transition: opacity .12s; }
+.mb-straler.foljer .mb-strale { opacity: .4; }
+.mb-straler.foljer .mb-strale.over { opacity: 1; }
+.mb-strale-fyll { fill: rgba(37, 125, 224, .36); }
+@keyframes mb-strale-vax { from { transform: scale(.08); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.mb-nav .mb-veckomeny .mb-svepval.over { background: #fff; color: var(--mb-bla); box-shadow: 0 0 0 3px var(--mb-bla), 0 6px 16px rgba(11, 42, 91, .3); transform: translate(-50%, -50%) scale(1.1); transition: transform .1s; }
+/* Del 306 · Reglaget där det används: litet i rubriken på Senaste test och i diagrammets panel */
+.mb-typval.liten { padding: 3px; flex: 0 0 auto; }
+.mb-typval.liten .mb-typval-tumme { top: 3px; bottom: 3px; left: 3px; }
+.mb-typval.liten button { min-height: 34px; padding: 0 11px; font-size: 13px; }
+.mb-kort-rubrik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.mb-kort-rubrik h2 { margin: 0; }
+.mb .mb-trend header.mb-trend-rubrik-typ { flex-direction: row; align-items: flex-start; gap: 10px; }
+.mb .mb-trend header.mb-trend-rubrik-typ > .mb-trend-rubrik-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.mb .mb-trend header.mb-trend-rubrik-typ b { font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .mb-kal-fram, .mb-kal-bak, .mb-kal-in, .mb-kal-ut, .mb-strale { animation: none; } }

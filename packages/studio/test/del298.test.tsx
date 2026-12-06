@@ -133,7 +133,8 @@ describe('Del 298 · bollarna i Resultat', () => {
     expect(fragor[fragor.length - 1].syfte).toBe('Visa elevernas namn');
     expect(div.textContent).not.toContain('Omar');
     await svara(true);
-    expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).toContain('Omar Ali');
+    expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).toContain('Omar');   // Del 306 · bara förnamnet
+    expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).not.toContain('Ali');
     await act(async () => { ([...div.querySelectorAll('button')].find((b) => b.textContent === 'Dölj namnen') as HTMLElement).click(); });
     expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).toContain('OA');
     expect(div.textContent).not.toContain('Omar');

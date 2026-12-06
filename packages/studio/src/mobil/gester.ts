@@ -56,3 +56,76 @@ export function vrid(v: Vridning, x: number, y: number): { v: Vridning; varv: 'm
   if (motsols >= grans) return { v: { ...nasta, medsols: 0, motsols: 0 }, varv: 'motsols' };
   return { v: { ...nasta, medsols, motsols }, varv: null };
 }
+
+/** Del 306 · Knipzoomen: ett steg per så här många punkter som fingrarna dras isär eller ihop (inte en andel — då blev
+ * stegen tätare ju längre isär fingrarna kom, och en vanlig knipning hoppade fem nivåer). */
+export const NYP_PX = 80;
+
+/** Del 306 · Ett zoomsteg när fingrarnas avstånd har ändrats `NYP_PX` sedan förra steget: 1 = isär (färre dagar), -1 = ihop. */
+export function nypSteg(bas: number, avstand: number, steg: number = NYP_PX): 1 | -1 | 0 {
+  if (avstand - bas >= steg) return 1;
+  if (bas - avstand >= steg) return -1;
+  return 0;
+}
+
+/** Del 306 · Så långt ett finger ska dras åt sidan för att bläddra. */
+export const BLADDER_PX = 56;
+
+/**
+ * Del 306 · Ett svep åt sidan: 1 = fingret drogs åt vänster (nästa), -1 = åt höger (föregående), null = inget svep.
+ * Svepet ska gå tydligt åt sidan, och en båge (fingret började rita ett varv) räknas inte.
+ */
+export function sidsvep(dx: number, dy: number, v: Vridning = VRIDNING_START, troskel: number = BLADDER_PX): 1 | -1 | null {
+  if (Math.abs(dx) < troskel || Math.abs(dx) < 1.6 * Math.abs(dy)) return null;
+  if (Math.max(v.medsols, v.motsols) > Math.PI / 2) return null;
+  return dx < 0 ? 1 : -1;
+}
+
+/** Del 306 · Ett mål för en stråle: menyvalets mitt och hur bred strålen ska vara där (halva bredden). */
+export interface Stralmal { x: number; y: number; halv: number }
+
+/** Strålens halva bredd vid fingret, och hur långt vid sidan av strålen fingret får vara och ändå följa den. */
+export const STRALE_START_HALV = 9;
+export const STRALE_MARGINAL = 16;
+/** Så långt längs strålen fingret ska komma för att valet ska väljas. */
+export const STRALE_VALJ = 0.8;
+
+/**
+ * Del 306 · Vilken stråle fingret följer, och hur långt det har kommit (0–1). Strålarna går från där fingret var när
+ * menyn öppnades till varje menyval och vidgas till valets bredd. Fingret följer den stråle det ligger inom och vars
+ * riktning stämmer bäst med fingrets.
+ */
+export function straleTraff(start: { x: number; y: number }, mal: ReadonlyArray<Stralmal>, finger: { x: number; y: number }): { i: number; andel: number } | null {
+  const fx = finger.x - start.x; const fy = finger.y - start.y;
+  const r = Math.hypot(fx, fy);
+  if (r < 12) return null;
+  let bast: { i: number; andel: number } | null = null;
+  let bastCos = -Infinity;
+  mal.forEach((m, i) => {
+    const vx = m.x - start.x; const vy = m.y - start.y;
+    const L = Math.hypot(vx, vy);
+    if (L < 1) return;
+    const langs = (fx * vx + fy * vy) / L;
+    if (langs <= 0) return;
+    const andel = Math.min(1, langs / L);
+    const tvars = Math.abs(fx * vy - fy * vx) / L;
+    if (tvars > STRALE_START_HALV + (m.halv - STRALE_START_HALV) * andel + STRALE_MARGINAL) return;
+    const cos = langs / r;
+    if (cos > bastCos) { bastCos = cos; bast = { i, andel }; }
+  });
+  return bast;
+}
+
+/** Del 306 · Strålens hörn (fyra punkter) från start till `andel` av vägen mot målet — smal vid fingret, valets bredd vid målet. */
+export function stralePunkter(start: { x: number; y: number }, m: Stralmal, andel = 1): Array<{ x: number; y: number }> {
+  const vx = m.x - start.x; const vy = m.y - start.y;
+  const L = Math.hypot(vx, vy) || 1;
+  const nx = -vy / L; const ny = vx / L;
+  const a = Math.max(0, Math.min(1, andel));
+  const ex = start.x + vx * a; const ey = start.y + vy * a;
+  const h0 = STRALE_START_HALV; const h1 = STRALE_START_HALV + (m.halv - STRALE_START_HALV) * a;
+  return [
+    { x: start.x + nx * h0, y: start.y + ny * h0 }, { x: ex + nx * h1, y: ey + ny * h1 },
+    { x: ex - nx * h1, y: ey - ny * h1 }, { x: start.x - nx * h0, y: start.y - ny * h0 },
+  ];
+}

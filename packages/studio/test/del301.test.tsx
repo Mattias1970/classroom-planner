@@ -142,7 +142,7 @@ describe('Del 301 · diagrammen i mobilvyn', () => {
     expect(svgBarn.indexOf(etiketter[0])).toBeGreaterThan(Math.max(...alla('.mb-trend-tillfalle, .mb-trend-vecka').map((l) => svgBarn.indexOf(l.closest('svg > *')!))));
     const yta = etiketter[1].querySelector('rect')!;
     await skicka(yta, 'pointerdown', { clientX: 300, clientY: 380, pointerId: 5 }); await fram(350);
-    expect(bubbla()).toBe('Örjan Övnegård');
+    expect(bubbla()).toBe('Örjan');                                       // Del 306 · bara förnamnet
     expect(parseFloat(q('.mb-trend-namnbubbla')!.style.top)).toBeGreaterThan(380);
     await skicka(yta, 'pointerup', { pointerId: 5 });
     expect(bubbla()).toBeNull();

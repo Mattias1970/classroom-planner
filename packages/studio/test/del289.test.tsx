@@ -176,7 +176,9 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect(q('.mb-svepmeny')).not.toBeNull();                                    // för kort svep väljer inget
     await svep(0, -60);
     const panel = q('[role="dialog"][aria-label="Läxförhör: Stigande"]')!;
-    expect(panel.querySelector('header')!.textContent).toBe('↑ Stigande · 1 elevLäxförhör 8B Matematik · Trendkluster: Stigande');
+    // Del 306 · Typen står i reglaget läxa/exit till höger i rubriken
+    expect(panel.querySelector('.mb-trend-rubrik-text')!.textContent).toBe('↑ Stigande · 1 elev8B Matematik · Trendkluster: Stigande');
+    expect(panel.querySelector('header [role="radio"][aria-checked="true"]')!.getAttribute('aria-label')).toBe('Läxförhör');
     expect(q('.mb-svepmeny')).toBeNull();
     expect(vibrationer).toEqual([30, 20]);
     expect(panel.querySelector('svg')!.getAttribute('data-lage')).toBe('snitt');

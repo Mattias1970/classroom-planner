@@ -128,7 +128,7 @@ describe('Del 292 · låset', () => {
     // Del 300 · under lektionstid står stödet under Support (blå stjärna = Riskzon)
     const elev = larm.querySelector('[aria-label="Support"] button') as HTMLElement;
     expect(elev.firstChild!.textContent).toBe('OA');
-    expect(elev.title).toBe('Lås upp appen för att se namnet');
+    expect(elev.title).toBe('Lås upp appen för att se förnamnet');
     await skicka(elev, 'pointerdown'); await fram(400);
     expect(q('.mb-namnbubbla')).toBeNull();                                     // namnet visas inte i en låst app
     expect(div.textContent).not.toContain('Omar');

@@ -101,7 +101,9 @@ describe('Del 302 · knapparna längst ned', () => {
     expect(rubrik()).toBe('Vecka 49');
   });
 
-  it('håll Schema och dra: framåt = nästa vecka, uppåt = den här veckan, bakåt = förra veckan', async () => {
+  it('håll Schema och följ strålen: snett höger = nästa vecka, rakt upp = den här veckan, snett vänster = förra veckan', async () => {
+    // Del 306 · Valen står snett uppåt vänster, rakt upp och snett uppåt höger om fingret, och strålarna leder dit.
+    // Fingret i (180, 660): förra veckan i (80, 576), den här i (180, 520), nästa i (280, 576)
     visa();
     const knapp = nav('Schema');
     await hall(knapp);
@@ -109,17 +111,17 @@ describe('Del 302 · knapparna längst ned', () => {
     expect(alla('.mb-veckomeny button').map((b) => b.textContent)).toEqual(['←v.48', '↑v.49', '→v.50']);   // Del 304: bara veckonummer med pil
     expect(alla('.mb-veckomeny button').map((b) => b.classList.contains('nu'))).toEqual([false, true, false]);
     expect(alla('.mb-veckomeny button').map((b) => b.getAttribute('aria-label'))).toEqual(['Förra veckan, vecka 48', 'Den här veckan, vecka 49', 'Nästa vecka, vecka 50']);
-    await skicka(knapp, 'pointermove', { clientX: 250, clientY: 655, pointerId: 1 });
-    await skicka(knapp, 'pointerup', { clientX: 250, clientY: 655, pointerId: 1 });
+    await skicka(knapp, 'pointermove', { clientX: 265, clientY: 589, pointerId: 1 });
+    expect(q('.mb-veckomeny')).toBeNull();                                       // fingret nådde valet — veckan väljs direkt
+    await skicka(knapp, 'pointerup', { clientX: 265, clientY: 589, pointerId: 1 });
     await skicka(knapp, 'click');
-    expect(q('.mb-veckomeny')).toBeNull();
     expect(rubrik()).toBe('Vecka 50');
     await hall(knapp);
-    await skicka(knapp, 'pointermove', { clientX: 120, clientY: 662, pointerId: 1 });
+    await skicka(knapp, 'pointermove', { clientX: 95, clientY: 589, pointerId: 1 });
     await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
     expect(rubrik()).toBe('Vecka 48');
     await hall(knapp);
-    await skicka(knapp, 'pointermove', { clientX: 182, clientY: 590, pointerId: 1 });
+    await skicka(knapp, 'pointermove', { clientX: 182, clientY: 540, pointerId: 1 });
     await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
     expect(rubrik()).toBe('Vecka 49');
     // ett kort tryck visar den här veckan
@@ -127,6 +129,60 @@ describe('Del 302 · knapparna längst ned', () => {
     await skicka(knapp, 'pointerdown', { clientX: 180, clientY: 660, pointerId: 2 }); await fram(100);
     await skicka(knapp, 'pointerup', { pointerId: 2 }); await skicka(knapp, 'click');
     expect(rubrik()).toBe('Vecka 49');
+  });
+
+  it('Del 306 · strålarna: en per val, den fingret följer fylls — släpps fingret mer än halvvägs väljs veckan, annars står menyn kvar', async () => {
+    visa();
+    const knapp = nav('Schema');
+    await hall(knapp);
+    const straler = q('[data-testid="straler"]')!;
+    expect(straler.querySelectorAll('polygon.mb-strale')).toHaveLength(3);
+    expect(straler.querySelectorAll('linearGradient')).toHaveLength(3);
+    // strålen mot den här veckan börjar smal vid fingret och är lika bred som valet (80) vid valet
+    const pkt = (straler.querySelector('polygon[data-steg="0"]')!.getAttribute('points') ?? '').split(' ').map((p) => p.split(',').map(Number));
+    expect(Math.abs(pkt[0][0] - pkt[3][0])).toBeCloseTo(18, 0);
+    expect(Math.abs(pkt[1][0] - pkt[2][0])).toBeCloseTo(80, 0);
+    expect([pkt[1][1], pkt[2][1]]).toEqual([520, 520]);
+    // fingret en bit på väg mot förra veckan: den strålen fylls och valet lyser — de andra bleknar
+    await skicka(knapp, 'pointermove', { clientX: 140, clientY: 626, pointerId: 1 });
+    expect(straler.classList.contains('foljer')).toBe(true);
+    expect(q('polygon.mb-strale.over')!.getAttribute('data-steg')).toBe('-1');
+    expect(q('.mb-strale-fyll')).not.toBeNull();
+    expect(alla('.mb-veckomeny button').map((b) => b.classList.contains('over'))).toEqual([true, false, false]);
+    expect(vibrationer).toEqual([30, 8]);
+    // fingret går åt andra hållet (nedåt): ingen stråle följs
+    await skicka(knapp, 'pointermove', { clientX: 180, clientY: 690, pointerId: 1 });
+    expect(q('.mb-strale-fyll')).toBeNull();
+    // drygt halvvägs mot nästa vecka och släpp: veckan väljs
+    await skicka(knapp, 'pointermove', { clientX: 240, clientY: 609, pointerId: 1 });
+    expect(q('polygon.mb-strale.over')!.getAttribute('data-steg')).toBe('1');
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    expect(q('.mb-veckomeny')).toBeNull();
+    expect(rubrik()).toBe('Vecka 50');
+    // en kort bit och släpp: menyn står kvar utan strålar, valen går att trycka på
+    await hall(knapp);
+    await skicka(knapp, 'pointermove', { clientX: 200, clientY: 643, pointerId: 1 });
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    expect(q('.mb-veckomeny')!.classList.contains('fast')).toBe(true);
+    expect(q('[data-testid="straler"]')).toBeNull();
+  });
+
+  it('Del 306 · veckan i menyn visas som en vecka också när kalendern var inzoomad på några dagar eller utzoomad på månader', async () => {
+    localStorage.setItem('cp.mobil.schematyp', JSON.stringify('kalender'));
+    for (const niva of ['d2', 'm2']) {
+      localStorage.setItem('cp.mobil.schemaniva', JSON.stringify(niva));
+      visa();
+      await tryck(nav('Schema'));
+      expect(q('.mb-kalender')!.getAttribute('data-niva')).toBe(niva);
+      const knapp = nav('Schema');
+      await hall(knapp);
+      await skicka(knapp, 'pointermove', { clientX: 95, clientY: 589, pointerId: 1 });
+      await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+      expect(q('.mb-kalender')!.getAttribute('data-niva')).toBe('v1');
+      expect(rubrik()).toBe('Vecka 48');
+      expect(alla('.mb-ts-dag').map((d) => d.textContent)).toEqual(['mån 23/11', 'tis 24/11', 'ons 25/11', 'tor 26/11', 'fre 27/11']);
+      act(() => rot!.unmount()); rot = createRoot(div);
+    }
   });
 
   it('släpps fingret utan svep står veckomenyn kvar: valen går att trycka på, och ett tryck utanför stänger', async () => {

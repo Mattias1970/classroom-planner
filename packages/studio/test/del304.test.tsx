@@ -95,14 +95,14 @@ describe('Del 304 · schemat som kalender', () => {
     for (const x of p) await skicka(k, 'pointermove', { pointerId: 1, clientX: x.x, clientY: x.y });
     await skicka(k, 'pointerup', { pointerId: 1 });
   };
-  /** Två fingrar: `isar` > 0 drar isär (zoomar in) i `steg` steg, < 0 nyper ihop. */
+  /** Två fingrar: `steg` > 0 drar isär (zoomar in) i `steg` steg, < 0 nyper ihop. Del 306: ett steg per 80 punkter. */
   const nyp = async (steg: number) => {
     const k = kalender();
+    let avstand = steg > 0 ? 100 : 100 + 85 * Math.abs(steg);
     await skicka(k, 'pointerdown', { pointerId: 7, clientX: 100, clientY: 300 });
-    await skicka(k, 'pointerdown', { pointerId: 8, clientX: 200, clientY: 300 });
-    let avstand = 100;
+    await skicka(k, 'pointerdown', { pointerId: 8, clientX: 100 + avstand, clientY: 300 });
     for (let i = 0; i < Math.abs(steg); i += 1) {
-      avstand = steg > 0 ? avstand * 1.3 : avstand / 1.3;
+      avstand += steg > 0 ? 85 : -85;
       await skicka(k, 'pointermove', { pointerId: 8, clientX: 100 + avstand, clientY: 300 });
     }
     await skicka(k, 'pointerup', { pointerId: 8 }); await skicka(k, 'pointerup', { pointerId: 7 });

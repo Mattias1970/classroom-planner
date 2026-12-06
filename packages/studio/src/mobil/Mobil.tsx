@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, MOBIL_LJUDEN, MOBIL_LJUD_NAMN, MOBIL_LJUD_BESKRIVNING, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, MOBIL_LJUDEN, MOBIL_LJUD_NAMN, MOBIL_LJUD_BESKRIVNING, TYPNAMN, fornamn, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
   type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
@@ -23,7 +23,7 @@ import { KlusterBollar } from './Kluster.js';
 import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
 import { SchemaKalender } from './Kalender.js';
 import { Typval, arResultatTyp, type ResultatTyp } from './Typval.js';
-import { VRIDNING_START, vrid, type Vridning } from './gester.js';
+import { VRIDNING_START, sidsvep, vrid, type Vridning } from './gester.js';
 import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'schema' | 'resultat';
@@ -38,6 +38,8 @@ const VERSION = typeof __CP_VERSION__ === 'string' ? __CP_VERSION__ : 'utvecklin
 const BYGGD = typeof __CP_BYGGD__ === 'string' ? __CP_BYGGD__ : '';
 
 const DAGAR = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
+/** Del 306 · Den andra typen — för bytet läxa/exit i diagrammets panel. */
+const ANNAN_TYP: Record<MobilTrendTyp, MobilTrendTyp> = { 'socrative-laxforhor': 'socrative-exit', 'socrative-exit': 'socrative-laxforhor' };
 const MANADER = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
 const stor = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const tva = (n: number) => String(n).padStart(2, '0');
@@ -85,7 +87,8 @@ function Tavla({ pass, rubrik, fran, trend }: { pass: MobilPass; rubrik: string;
             <li key={r}><span>{r.slice(0, 5)}</span>
               <div className="mb-tavla-del">
                 {typ !== null && trend !== null
-                  ? <TrendHall trend={trend.kurvor[typ]} grupper={trend.grupper[typ]} initialer={trend.initialer} plats={trend.plats} className="mb-tavla-trend" etikett={`${r.slice(12)} — håll för att se klassens trendkurva`}>{r.slice(12)}</TrendHall>
+                  ? <TrendHall trend={trend.kurvor[typ]} grupper={trend.grupper[typ]} initialer={trend.initialer} plats={trend.plats} className="mb-tavla-trend" etikett={`${r.slice(12)} — håll för att se klassens trendkurva`}
+                    annan={{ trend: trend.kurvor[ANNAN_TYP[typ]], grupper: trend.grupper[ANNAN_TYP[typ]] }}>{r.slice(12)}</TrendHall>
                   : <span>{r.slice(12)}</span>}
                 {text !== null && <small>{text}</small>}
                 {begreppText !== null && /genomgång/i.test(r.slice(12)) && <small className="mb-tavla-begrepp"><b>Begrepp:</b> {begreppText}</small>}
@@ -141,12 +144,12 @@ function StartstodElev({ namn, kort, stjarnor, bubbla, etikett }: { namn: string
   const visas = plats !== null;
   return (
     <li>
-      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title={namnLast ? 'Lås upp appen för att se namnet' : bubbla !== undefined ? 'Håll fingret på initialerna för att se förnamnet och stödet' : 'Håll fingret på initialerna för att se namnet'} aria-label={visas ? etikett ?? namn : namnLast ? kort : `${kort}${stjarnor?.risk === true ? ', blå stjärna' : ''}${stjarnor?.egen === true ? ', grön stjärna' : ''} — håll för att se ${bubbla !== undefined ? 'förnamnet och stödet' : 'namnet'}`}
+      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title={namnLast ? 'Lås upp appen för att se förnamnet' : bubbla !== undefined ? 'Håll fingret på initialerna för att se förnamnet och stödet' : 'Håll fingret på initialerna för att se förnamnet'} aria-label={visas ? etikett ?? fornamn(namn) : namnLast ? kort : `${kort}${stjarnor?.risk === true ? ', blå stjärna' : ''}${stjarnor?.egen === true ? ', grön stjärna' : ''} — håll för att se förnamnet${bubbla !== undefined ? ' och stödet' : ''}`}
         onPointerDown={ned} onPointerUp={upp} onPointerLeave={upp} onPointerCancel={upp} onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) visa(); }} onKeyUp={upp} onBlur={upp}>{kort}
         {stjarnor !== undefined && (stjarnor.risk || stjarnor.egen) && <span className="mb-stjarnor" aria-hidden="true">{stjarnor.risk && <span className="mb-stjarna bla">★</span>}{stjarnor.egen && <span className="mb-stjarna gron">★</span>}</span>}
       </button>
-      {plats !== null && <span ref={bubblan} role="tooltip" className={`mb-namnbubbla${plats.over ? ' over' : ''}${bubbla !== undefined ? ' stod' : ''}`} style={{ top: plats.y }}>{bubbla ?? namn}</span>}
+      {plats !== null && <span ref={bubblan} role="tooltip" className={`mb-namnbubbla${plats.over ? ' over' : ''}${bubbla !== undefined ? ' stod' : ''}`} style={{ top: plats.y }}>{bubbla ?? fornamn(namn)}</span>}
     </li>
   );
 }
@@ -286,7 +289,7 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             <b>Ge extra startstöd</b>
             <small>Riskzon i {pass.amnesNamn}</small>
             {inst.visaNamn
-              ? <><ul>{pass.startstod.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul><small className="mb-startstod-hjalp">Håll fingret på initialerna — namnet visas nedanför fingret.</small></>
+              ? <><ul>{pass.startstod.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul><small className="mb-startstod-hjalp">Håll fingret på initialerna — förnamnet visas nedanför fingret.</small></>
               : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
           </section>
         )}
@@ -518,10 +521,10 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const kapitel = helaAmnet ? null : aktivtKap;
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
   const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
-  // Del 305 · Rullreglaget: läxförhör, exit tickets eller båda — appen minns valet
+  // Del 305 · Rullreglaget: läxförhör, exit tickets eller båda — appen minns valet.
+  // Del 306 · Reglaget står i rubriken på Senaste test och styr listan; nyckeltalen visas båda, och i diagrammet byts typen där
   const [resTyp, setResTypRa] = useState<ResultatTyp>(() => { const t = lasInstallning<unknown>('cp.mobil.resultattyp', 'bada'); return arResultatTyp(t) ? t : 'bada'; });
   const setResTyp = (t: ResultatTyp) => { setResTypRa(t); sparaInstallning('cp.mobil.resultattyp', t); };
-  const visaLax = resTyp !== 'exit'; const visaExit = resTyp !== 'laxforhor';
 
   // ── Del 302 · Schema: veckan som visas (schemaFokus = en dag i den; null = i dag) ──
   const [schemaFokusRa, setSchemaFokus] = useState<string | null>(null);
@@ -548,10 +551,19 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   // Listan: ett varv medsols med fingret visar kalendern. Fingret rullar sidan samtidigt, så varvet läses ur
   // pekhändelserna utan att stoppa rullningen
   const listVrid = useRef<Vridning>(VRIDNING_START);
+  /** Del 306 · Var fingret sattes ned i listan — ett svep åt sidan byter vecka. */
+  const listStart = useRef<{ x: number; y: number } | null>(null);
   const listGest = {
-    onTouchStart: (e: React.TouchEvent) => { listVrid.current = VRIDNING_START; if (e.touches.length !== 1) return; },
+    onTouchStart: (e: React.TouchEvent) => { listVrid.current = VRIDNING_START; listStart.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const s0 = listStart.current; listStart.current = null;
+      const t = e.changedTouches[0];
+      if (s0 === null || t === undefined || e.touches.length > 0) return;
+      const r = sidsvep(t.clientX - s0.x, t.clientY - s0.y, listVrid.current);
+      if (r !== null) { vibrera(10); setSchemaFokus(plusDagar(mandag, 7 * r)); }
+    },
     onTouchMove: (e: React.TouchEvent) => {
-      if (e.touches.length !== 1) { listVrid.current = VRIDNING_START; return; }
+      if (e.touches.length !== 1) { listVrid.current = VRIDNING_START; listStart.current = null; return; }
       const r = vrid(listVrid.current, e.touches[0].clientX, e.touches[0].clientY);
       listVrid.current = r.v;
       if (r.varv === 'medsols') { listVrid.current = VRIDNING_START; setSchemaTyp('kalender'); }
@@ -775,8 +787,9 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               onClick={() => setSchemaFokus(schemaBladdra(schemaNiva, schemaFokus, 1, skolarNu))}>→</button>
           </div>
           <SchemaKalender omfang={omfang} pass={kalPass} idag={nu.datum} nuTid={nu.tid} onPass={oppnaKalenderPass} onZooma={zooma}
-            onDag={(d) => { setSchemaNiva('d1'); setSchemaFokus(d === nu.datum ? null : d); }} onVarv={(v) => { if (v === 'motsols') setSchemaTyp('lista'); }} />
-          <p className="mb-mut mb-trend-hjalp">Dra isär två fingrar för färre dagar — en dag i taget — och nyp ihop för fler: veckor, månader, terminen och hela läsåret. Ett varv motsols med fingret visar listan igen. Tryck på en lektion för att öppna den.</p>
+            onDag={(d) => { setSchemaNiva('d1'); setSchemaFokus(d === nu.datum ? null : d); }} onVarv={(v) => { if (v === 'motsols') setSchemaTyp('lista'); }}
+            onBladdra={(r) => { if (schemaNiva === 'lasar') return; vibrera(10); setSchemaFokus(schemaBladdra(schemaNiva, schemaFokus, r, skolarNu)); }} />
+          <p className="mb-mut mb-trend-hjalp">Dra isär två fingrar för färre dagar — en dag i taget — och nyp ihop för fler: veckor, månader, terminen och hela läsåret. Svep åt vänster eller höger för nästa eller föregående. Ett varv motsols med fingret visar listan igen. Tryck på en lektion för att öppna den.</p>
         </>)}
 
         {flik === 'schema' && schemaTyp === 'lista' && (<div className="mb-schema-lista" {...listGest}>
@@ -801,7 +814,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
                 ))}</ul>}
             </section>
           ))}
-          <p className="mb-mut mb-trend-hjalp">Rita ett varv medsols med fingret för veckan som kalender. Håll fingret på Schema längst ned och dra framåt för nästa vecka, uppåt för den här veckan och bakåt för förra veckan.</p>
+          <p className="mb-mut mb-trend-hjalp">Svep åt vänster eller höger för nästa eller förra veckan. Rita ett varv medsols med fingret för veckan som kalender. Håll fingret på Schema längst ned och följ strålen till veckan du vill se.</p>
         </div>)}
 
         {flik === 'resultat' && (<>
@@ -816,18 +829,17 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               <button type="button" role="radio" aria-checked={helaAmnet} title="Alla prov i ämnet" onClick={() => setHelaAmnet(true)}>Hela ämnet</button>
             </div>
           )}
-          <Typval varde={resTyp} onByte={setResTyp} />
           {resultat === null || (resultat.senaste.length === 0) ? (
             <section className="mb-kort"><p className="mb-mut">Inga resultat är inlästa för {valdKlass?.namn ?? 'klassen'}{valtAmne !== undefined ? ` i ${valtAmne.namn}` : ''}{kapitel !== null ? ` i kapitel ${kapitel}` : ''}.</p>{kapitel !== null && <button type="button" className="mb-knapp sek" onClick={() => setHelaAmnet(true)}>Visa hela ämnet</button>}</section>
           ) : (<>
-            <div className={`mb-nyckeltal${resTyp !== 'bada' ? ' en' : ''}`}>
-              {visaLax && <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>}
-              {visaExit && <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>}
+            <div className="mb-nyckeltal">
+              <TrendHall trend={resultat.trend.laxforhor} grupper={resultat.trendGrupper.laxforhor} annan={{ trend: resultat.trend.exit, grupper: resultat.trendGrupper.exit }} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Läxförhör"><small>Läxförhör</small><b>{resultat.laxforhor.snitt === null ? '—' : `${resultat.laxforhor.snitt} %`}</b><small>snitt · {resultat.laxforhor.antal} test</small></TrendHall>
+              <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} annan={{ trend: resultat.trend.laxforhor, grupper: resultat.trendGrupper.laxforhor }} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>
             </div>
-            <p className="mb-mut mb-trend-hjalp">Håll fingret på {resTyp === 'laxforhor' ? 'Läxförhör' : resTyp === 'exit' ? 'Exit ticket' : 'Läxförhör eller Exit ticket'} för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet.</p>
+            <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet. Byt mellan Läxa och Exit med reglaget i diagrammet.</p>
             <KlusterBollar kluster={resultat.kluster} anonymt={anonymt} />
             <section className="mb-kort" aria-label="Senaste test">
-              <h2>Senaste test</h2>
+              <div className="mb-kort-rubrik"><h2>Senaste test</h2><Typval varde={resTyp} onByte={setResTyp} /></div>
               {(() => {
                 const urval = resTyp === 'bada' ? resultat.senaste : resultat.senastePerTyp[resTyp];
                 return urval.length === 0
@@ -842,7 +854,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
       <nav className="mb-nav" aria-label="Mobilmeny">
         <button type="button" aria-current={flik === 'oversikt' ? 'page' : undefined} title="Nästa lektion och larminställningarna" onClick={() => setFlik('oversikt')}><Ikon.hus storlek={22} /><span>Översikt</span></button>
         <button type="button" aria-current={flik === 'idag' ? 'page' : undefined} title="Dagens pass" onClick={() => setFlik('idag')}><Ikon.tid storlek={22} /><span>Idag</span></button>
-        <SchemaKnapp aktiv={flik === 'schema'} onTryck={() => { setSchemaFokus(null); setFlik('schema'); }} onVecka={(steg) => { setSchemaFokus(steg === 0 ? null : plusDagar(denHarVeckan, 7 * steg)); setFlik('schema'); }}
+        <SchemaKnapp aktiv={flik === 'schema'} onTryck={() => { setSchemaFokus(null); setFlik('schema'); }} onVecka={(steg) => { setSchemaFokus(steg === 0 ? null : plusDagar(denHarVeckan, 7 * steg)); if (schemaNiva !== 'v1') setSchemaNiva('v1'); setFlik('schema'); }}
           veckonr={{ [-1]: veckonr(-1), 0: veckonr(0), 1: veckonr(1) }}><Ikon.kalender storlek={22} /><span>Schema</span></SchemaKnapp>
         <ResultatKnapp aktiv={flik === 'resultat'} onTryck={() => setFlik('resultat')} amnen={amnen} valt={valtAmne?.id} rubrik={valdKlass?.namn ?? 'Klassen'}
           onAmne={(id) => { if (valdKlass !== undefined) setKlassIdRa(valdKlass.id); setAmneIdRa(id); setHelaAmnet(false); setFlik('resultat'); }}><Ikon.staplar storlek={22} /><span>Resultat</span></ResultatKnapp>

@@ -78,15 +78,15 @@ describe('Del 283 · håll fingret på initialerna', () => {
   it('initialerna visas; efter ett kort håll visas namnet, och när fingret släpps initialerna igen', async () => {
     const knappar = await oppna();
     expect(knappar.map((b) => b.textContent)).toEqual(['OAn', 'OAl']);
-    expect(knappar[0].title).toBe('Håll fingret på initialerna för att se namnet');
+    expect(knappar[0].title).toBe('Håll fingret på initialerna för att se förnamnet');
     expect(q('[aria-label="Extra startstöd"]')!.textContent).not.toContain('Andersson');
     await skicka(knappar[0], 'pointerdown');
     await fram(200);
     expect(bubbla()).toBeNull();                                                // ett kort tryck visar inget
     await fram(150);
-    expect(bubbla()).toBe('Olle Andersson');
+    expect(bubbla()).toBe('Olle');                                         // Del 306 · bara förnamnet
     expect(knappar.map((b) => b.textContent)).toEqual(['OAn', 'OAl']);          // initialerna står kvar under fingret
-    expect(knappar[0].getAttribute('aria-label')).toBe('Olle Andersson');
+    expect(knappar[0].getAttribute('aria-label')).toBe('Olle');
     expect(div.querySelectorAll('.mb-namnbubbla')).toHaveLength(1);             // bara den man håller på
     await skicka(knappar[0], 'pointerup');
     expect(bubbla()).toBeNull();
@@ -99,7 +99,7 @@ describe('Del 283 · håll fingret på initialerna', () => {
     await skicka(knappar[1], 'pointerdown'); await fram(100); await skicka(knappar[1], 'pointercancel'); await fram(400);   // sidan började rullas
     expect(bubbla()).toBeNull();
     await skicka(knappar[1], 'pointerdown'); await fram(350);
-    expect(bubbla()).toBe('Omar Ali');
+    expect(bubbla()).toBe('Omar');
     // React lyssnar på pointerout för onPointerLeave
     await skicka(knappar[1], 'pointerout', { relatedTarget: document.body });
     expect(bubbla()).toBeNull();
@@ -111,7 +111,7 @@ describe('Del 283 · håll fingret på initialerna', () => {
   it('med tangentbord: mellanslag hålls nere för namnet', async () => {
     const knappar = await oppna();
     await skicka(knappar[0], 'keydown', { key: ' ' });
-    expect(bubbla()).toBe('Olle Andersson');
+    expect(bubbla()).toBe('Olle');                                         // Del 306 · bara förnamnet
     await skicka(knappar[0], 'keyup', { key: ' ' });
     expect(bubbla()).toBeNull();
   });

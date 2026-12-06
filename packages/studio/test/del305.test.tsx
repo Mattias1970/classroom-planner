@@ -149,25 +149,27 @@ describe('Del 305 · mobilvyn', () => {
   const nav = (text: string) => [...q('[aria-label="Mobilmeny"]')!.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLElement;
   const visa = () => { act(() => { rot!.render(<Mobil s={bygg()} onDator={() => {}} klocka={() => ({ datum: ONS, tid: '07:30' })} />); }); };
 
-  it('rullreglaget: läxförhör, exit tickets eller båda — nyckeltalen och testen följer valet, och appen minns det', async () => {
+  it('rullreglaget: läxförhör, exit tickets eller båda — testen följer valet, och appen minns det', async () => {
+    // Del 306 · Reglaget står i rubriken på Senaste test (läxa, exit, båda); nyckeltalen visas alltid båda
     visa();
     await tryck(nav('Resultat'));
     const val = () => alla('[role="radiogroup"][aria-label="Visa resultat för"] button');
-    expect(val().map((b) => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['Läxförhör', 'false'], ['Exit tickets', 'false'], ['Båda', 'true']]);
+    expect(q('[aria-label="Senaste test"] .mb-kort-rubrik [role="radiogroup"]')).not.toBeNull();
+    expect(val().map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Läxa', 'Läxförhör', 'false'], ['Exit', 'Exit tickets', 'false'], ['Båda', 'Båda', 'true']]);
     const kort = () => alla('.mb-nyckeltal > button').map((b) => b.getAttribute('aria-label'));
     const test = () => alla('[aria-label="Senaste test"] li').map((li) => li.textContent!.split(' ')[0]);
     expect(kort()).toEqual(['Läxförhör', 'Exit ticket']);
     await tryck(val()[0]);
-    expect(kort()).toEqual(['Läxförhör']);
+    expect(kort()).toEqual(['Läxförhör', 'Exit ticket']);
     expect(new Set(test())).toEqual(new Set(['Läxförhör']));
     await tryck(val()[1]);
-    expect(kort()).toEqual(['Exit ticket']);
     expect(new Set(test())).toEqual(new Set(['Exit']));
     expect(JSON.parse(localStorage.getItem('cp.mobil.resultattyp')!)).toBe('exit');
     // rulla reglaget åt höger med fingret: båda
     const reglage = q('[aria-label="Visa resultat för"]')!;
     await skicka(reglage, 'pointerdown', { clientX: 100 }); await skicka(reglage, 'pointerup', { clientX: 160 });
-    expect(kort()).toEqual(['Läxförhör', 'Exit ticket']);
+    expect(val().map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
+    expect(JSON.parse(localStorage.getItem('cp.mobil.resultattyp')!)).toBe('bada');
   });
 
   it('elevernas kurvor har egna färger, och förnamnet står på en skylt i kurvans färg', async () => {

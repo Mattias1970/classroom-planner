@@ -1,14 +1,14 @@
 /**
  * Del 302 · Knapparna längst ned som går att hålla.
  *
- * Schema: ett tryck visar veckans schema. Håll fingret kvar (telefonen vibrerar) och dra framåt för nästa vecka,
- * uppåt för den här veckan och bakåt för förra veckan. Del 304: valen står som veckonummer med pil, den här veckan blå.
+ * Schema: ett tryck visar veckans schema. Håll fingret kvar (telefonen vibrerar) och följ strålen till förra, den här
+ * eller nästa vecka (Del 306). Del 304: valen står som veckonummer med pil, den här veckan blå.
  * Resultat: ett tryck visar resultaten. Håll fingret kvar så visas klassens ämnen ovanför knappen — dra fingret till
  * ett ämne och släpp.
  * Släpps fingret utan att något valts står menyn kvar, så att valen går att trycka på; ett tryck utanför stänger.
  */
-import React, { useEffect, useRef, useState } from 'react';
-import { svepRiktning, type Svep } from './gester.js';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { STRALE_VALJ, straleTraff, stralePunkter, type Stralmal } from './gester.js';
 import { vibrera } from './vibration.js';
 
 /** Tiden fingret ska ligga kvar innan menyn visas — samma som för trendkurvan och namnen. */
@@ -58,11 +58,36 @@ function useHall(onTryck: () => void, onRor: (x: number, y: number, meny: Meny) 
   return { meny, stang, handelser };
 }
 
-const VECKA_FOR_SVEP: Partial<Record<Svep, -1 | 0 | 1>> = { upp: 0, fram: 1, bak: -1 };
 const VECKA_PIL: Record<-1 | 0 | 1, string> = { [-1]: '←', 0: '↑', 1: '→' };
 const VECKA_NAMN: Record<-1 | 0 | 1, string> = { [-1]: 'Förra veckan', 0: 'Den här veckan', 1: 'Nästa vecka' };
+const STEGEN = [-1, 0, 1] as const;
+/** Del 306 · Var valen står i förhållande till fingret: snett uppåt vänster, rakt upp och snett uppåt höger. */
+const VECKA_LAGE: Record<-1 | 0 | 1, { dx: number; dy: number }> = { [-1]: { dx: -100, dy: -84 }, 0: { dx: 0, dy: -140 }, 1: { dx: 100, dy: -84 } };
+/** Valens storlek innan de har mätts. */
+const VAL_STORLEK = { w: 80, h: 40 };
 
-/** Schema-knappen: tryck = den här veckans schema; håll och dra fram/upp/bak = nästa, den här eller förra veckan. */
+/** Valens mitt på skärmen — inom skärmens kanter. */
+export function veckovalLage(m: { x: number; y: number }, steg: -1 | 0 | 1, bredd: number): { x: number; y: number } {
+  const l = VECKA_LAGE[steg];
+  return { x: Math.max(60, Math.min(bredd - 60, m.x + l.dx)), y: Math.max(40, m.y + l.dy) };
+}
+
+/** Strålens mål: valets mitt och dess bredd tvärs strålen (ett val rakt ovanför fingret ger valets bredd). */
+function stralmal(start: { x: number; y: number }, mitt: { x: number; y: number }, s: { w: number; h: number }): Stralmal {
+  const vx = mitt.x - start.x; const vy = mitt.y - start.y;
+  const L = Math.hypot(vx, vy) || 1;
+  return { x: mitt.x, y: mitt.y, halv: (Math.abs(vy / L) * s.w + Math.abs(vx / L) * s.h) / 2 };
+}
+
+const punkter = (p: Array<{ x: number; y: number }>) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
+
+/**
+ * Schema-knappen: tryck = den här veckans schema.
+ * Del 306 · Håll fingret kvar: tre val visas ovanför fingret och från fingret växer en genomskinlig stråle mot varje
+ * val, smal vid fingret och lika bred som valet där den slutar. Följer fingret en stråle fylls den, och när fingret
+ * når valet väljs veckan (släpps fingret mer än halvvägs väljs den också). Veckan visas som en vecka i schemat, också
+ * när kalendern var inzoomad på några dagar eller utzoomad på månader.
+ */
 export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
   aktiv: boolean; onTryck: () => void;
   /** -1 = förra veckan, 0 = den här, 1 = nästa — räknat från i dag. */
@@ -71,30 +96,74 @@ export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
   veckonr: Record<-1 | 0 | 1, number>;
   children: React.ReactNode;
 }) {
-  const valj = (steg: -1 | 0 | 1) => { onVecka(steg); vibrera(20); };
-  const { meny, stang, handelser } = useHall(onTryck, (x, y, m) => {
-    const s = svepRiktning(x - m.x, y - m.y);
-    const steg = s === null ? undefined : VECKA_FOR_SVEP[s];
-    if (steg === undefined) return false;
-    valj(steg);
-    return true;
-  }, () => false);
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const [foljer, setFoljerRa] = useState<{ steg: -1 | 0 | 1; andel: number } | null>(null);
+  const foljerRef = useRef(foljer);
+  const setFoljer = (f: typeof foljer) => { foljerRef.current = f; setFoljerRa(f); };
+  const valRef = useRef<Partial<Record<-1 | 0 | 1, HTMLButtonElement | null>>>({});
+  const [storlek, setStorlek] = useState<Partial<Record<-1 | 0 | 1, { w: number; h: number }>>>({});
   const bredd = typeof window === 'undefined' ? 360 : window.innerWidth;
-  const plats = (dx: number, dy: number) => (meny === null ? {} : { left: Math.max(72, Math.min(bredd - 72, meny.x + dx)), top: Math.max(24, meny.y + dy) });
-  const lage: Record<-1 | 0 | 1, React.CSSProperties> = { [-1]: plats(-72, -60), 0: plats(0, -110), 1: plats(72, -60) };
+  const hojd = typeof window === 'undefined' ? 700 : window.innerHeight;
+  const malen = (m: { x: number; y: number }) => STEGEN.map((steg) => stralmal(m, veckovalLage(m, steg, bredd), storlek[steg] ?? VAL_STORLEK));
+  const valj = (steg: -1 | 0 | 1) => { onVecka(steg); vibrera(20); setFoljer(null); };
+  const { meny, stang, handelser } = useHall(onTryck, (x, y, m) => {
+    const t = straleTraff(m, malen(m), { x, y });
+    const steg = t === null ? null : STEGEN[t.i];
+    if (t !== null && steg !== null && t.andel >= STRALE_VALJ) { valj(steg); return true; }
+    if (steg !== (foljerRef.current?.steg ?? null) && steg !== null) vibrera(8);
+    setFoljer(t === null || steg === null ? null : { steg, andel: t.andel });
+    return false;
+  }, () => {
+    const f = foljerRef.current;
+    if (f !== null && f.andel >= 0.5) { valj(f.steg); return true; }
+    setFoljer(null);
+    return false;
+  });
+  // Valen mäts när menyn har öppnats, så att strålarna blir exakt lika breda som valen
+  const oppen = meny !== null;
+  useLayoutEffect(() => {
+    if (!oppen) { setFoljer(null); return; }
+    const ny: Partial<Record<-1 | 0 | 1, { w: number; h: number }>> = {};
+    for (const steg of STEGEN) {
+      const r = valRef.current[steg]?.getBoundingClientRect();
+      if (r !== undefined && r.width > 0) ny[steg] = { w: r.width, h: r.height };
+    }
+    if (Object.keys(ny).length > 0) setStorlek(ny);
+  }, [oppen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mal = meny === null ? [] : malen(meny);
   return (
     <>
       <button type="button" className="mb-hallbar" aria-current={aktiv ? 'page' : undefined} aria-haspopup="menu" aria-expanded={meny !== null}
-        title="Veckans schema. Håll fingret kvar och dra framåt för nästa vecka, uppåt för den här veckan och bakåt för förra veckan." {...handelser}>{children}</button>
+        title="Veckans schema. Håll fingret kvar och följ strålen till förra, den här eller nästa vecka." {...handelser}>{children}</button>
       {meny !== null && (<>
         {meny.fast && <div className="mb-navmeny-fang" data-testid="navfang" onPointerDown={stang} />}
         <div className={`mb-navmeny mb-veckomeny${meny.fast ? ' fast' : ''}`} role="menu" aria-label="Välj vecka">
-          {([-1, 0, 1] as const).map((steg) => (
-            <button key={steg} type="button" role="menuitem" tabIndex={meny.fast ? 0 : -1} className={`mb-svepval${steg === 0 ? ' nu' : ''}`} style={lage[steg]} aria-label={`${VECKA_NAMN[steg]}, vecka ${veckonr[steg]}`}
-              title={`${VECKA_NAMN[steg]} (vecka ${veckonr[steg]})`} onClick={() => { valj(steg); stang(); }}>
-              <b>{VECKA_PIL[steg]}</b>v.{veckonr[steg]}
-            </button>
-          ))}
+          {!meny.fast && (
+            <svg className={`mb-straler${foljer !== null ? ' foljer' : ''}`} width={bredd} height={hojd} viewBox={`0 0 ${bredd} ${hojd}`} aria-hidden="true" data-testid="straler">
+              <defs>
+                {mal.map((mm, k) => (
+                  <linearGradient key={STEGEN[k]} id={`${id}-strale${k}`} gradientUnits="userSpaceOnUse" x1={meny.x} y1={meny.y} x2={mm.x} y2={mm.y}>
+                    <stop offset="0" className="mb-strale-borjan" /><stop offset="1" className="mb-strale-slut" />
+                  </linearGradient>
+                ))}
+              </defs>
+              {mal.map((mm, k) => (
+                <polygon key={STEGEN[k]} className={`mb-strale${foljer?.steg === STEGEN[k] ? ' over' : ''}`} data-steg={STEGEN[k]} points={punkter(stralePunkter(meny, mm))}
+                  fill={`url(#${id}-strale${k})`} style={{ transformOrigin: `${meny.x}px ${meny.y}px`, animationDelay: `${k * 40}ms` }} />
+              ))}
+              {foljer !== null && <polygon className="mb-strale-fyll" points={punkter(stralePunkter(meny, mal[STEGEN.indexOf(foljer.steg)], foljer.andel))} />}
+            </svg>
+          )}
+          {STEGEN.map((steg) => {
+            const p = veckovalLage(meny, steg, bredd);
+            return (
+              <button key={steg} ref={(el) => { valRef.current[steg] = el; }} type="button" role="menuitem" tabIndex={meny.fast ? 0 : -1}
+                className={`mb-svepval${steg === 0 ? ' nu' : ''}${foljer?.steg === steg ? ' over' : ''}`} style={{ left: p.x, top: p.y }} aria-label={`${VECKA_NAMN[steg]}, vecka ${veckonr[steg]}`}
+                title={`${VECKA_NAMN[steg]} (vecka ${veckonr[steg]})`} onClick={() => { valj(steg); stang(); }}>
+                <b>{VECKA_PIL[steg]}</b>v.{veckonr[steg]}
+              </button>
+            );
+          })}
         </div>
       </>)}
     </>

@@ -8,7 +8,7 @@
  * I en vanlig webbläsare finns inget fingeravtryck att fråga efter; där öppnas listan när fingret har legat kvar.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { unikaInitialer, type Kluster, type MobilResultat } from '@planner/kernel';
+import { fornamn, unikaInitialer, type Kluster, type MobilResultat } from '@planner/kernel';
 import { bekraftaMedFingeravtryck } from './android.js';
 import { vibrera } from './vibration.js';
 
@@ -99,7 +99,7 @@ export function KlusterBollar({ kluster, anonymt }: { kluster: MobilResultat['kl
           <small className="mb-mut">De tre senaste resultaten</small>
           <ul>{grupp.elever.map((e) => (
             <li key={e.elevId}>
-              <span className={namnSynliga ? 'mb-kluster-namn' : 'mb-initial mb-kluster-initial'}>{namnSynliga ? e.namn : korta.get(e.elevId)}</span>
+              <span className={namnSynliga ? 'mb-kluster-namn' : 'mb-initial mb-kluster-initial'}>{namnSynliga ? fornamn(e.namn) : korta.get(e.elevId)}</span>
               <span>{e.senaste.map((x) => `${x} %`).join(' · ')}</span>
             </li>
           ))}</ul>
