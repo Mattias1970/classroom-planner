@@ -9,11 +9,11 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { svepRiktning, type Svep } from './gester.js';
+import { vibrera } from './vibration.js';
 
 /** Tiden fingret ska ligga kvar innan menyn visas — samma som för trendkurvan och namnen. */
 export const NAV_HALLTID_MS = 300;
 
-const vibrera = (monster: number | number[]) => { try { if (typeof navigator.vibrate === 'function') navigator.vibrate(monster); } catch { /* vibration saknas */ } };
 
 /** Menyns läge: var fingret var när den öppnades, och om fingret har släppts (då går valen att trycka på). */
 type Meny = { x: number; y: number; fast: boolean };

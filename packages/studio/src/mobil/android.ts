@@ -30,6 +30,13 @@ export interface AndroidBro {
   lampa?(antal: number): boolean;
   /** Del 298 · Frågar efter fingeravtrycket. Svaret kommer som händelsen 'superteach-bekraftad' med { id, ok }. */
   bekrafta?(id: string, syfte: string): void;
+  /**
+   * Del 303 · Vibrerar med mönstret ('400,200,400' = vibrera, paus, vibrera i ms). `larm` = som ett alarm (också i tyst
+   * läge). Falskt = telefonen kan inte vibrera. Webbvyn i appen kan inte vibrera själv.
+   */
+  vibrera?(monster: string, larm: boolean): boolean;
+  /** Del 303 · Lampan appen hittade: 'ok', 'saknas' eller 'fel: …' — för att förklara varför lampan inte blinkar. */
+  lampStatus?(): string;
 }
 
 export function androidBro(): AndroidBro | null {

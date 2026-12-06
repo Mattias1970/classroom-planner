@@ -340,3 +340,18 @@
 .mb-schema-pass button span { font-weight: 600; }
 .mb .mb-schema-pass button small { grid-column: 2; color: var(--mb-mut); font-size: 13px; }
 .mb-schema-pass button.varit { opacity: .6; }
+
+/* Del 303 · Anonymt läge i mobilen: en liten flik högst upp till vänster — ett tryck visar rutan med knappen som stänger av */
+.mb[data-anonymt="ja"] .mb-sida { padding-top: calc(40px + env(safe-area-inset-top, 0px)); }
+.mb-anonymt-flik { position: fixed; top: calc(6px + env(safe-area-inset-top, 0px)); left: 6px; z-index: 45; width: 34px; height: 30px; padding: 0; border: 0; border-radius: 999px;
+  background: rgba(27, 42, 65, .88); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .2); -webkit-tap-highlight-color: transparent; }
+.mb-anonymt-flik.oppen { background: #1b2a41; }
+.mb-anonymt-ruta { position: fixed; top: calc(42px + env(safe-area-inset-top, 0px)); left: 6px; z-index: 46; width: min(300px, calc(100vw - 12px)); display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px; border-radius: 14px; background: #1b2a41; color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+.mb-anonymt-huvud { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mb-anonymt-huvud b { font-size: 16px; }
+.mb-anonymt-stang { width: 36px; height: 36px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 16px; cursor: pointer; }
+.mb-anonymt-ruta .mb-knapp { background: #fff; color: #1b2a41; }
+.mb-anonymt-ruta .mb-knapp.sek { background: transparent; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); }
+.mb-anonymt-fraga { display: flex; flex-direction: column; gap: 8px; }
+.mb .mb-anonymt-ruta small { color: #DCE6FA; font-size: 13px; }

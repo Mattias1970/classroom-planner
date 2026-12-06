@@ -109,7 +109,23 @@ describe('Del 297 · i mobilen', () => {
     const reglage = q('[aria-label="Blinka med lampan vid larm"]')!;
     await tryck(reglage);
     expect(reglage.getAttribute('aria-checked')).toBe('false');
-    expect(div.textContent).toContain('Telefonen har ingen lampa som appen kan tända.');
+    expect(div.textContent).toContain('Appen hittade ingen lampa att tända. Skärmen kan blinka i stället.');
+  });
+
+  it('Del 303 · en äldre app utan lampa i bron: reglaget går tillbaka och säger att appen ska uppdateras', async () => {
+    (globalThis as Record<string, unknown>).SuperTeachAndroid = { version: () => 4, sattLarm: () => 0, hamtaLarm: () => '', saknas: () => '' };
+    visa();
+    const reglage = q('[aria-label="Blinka med lampan vid larm"]')!;
+    await tryck(reglage);
+    expect(reglage.getAttribute('aria-checked')).toBe('false');
+    expect(div.textContent).toContain('Den här versionen av appen kan inte tända lampan. Tryck på Sök efter uppdatering av appen');
+  });
+
+  it('Del 303 · fel när appen frågar efter lampan står i beskedet', async () => {
+    (globalThis as Record<string, unknown>).SuperTeachAndroid = { version: () => 7, sattLarm: () => 0, hamtaLarm: () => '', saknas: () => '', lampa: () => false, lampStatus: () => 'fel: CameraAccessException' };
+    visa();
+    await tryck(q('[aria-label="Blinka med lampan vid larm"]')!);
+    expect(div.textContent).toContain('Appen hittade ingen lampa att tända (fel: CameraAccessException).');
   });
 
   it('blinkaLampa använder appen när den finns, och kameran annars', async () => {

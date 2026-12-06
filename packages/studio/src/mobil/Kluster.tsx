@@ -10,11 +10,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { unikaInitialer, type Kluster, type MobilResultat } from '@planner/kernel';
 import { bekraftaMedFingeravtryck } from './android.js';
+import { vibrera } from './vibration.js';
 
 /** Tiden fingret ska ligga kvar på en boll — samma som för initialerna och trendkurvan. */
 export const BOLL_HALLTID_MS = 300;
 
-const vibrera = (ms: number) => { try { if (typeof navigator.vibrate === 'function') navigator.vibrate(ms); } catch { /* vibration saknas */ } };
 
 /** Diamanten med facetter (Utmärkt): en blågrön kula med slipade ytor. */
 function Diamant({ antal }: { antal: number }) {

@@ -2,6 +2,9 @@ package se.superteach.mobil;
 
 import android.app.NotificationManager;
 import android.content.Context;
+import android.media.AudioAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.os.Build;
 import android.webkit.JavascriptInterface;
 
@@ -21,7 +24,42 @@ final class LarmBro {
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 6;
+        return 7;
+    }
+
+    /**
+     * Del 303 · Vibrerar med mönstret "vibrera,paus,vibrera,…" i millisekunder. Webbvyn kan inte vibrera själv, så
+     * testlarmet och känningarna när fingret hålls kvar går hit. `larm` = som ett alarm, alltså också i tyst läge.
+     * Svarar falskt när telefonen inte kan vibrera.
+     */
+    @JavascriptInterface
+    public boolean vibrera(String monster, boolean larm) {
+        try {
+            String[] delar = monster == null ? new String[0] : monster.split(",");
+            if (delar.length == 0 || delar.length > 40) return false;
+            long[] tider = new long[delar.length + 1];
+            tider[0] = 0;
+            long summa = 0;
+            for (int i = 0; i < delar.length; i++) {
+                tider[i + 1] = Math.max(0, Math.min(5000, Long.parseLong(delar[i].trim())));
+                summa += tider[i + 1];
+            }
+            if (summa == 0) return false;
+            Vibrator v = c.getSystemService(Vibrator.class);
+            if (v == null || !v.hasVibrator()) return false;
+            VibrationEffect effekt = VibrationEffect.createWaveform(tider, -1);
+            if (larm) v.vibrate(effekt, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
+            else v.vibrate(effekt);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Del 303 · Vilken lampa appen hittade: "ok", "saknas" eller "fel: …" — så att webbappen kan förklara. */
+    @JavascriptInterface
+    public String lampStatus() {
+        return LarmMottagare.lampStatus(c);
     }
 
     /**

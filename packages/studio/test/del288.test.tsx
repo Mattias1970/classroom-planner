@@ -270,7 +270,7 @@ describe('Del 288 · i appen', () => {
   it('mobilens översikt visar larmen med initialer när listan fälls ut — tystade larm visas inte', async () => {
     const s = tystaRiskLarm(bygg(), 'e2', 'maB', IDAG);
     act(() => { rot!.render(<Mobil s={s} onDator={() => {}} klocka={() => ({ datum: IDAG, tid: '07:30' })} />); });
-    const kort = q('[aria-label="Anpassning behövs"]')!;
+    const kort = q('[aria-label="Anpassning"]')!;
     expect(kort.textContent).toContain('1 elev i riskzonen');
     await tryck(kort.querySelector('.mb-risk-vaxla'));
     expect(kort.textContent).toContain('8B');
@@ -278,6 +278,6 @@ describe('Del 288 · i appen', () => {
     expect([...kort.querySelectorAll('.mb-initial')].map((b) => b.textContent)).toEqual(['OA']);
     expect(kort.textContent).not.toContain('Omar');
     act(() => { rot!.render(<Mobil s={tystaRiskLarm(s, 'e1', 'maB', IDAG)} onDator={() => {}} klocka={() => ({ datum: IDAG, tid: '07:30' })} />); });
-    expect(q('[aria-label="Anpassning behövs"]')).toBeNull();
+    expect(q('[aria-label="Anpassning"]')).toBeNull();
   });
 });

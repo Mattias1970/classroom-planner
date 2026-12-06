@@ -149,10 +149,11 @@ describe('Del 294 · i mobilen', () => {
 
   it('översikten: en rad som räknar elever, och som fälls ut med ett tryck till en elev per rad med ämnena', async () => {
     visa(bygg(), '07:30');
-    const kort = q('[aria-label="Anpassning behövs"]')!;
+    const kort = q('[aria-label="Anpassning"]')!;
     const knapp = kort.querySelector('.mb-risk-vaxla') as HTMLElement;
     expect(knapp.textContent).toContain('4 elever i riskzonen');
     expect(knapp.textContent).toContain('1 ny');
+    expect(kort.querySelector('b')!.textContent).toBe('Anpassning');                // Del 303: rubriken är kortare
     expect(knapp.getAttribute('aria-expanded')).toBe('false');
     expect(kort.querySelector('.mb-initial')).toBeNull();                       // hopfälld: tar ingen plats
     await tryck(knapp);

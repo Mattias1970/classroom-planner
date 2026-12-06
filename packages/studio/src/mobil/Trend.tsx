@@ -10,6 +10,7 @@ import { VRIDNING_START, svepRiktning, vrid, type Svep, type Vridning } from './
 import { TREND_ANDEL_MAX, TREND_ANDEL_MIN, diagramBredd, diagramHojd, trendAndel, useLiggande, useNypZoom } from './zoom.js';
 import { lasInstallning, sparaInstallning } from '../store.js';
 import { androidBro } from './android.js';
+import { vibrera } from './vibration.js';
 
 /** Tiden fingret ska ligga kvar innan kurvan visas — samma som för namnen i startstödet. */
 export const TREND_HALLTID_MS = 300;
@@ -442,7 +443,6 @@ function Svepmeny({ x, y, grupper }: { x: number; y: number; grupper: MobilGrupp
   );
 }
 
-const vibrera = (monster: number | number[]) => { try { if (typeof navigator.vibrate === 'function') navigator.vibrate(monster); } catch { /* vibration saknas */ } };
 
 /**
  * En yta att hålla fingret på.

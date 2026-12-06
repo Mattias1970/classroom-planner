@@ -93,21 +93,41 @@ public class LarmMottagare extends BroadcastReceiver {
         }
     }
 
-    /** Den bakre kamerans lampa, eller null när telefonen saknar en. Kräver ingen kamerabehörighet. */
+    /**
+     * Den bakre kamerans lampa, eller null när telefonen saknar en. Kräver ingen kamerabehörighet.
+     * Del 303 · Hittas ingen bakre kamera med lampa används första kameran som har en (vissa telefoner anger inte
+     * riktningen på huvudkameran).
+     */
     static String lampan(Context c) {
         try {
-            CameraManager kameror = c.getSystemService(CameraManager.class);
-            if (kameror == null) return null;
-            for (String id : kameror.getCameraIdList()) {
-                CameraCharacteristics egenskaper = kameror.getCameraCharacteristics(id);
-                Boolean harLampa = egenskaper.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                Integer riktning = egenskaper.get(CameraCharacteristics.LENS_FACING);
-                if (Boolean.TRUE.equals(harLampa) && riktning != null && riktning == CameraCharacteristics.LENS_FACING_BACK) return id;
-            }
+            return sokLampa(c);
         } catch (Exception e) {
-            // kameran går inte att fråga
+            return null;
         }
-        return null;
+    }
+
+    private static String sokLampa(Context c) throws Exception {
+        CameraManager kameror = c.getSystemService(CameraManager.class);
+        if (kameror == null) return null;
+        String reserv = null;
+        for (String id : kameror.getCameraIdList()) {
+            CameraCharacteristics egenskaper = kameror.getCameraCharacteristics(id);
+            Boolean harLampa = egenskaper.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+            if (!Boolean.TRUE.equals(harLampa)) continue;
+            Integer riktning = egenskaper.get(CameraCharacteristics.LENS_FACING);
+            if (riktning != null && riktning == CameraCharacteristics.LENS_FACING_BACK) return id;
+            if (reserv == null) reserv = id;
+        }
+        return reserv;
+    }
+
+    /** Del 303 · "ok", "saknas" eller "fel: …" — varför lampan inte blinkar, i webbappens besked. */
+    static String lampStatus(Context c) {
+        try {
+            return sokLampa(c) != null ? "ok" : "saknas";
+        } catch (Exception e) {
+            return "fel: " + e.getClass().getSimpleName();
+        }
     }
 
     /** Blinkar `antal` gånger med lampan: en kvarts sekund tänd, en kvarts sekund släckt. Körs på den tråd som anropar. */

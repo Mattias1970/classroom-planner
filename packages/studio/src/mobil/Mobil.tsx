@@ -11,9 +11,11 @@ import {
   type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
-import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
+import { AnonymtKnapp } from '../Anonymt.js';
+import { AnonymtFlik } from './AnonymtFlik.js';
 import { Ikon } from '../v3/ikoner.js';
 import { blinkaLampa } from './lampa.js';
+import { vibrera } from './vibration.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
@@ -22,7 +24,8 @@ import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'schema' | 'resultat';
 /** `forhand`: öppnad av läraren (inte av ett larm) — visas som det ser ut när larmet går, med tiden räknad från larmets klockslag. */
-type Visning = { pass: MobilPass; typ: 'start' | 'slut'; forhand: boolean };
+/** Del 303 · `test`: testlarmet — visas som när larmet går (tiden räknas från larmets klockslag), och Klar går till Översikt. */
+type Visning = { pass: MobilPass; typ: 'start' | 'slut'; forhand: boolean; test?: boolean };
 
 declare const __CP_VERSION__: string | undefined;
 declare const __CP_BYGGD__: string | undefined;
@@ -41,9 +44,6 @@ function nuLokalt(): { datum: string; tid: string } {
 }
 const datumText = (datum: string) => { const d = new Date(`${datum}T12:00:00`); return `${stor(DAGAR[d.getDay()])} ${d.getDate()} ${MANADER[d.getMonth()]}`; };
 const kortDag = (datum: string) => { const d = new Date(`${datum}T12:00:00`); return `${DAGAR[d.getDay()].slice(0, 3)} ${d.getDate()}/${d.getMonth() + 1}`; };
-const vibrera = (monster: number[]): boolean => {
-  try { return typeof navigator.vibrate === 'function' && navigator.vibrate(monster); } catch { return false; }
-};
 
 function Brytare({ pa, etikett, hjalp, onByte }: { pa: boolean; etikett: string; hjalp: string; onByte: (v: boolean) => void }) {
   return (
@@ -188,8 +188,10 @@ function StjarnInfo({ utanfor = false }: { utanfor?: boolean }) {
   );
 }
 
-function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, onSlut, lektionstid = false, onByt, harForra = false, harNasta = false }: {
+function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, onSlut, lektionstid = false, onByt, harForra = false, harNasta = false, test = false }: {
   pass: MobilPass; trend: PassTrend; typ: Visning['typ']; nu: string; forhand: boolean; annanDag: string | null; inst: MobilInstallningar; nasta: MobilPass | null; onKlar: () => void; onSlut?: () => void;
+  /** Del 303 · Testlarmet: som när larmet går, märkt Testlarm. */
+  test?: boolean;
   /** Del 300 · Lektionen pågår (eller börjar inom en kvart): stödet står under Support utan att det syns vad det gäller. */
   lektionstid?: boolean;
   /** Del 300 · Till lektionen före (-1) eller efter (1) — med svep eller pilarna. */
@@ -210,7 +212,8 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
     if (dx > 0 && harForra) onByt(-1);
   };
   const kvar = (till: string) => Math.max(0, Number(till.slice(0, 2)) * 60 + Number(till.slice(3, 5)) - (Number(nu.slice(0, 2)) * 60 + Number(nu.slice(3, 5))));
-  const besked = `${forhand ? `Förhandsvisning${annanDag !== null ? ` · ${annanDag}` : ''} · ` : ''}${typ === 'start' ? `${forhand ? 'b' : 'B'}örjar om ${kvar(pass.start)} min` : `${forhand ? 's' : 'S'}lutar om ${kvar(pass.slut)} min`}`;
+  const forbokstav = forhand || test;
+  const besked = `${test ? 'Testlarm · ' : forhand ? `Förhandsvisning${annanDag !== null ? ` · ${annanDag}` : ''} · ` : ''}${typ === 'start' ? `${forbokstav ? 'b' : 'B'}örjar om ${kvar(pass.start)} min` : `${forbokstav ? 's' : 'S'}lutar om ${kvar(pass.slut)} min`}`;
   return (
     <div className={`mb-larm mb-larm-${typ}`} role="dialog" aria-modal="true" aria-label={typ === 'slut' ? 'Lektionen slutar snart' : 'Lektionen börjar snart'}
       onPointerDown={svepStart} onPointerUp={svepSlut} onPointerCancel={() => { svep.current = null; }}>
@@ -414,7 +417,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     visade.current.nycklar = [...visade.current.nycklar, l.nyckel];
     sparaInstallning('cp.mobil.visade', visade.current);
     // I Android-appen har telefonens eget alarm redan vibrerat och blinkat (Del 290)
-    if (bro === null) { if (inst.vibration !== 'av') vibrera(MOBIL_VIBRATION[inst.vibration][l.typ]); ljus(inst); }
+    if (bro === null) { if (inst.vibration !== 'av') vibrera(MOBIL_VIBRATION[inst.vibration][l.typ], true); ljus(inst); }
     const p = pass.find((x) => x.nyckel === l.passNyckel);
     if (p !== undefined) setVisning({ pass: p, typ: l.typ, forhand: false });
   }, [larm, nu.datum, nu.tid]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -460,14 +463,17 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     return () => { slut = true; document.removeEventListener('visibilitychange', ta); if (las2 !== null) void las2.release().catch(() => {}); };
   }, [inst.vaken]);
 
+  // Del 303 · Testlarmet gör som när tiden för larmet är inne: telefonen vibrerar som ett alarm (i appen genom
+  // telefonen själv), lampan och skärmen blinkar om det är valt, och lektionen visas som när larmet går
   const testaLarm = useCallback(() => {
     const p = nasta ?? nastaSenare ?? pass[0];
-    const vibrerade = inst.vibration === 'av' || vibrera(MOBIL_VIBRATION[inst.vibration].start);
+    const vibrerade = inst.vibration === 'av' || vibrera(MOBIL_VIBRATION[inst.vibration].start, true);
     ljus(inst);
-    setBesked(vibrerade ? '' : 'Den här webbläsaren vibrerade inte — larmet visas ändå på skärmen.');
-    if (p === undefined) { setBesked(`Schemat har inga kommande pass att visa.${vibrerade ? '' : ' Webbläsaren vibrerade inte.'}`); return; }
-    setVisning({ pass: p, typ: 'start', forhand: true });
-  }, [nasta, nastaSenare, pass, inst, ljus]);
+    const ej = bro !== null ? ' Telefonen vibrerade inte — uppdatera appen med knappen Sök efter uppdatering.' : ' Den här webbläsaren vibrerade inte.';
+    setBesked(vibrerade ? '' : `${ej.trim()} Larmet visas ändå på skärmen.`);
+    if (p === undefined) { setBesked(`Schemat har inga kommande pass att visa.${vibrerade ? '' : ej}`); return; }
+    setVisning({ pass: p, typ: 'start', forhand: false, test: true });
+  }, [nasta, nastaSenare, pass, inst, ljus, bro]);
 
   // ── Resultat: klass och ämne ──
   const klasser = useMemo(() => sorteraKlasser(s.klasser), [s.klasser]);
@@ -508,11 +514,19 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const bytLampa = (pa: boolean) => {
     setInst({ blinkLampa: pa });
     if (!pa) return;
+    // Del 303 · En äldre app kan inte tända lampan själv — då ska den uppdateras, inte gå via kameran (det kan inte webbvyn)
+    if (bro !== null && typeof bro.lampa !== 'function') {
+      setInst({ blinkLampa: false });
+      setBesked('Den här versionen av appen kan inte tända lampan. Tryck på Sök efter uppdatering av appen längre ned och installera den nya versionen — sedan går reglaget att slå på.');
+      return;
+    }
     void blinkaLampa(2).then((r) => {
       if (r === 'ok') { setBesked(''); return; }
       setInst({ blinkLampa: false });
+      let orsak = '';
+      try { orsak = bro?.lampStatus?.() ?? ''; } catch { orsak = ''; }
       setBesked(r === 'nekad' ? 'Lampan nås genom kameran, och webbläsaren fick inte använda den. Tillåt kameran för sidan och slå på reglaget igen.'
-        : bro !== null ? 'Telefonen har ingen lampa som appen kan tända. Skärmen kan blinka i stället.' : 'Den här webbläsaren når inte telefonens lampa. Skärmen kan blinka i stället.');
+        : bro !== null ? `Appen hittade ingen lampa att tända${orsak.startsWith('fel') ? ` (${orsak})` : ''}. Skärmen kan blinka i stället.` : 'Den här webbläsaren når inte telefonens lampa. Skärmen kan blinka i stället.');
     });
   };
 
@@ -536,9 +550,10 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   }
 
   return (
-    <div className="mb" data-flik={flik}>
+    <div className="mb" data-flik={flik} data-anonymt={anonymt ? 'ja' : undefined}>
+      {/* Del 303 · Anonymt läge: en liten flik högst upp till vänster i stället för bandet och märket */}
+      <AnonymtFlik efterByte={efterAnonymtByte} />
       <main className="mb-sida">
-        <AnonymtBand efterByte={efterAnonymtByte} />
         {msg !== undefined && msg !== '' && <p className="status" role="status">{msg}</p>}
         {besked !== '' && <p className="status warn" role="status">{besked}</p>}
 
@@ -566,9 +581,9 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
             const igen = riskLista.filter((e) => e.amnen.some((x) => x.lage === 'igen')).length;
             const ovanliga = riskLista.filter((e) => e.ovanlig).length;
             return (
-              <section className={`mb-startstod mb-risklista${riskOppen ? ' oppen' : ''}`} aria-label="Anpassning behövs">
+              <section className={`mb-startstod mb-risklista${riskOppen ? ' oppen' : ''}`} aria-label="Anpassning">
                 <button type="button" className="mb-risk-vaxla" aria-expanded={riskOppen} title={riskOppen ? 'Dölj listan' : 'Visa eleverna i riskzonen som behöver en anpassning'} onClick={() => setRiskOppen(!riskOppen)}>
-                  <span><b>Anpassning behövs</b><small>{riskLista.length} {riskLista.length === 1 ? 'elev' : 'elever'} i riskzonen{igen > 0 ? ` · ${igen} utan förbättring` : ''}{ovanliga > 0 ? ` · ${ovanliga} ${ovanliga === 1 ? 'ny' : 'nya'}` : ''}</small></span>
+                  <span><b>Anpassning</b><small>{riskLista.length} {riskLista.length === 1 ? 'elev' : 'elever'} i riskzonen{igen > 0 ? ` · ${igen} utan förbättring` : ''}{ovanliga > 0 ? ` · ${ovanliga} ${ovanliga === 1 ? 'ny' : 'nya'}` : ''}</small></span>
                   <i aria-hidden="true">{riskOppen ? '▾' : '▸'}</i>
                 </button>
                 {riskOppen && (
@@ -607,7 +622,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               <span className="mb-segment" role="radiogroup" aria-label="Vibration vid larm">
                 {MOBIL_VIBRATIONER.map((v) => (
                   <button key={v} type="button" role="radio" aria-checked={inst.vibration === v} title={v === 'av' ? 'Larmet vibrerar inte — det visas och blinkar som du har valt' : `${MOBIL_VIBRATION_NAMN[v]} vibration — telefonen vibrerar en gång som prov`}
-                    onClick={() => { setInst({ vibration: v }); if (v !== 'av') vibrera(MOBIL_VIBRATION[v].start); }}>{MOBIL_VIBRATION_NAMN[v]}</button>
+                    onClick={() => { setInst({ vibration: v }); if (v !== 'av') vibrera(MOBIL_VIBRATION[v].start, true); }}>{MOBIL_VIBRATION_NAMN[v]}</button>
                 ))}
               </span>
             </div>
@@ -735,18 +750,18 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
       {visning !== null && (() => {
         const p = visning.pass;
         // En förhandsvisning räknar tiden från larmets klockslag — så ser det ut när larmet går
-        const tid = !visning.forhand ? nu.tid : visning.typ === 'start' ? minuterFore(p.start, inst.minStart) : minuterFore(p.slut, inst.minSlut);
+        const tid = !visning.forhand && visning.test !== true ? nu.tid : visning.typ === 'start' ? minuterFore(p.start, inst.minStart) : minuterFore(p.slut, inst.minSlut);
         const sammaDag = p.datum === nu.datum ? pass : dagensPass.some((x) => x.nyckel === p.nyckel) ? dagensPass : grannar.dagens;
         // Del 300 · Bläddra till lektionen före eller efter — samma dag, annars närmaste dag med pass
         const { forra, efter } = grannar;
         return (
-          <Larmvy key={p.nyckel} pass={p} typ={visning.typ} nu={tid} forhand={visning.forhand} annanDag={p.datum === nu.datum ? null : kortDag(p.datum)} inst={inst}
+          <Larmvy key={p.nyckel} pass={p} typ={visning.typ} nu={tid} forhand={visning.forhand} test={visning.test === true} annanDag={p.datum === nu.datum || visning.test === true ? null : kortDag(p.datum)} inst={inst}
             nasta={sammaDag.find((x) => x.start >= p.slut) ?? null} trend={passTrend}
-            lektionstid={arLektionstid(p, nu.datum, nu.tid, inst.minStart)}
+            lektionstid={visning.test === true ? arLektionstid(p, p.datum, tid, inst.minStart) : arLektionstid(p, nu.datum, nu.tid, inst.minStart)}
             harForra={forra !== null} harNasta={efter !== null}
-            onByt={(r) => { const ny = r === 1 ? efter : forra; if (ny !== null) setVisning({ pass: ny, typ: 'start', forhand: true }); }}
-            onKlar={() => { setVisning(null); if (flik === 'schema') return; setFlik('idag'); if (p.datum !== nu.datum) setVisadDag(p.datum); }}
-            onSlut={visning.typ === 'slut' ? undefined : () => setVisning({ pass: p, typ: 'slut', forhand: true })} />
+            onByt={(r) => { const ny = r === 1 ? efter : forra; if (ny !== null) setVisning({ pass: ny, typ: 'start', forhand: true, ...(visning.test === true ? { test: true } : {}) }); }}
+            onKlar={() => { const vy = visning; setVisning(null); if (vy.test === true) { setFlik('oversikt'); return; } if (flik === 'schema') return; setFlik('idag'); if (p.datum !== nu.datum) setVisadDag(p.datum); }}
+            onSlut={visning.typ === 'slut' ? undefined : () => setVisning({ pass: p, typ: 'slut', forhand: true, ...(visning.test === true ? { test: true } : {}) })} />
         );
       })()}
     </div>
