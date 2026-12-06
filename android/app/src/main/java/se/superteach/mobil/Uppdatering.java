@@ -24,8 +24,11 @@ final class Uppdatering {
     static final String KALLA = "https://github.com/Mattias1970/classroom-planner/releases/download/android-senaste/";
     /** Åtgärden som Android svarar med när installationen har prövats (se MainActivity.onNewIntent). */
     static final String SVAR = "se.superteach.mobil.INSTALLERAD";
-    /** Så ofta appen tittar efter en ny version. */
-    private static final long MELLANRUM_MS = 6 * 60 * 60 * 1000L;
+    /**
+     * Så ofta appen tittar efter en ny version: varje gång den öppnas, men högst var femtonde minut.
+     * (Del 296: var sjätte timme tidigare — då kom frågan inte samma kväll som en ny version byggdes.)
+     */
+    private static final long MELLANRUM_MS = 15 * 60 * 1000L;
     /** Så länge ”Senare” gäller för en och samma version. */
     private static final long SENARE_MS = 24 * 60 * 60 * 1000L;
     private static volatile boolean pagar = false;
@@ -59,23 +62,35 @@ final class Uppdatering {
         }
     }
 
-    /** Tittar efter en ny version — högst var sjätte timme, i bakgrunden. Finns en nyare ställs frågan. */
+    /** Tittar efter en ny version i bakgrunden när appen öppnas (högst var femtonde minut). Finns en nyare ställs frågan. */
     static void sok(final MainActivity a) {
+        sok(a, false);
+    }
+
+    /**
+     * Del 296 · `tvinga` = knappen Sök efter uppdatering: söker direkt, frågar också om ”Senare” valdes nyss, och säger
+     * vad som hände — att appen är uppdaterad, eller att sökningen inte gick.
+     */
+    static void sok(final MainActivity a, final boolean tvinga) {
         final SharedPreferences minne = a.getSharedPreferences(Larm.MINNE, android.content.Context.MODE_PRIVATE);
         long nu = System.currentTimeMillis();
         // Frågan ställs bara i en upplåst app — annars prövas det igen efter inloggningen
-        if (!a.arUpplast() || pagar || nu - minne.getLong("uppdateringSokt", 0L) < MELLANRUM_MS) return;
+        if (!a.arUpplast() || pagar) return;
+        if (!tvinga && nu - minne.getLong("uppdateringSokt", 0L) < MELLANRUM_MS) return;
         pagar = true;
         minne.edit().putLong("uppdateringSokt", nu).apply();
+        if (tvinga) Toast.makeText(a, "Söker efter en ny version …", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
-                JSONObject svar = new JSONObject(new String(hamta(KALLA + "version.json", 20000), "UTF-8"));
+                JSONObject svar = new JSONObject(new String(hamta(KALLA + "version.json?t=" + System.currentTimeMillis(), 20000), "UTF-8"));
                 final int ny = svar.optInt("bygge", 0);
                 final int egen = egenVersion(a);
-                boolean senare = minne.getInt("uppdateringSenare", 0) == ny && System.currentTimeMillis() - minne.getLong("uppdateringSenareTid", 0L) < SENARE_MS;
+                boolean senare = !tvinga && minne.getInt("uppdateringSenare", 0) == ny && System.currentTimeMillis() - minne.getLong("uppdateringSenareTid", 0L) < SENARE_MS;
                 if (ny > egen && egen > 0 && !senare) a.runOnUiThread(() -> fraga(a, ny, egen));
-            } catch (Exception e) {
-                // inget nät eller ingen release — nästa försök om sex timmar
+                else if (tvinga) a.runOnUiThread(() -> Toast.makeText(a, "Du har den senaste versionen (" + egen + ").", Toast.LENGTH_LONG).show());
+            } catch (final Exception e) {
+                // inget nät eller ingen release — nästa försök när appen öppnas igen
+                if (tvinga) a.runOnUiThread(() -> Toast.makeText(a, "Kunde inte söka efter uppdateringar: " + e.getMessage(), Toast.LENGTH_LONG).show());
             } finally {
                 pagar = false;
             }

@@ -24,6 +24,8 @@ export interface AndroidBro {
   bygge?(): number;
   /** Del 295 · Får telefonen vridas (ett diagram är öppet)? Annars följer appen telefonens inställning. */
   tillatVridning?(pa: boolean): void;
+  /** Del 296 · Söker efter en ny version av appen direkt (knappen i Översikt). */
+  sokUppdatering?(): void;
 }
 
 export function androidBro(): AndroidBro | null {

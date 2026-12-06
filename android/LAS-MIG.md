@@ -27,7 +27,7 @@ och tänk på att GitHub tar bort en token som inte har använts på ett år.
 
 ## Uppdateringar (Del 292)
 
-Appen tittar själv efter en nyare version (högst var sjätte timme) och frågar innan den uppdaterar. Första gången ber
+Appen tittar själv efter en nyare version varje gång den öppnas (högst var femtonde minut) och frågar innan den uppdaterar. Knappen **Sök efter uppdatering av appen** i Översikt söker direkt. Det går också att installera den nya versionen från Releases-sidan över den gamla — inloggning och data ligger kvar. Första gången ber
 Android om lov att låta SuperTeach installera appar. Webbappens innehåll uppdateras av sig självt.
 
 ## Den fasta signeringsnyckeln — görs en gång

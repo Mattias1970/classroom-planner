@@ -529,6 +529,18 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
             </div>
             <button type="button" className="mb-knapp sek" title="Laddar om appen så att den senaste versionen hämtas" onClick={() => window.location.reload()}>Ladda om appen</button>
             <p className="mb-mut" aria-label="Appens version">Version: {VERSION}{BYGGD !== '' ? ` · byggd ${kortDag(BYGGD.slice(0, 10))} ${new Date(BYGGD).toTimeString().slice(0, 5)}` : ''}</p>
+            {bro !== null && (() => {
+              // Del 296 · Android-appens eget versionsnummer, och en knapp som söker efter en ny version direkt
+              let bygge = 0;
+              try { bygge = bro.bygge?.() ?? 0; } catch { bygge = 0; }
+              return (<>
+                {bygge > 0 && <p className="mb-mut" aria-label="Android-appens version">Android-appen: version {bygge}</p>}
+                {typeof bro.sokUppdatering === 'function' && (
+                  <button type="button" className="mb-knapp sek" title="Söker direkt efter en ny version av Android-appen. Annars söker appen själv varje gång den öppnas (högst var femtonde minut)."
+                    onClick={() => { try { bro.sokUppdatering?.(); } catch { /* bron svarar inte */ } }}>Sök efter uppdatering av appen</button>
+                )}
+              </>);
+            })()}
             <p className="mb-mut" aria-label="Skärmens storlek">Skärm: {skarm} punkter</p>
           </section>
         </>)}

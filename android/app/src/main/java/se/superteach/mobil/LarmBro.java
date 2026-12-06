@@ -21,7 +21,13 @@ final class LarmBro {
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 3;
+        return 4;
+    }
+
+    /** Del 296 · Knappen Sök efter uppdatering i webbappen: söker direkt och säger vad som hände. */
+    @JavascriptInterface
+    public void sokUppdatering() {
+        huvud.runOnUiThread(() -> Uppdatering.sok(huvud, true));
     }
 
     /**
