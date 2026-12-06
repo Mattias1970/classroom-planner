@@ -143,11 +143,15 @@ describe('Del 302 · knapparna längst ned', () => {
     expect(Math.abs(pkt[0][0] - pkt[3][0])).toBeCloseTo(18, 0);
     expect(Math.abs(pkt[1][0] - pkt[2][0])).toBeCloseTo(80, 0);
     expect([pkt[1][1], pkt[2][1]]).toEqual([520, 520]);
-    // fingret en bit på väg mot förra veckan: den strålen fylls och valet lyser — de andra bleknar
+    // fingret en bit på väg mot förra veckan: den strålen fylls och de andra bleknar — Del 310: valet lyser först halvvägs
     await skicka(knapp, 'pointermove', { clientX: 140, clientY: 626, pointerId: 1 });
-    expect(straler.classList.contains('foljer')).toBe(true);
+    const straler2 = q('[data-testid="straler"]')!;
+    expect(straler2.classList.contains('foljer')).toBe(true);
     expect(q('polygon.mb-strale.over')!.getAttribute('data-steg')).toBe('-1');
     expect(q('.mb-strale-fyll')).not.toBeNull();
+    expect(alla('.mb-veckomeny button').map((b) => b.classList.contains('over'))).toEqual([false, false, false]);
+    expect(vibrationer).toEqual([30]);
+    await skicka(knapp, 'pointermove', { clientX: 120, clientY: 610, pointerId: 1 });
     expect(alla('.mb-veckomeny button').map((b) => b.classList.contains('over'))).toEqual([true, false, false]);
     expect(vibrationer).toEqual([30, 8]);
     // fingret går åt andra hållet (nedåt): ingen stråle följs
@@ -156,6 +160,7 @@ describe('Del 302 · knapparna längst ned', () => {
     // drygt halvvägs mot nästa vecka och släpp: veckan väljs
     await skicka(knapp, 'pointermove', { clientX: 240, clientY: 609, pointerId: 1 });
     expect(q('polygon.mb-strale.over')!.getAttribute('data-steg')).toBe('1');
+    expect(alla('.mb-veckomeny button').map((b) => b.classList.contains('over'))).toEqual([false, false, true]);
     await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
     expect(q('.mb-veckomeny')).toBeNull();
     expect(rubrik()).toBe('Vecka 50');

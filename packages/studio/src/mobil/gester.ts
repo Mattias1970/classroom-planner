@@ -107,6 +107,18 @@ export const STRALE_START_HALV = 9;
 export const STRALE_MARGINAL = 16;
 /** Så långt längs strålen fingret ska komma för att valet ska väljas. */
 export const STRALE_VALJ = 0.8;
+/**
+ * Del 310 · Så långt längs strålen fingret ska ha kommit för att valet ska lysa — och väljas när fingret släpps.
+ * Samma i alla svepmenyer: man ska ha svept så långt att man ser strålen.
+ */
+export const STRALE_LYS = 0.5;
+
+/** Del 310 · Hur långt (0–1) fingrets drag `d` når längs strålen från menyns mitt mot målet `v` (båda relativt mitten). */
+export function straleAndel(d: { x: number; y: number }, v: { x: number; y: number }): number {
+  const L2 = v.x * v.x + v.y * v.y;
+  if (L2 < 1) return 0;
+  return Math.max(0, Math.min(1, (d.x * v.x + d.y * v.y) / L2));
+}
 
 /**
  * Del 306 · Vilken stråle fingret följer, och hur långt det har kommit (0–1). Strålarna går från där fingret var när

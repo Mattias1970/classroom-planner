@@ -7,8 +7,9 @@
  * ett ämne och släpp.
  * Släpps fingret utan att något valts står menyn kvar, så att valen går att trycka på; ett tryck utanför stänger.
  */
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { STRALE_VALJ, straleTraff, stralePunkter, type Stralmal } from './gester.js';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { STRALE_LYS, STRALE_VALJ, straleTraff } from './gester.js';
+import { Straler, stralmal } from './Straler.js';
 import { vibrera } from './vibration.js';
 
 /** Tiden fingret ska ligga kvar innan menyn visas — samma som för trendkurvan och namnen. */
@@ -72,14 +73,6 @@ export function veckovalLage(m: { x: number; y: number }, steg: -1 | 0 | 1, bred
   return { x: Math.max(60, Math.min(bredd - 60, m.x + l.dx)), y: Math.max(40, m.y + l.dy) };
 }
 
-/** Strålens mål: valets mitt och dess bredd tvärs strålen (ett val rakt ovanför fingret ger valets bredd). */
-function stralmal(start: { x: number; y: number }, mitt: { x: number; y: number }, s: { w: number; h: number }): Stralmal {
-  const vx = mitt.x - start.x; const vy = mitt.y - start.y;
-  const L = Math.hypot(vx, vy) || 1;
-  return { x: mitt.x, y: mitt.y, halv: (Math.abs(vy / L) * s.w + Math.abs(vx / L) * s.h) / 2 };
-}
-
-const punkter = (p: Array<{ x: number; y: number }>) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
 
 /**
  * Schema-knappen: tryck = den här veckans schema.
@@ -96,26 +89,26 @@ export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
   veckonr: Record<-1 | 0 | 1, number>;
   children: React.ReactNode;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [foljer, setFoljerRa] = useState<{ steg: -1 | 0 | 1; andel: number } | null>(null);
   const foljerRef = useRef(foljer);
   const setFoljer = (f: typeof foljer) => { foljerRef.current = f; setFoljerRa(f); };
   const valRef = useRef<Partial<Record<-1 | 0 | 1, HTMLButtonElement | null>>>({});
   const [storlek, setStorlek] = useState<Partial<Record<-1 | 0 | 1, { w: number; h: number }>>>({});
   const bredd = typeof window === 'undefined' ? 360 : window.innerWidth;
-  const hojd = typeof window === 'undefined' ? 700 : window.innerHeight;
   const malen = (m: { x: number; y: number }) => STEGEN.map((steg) => stralmal(m, veckovalLage(m, steg, bredd), storlek[steg] ?? VAL_STORLEK));
   const valj = (steg: -1 | 0 | 1) => { onVecka(steg); vibrera(20); setFoljer(null); };
   const { meny, stang, handelser } = useHall(onTryck, (x, y, m) => {
     const t = straleTraff(m, malen(m), { x, y });
     const steg = t === null ? null : STEGEN[t.i];
     if (t !== null && steg !== null && t.andel >= STRALE_VALJ) { valj(steg); return true; }
-    if (steg !== (foljerRef.current?.steg ?? null) && steg !== null) vibrera(8);
+    // Del 310 · Valet lyser (och telefonen vibrerar) först när fingret har kommit halvvägs längs strålen
+    const forra = foljerRef.current;
+    if (steg !== null && t !== null && t.andel >= STRALE_LYS && (forra === null || forra.steg !== steg || forra.andel < STRALE_LYS)) vibrera(8);
     setFoljer(t === null || steg === null ? null : { steg, andel: t.andel });
     return false;
   }, () => {
     const f = foljerRef.current;
-    if (f !== null && f.andel >= 0.5) { valj(f.steg); return true; }
+    if (f !== null && f.andel >= STRALE_LYS) { valj(f.steg); return true; }
     setFoljer(null);
     return false;
   });
@@ -138,27 +131,16 @@ export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
       {meny !== null && (<>
         {meny.fast && <div className="mb-navmeny-fang" data-testid="navfang" onPointerDown={stang} />}
         <div className={`mb-navmeny mb-veckomeny${meny.fast ? ' fast' : ''}`} role="menu" aria-label="Välj vecka">
+          {/* Del 310 · Samma strålar som i alla svepmenyer */}
           {!meny.fast && (
-            <svg className={`mb-straler${foljer !== null ? ' foljer' : ''}`} width={bredd} height={hojd} viewBox={`0 0 ${bredd} ${hojd}`} aria-hidden="true" data-testid="straler">
-              <defs>
-                {mal.map((mm, k) => (
-                  <linearGradient key={STEGEN[k]} id={`${id}-strale${k}`} gradientUnits="userSpaceOnUse" x1={meny.x} y1={meny.y} x2={mm.x} y2={mm.y}>
-                    <stop offset="0" className="mb-strale-borjan" /><stop offset="1" className="mb-strale-slut" />
-                  </linearGradient>
-                ))}
-              </defs>
-              {mal.map((mm, k) => (
-                <polygon key={STEGEN[k]} className={`mb-strale${foljer?.steg === STEGEN[k] ? ' over' : ''}`} data-steg={STEGEN[k]} points={punkter(stralePunkter(meny, mm))}
-                  fill={`url(#${id}-strale${k})`} style={{ transformOrigin: `${meny.x}px ${meny.y}px`, animationDelay: `${k * 40}ms` }} />
-              ))}
-              {foljer !== null && <polygon className="mb-strale-fyll" points={punkter(stralePunkter(meny, mal[STEGEN.indexOf(foljer.steg)], foljer.andel))} />}
-            </svg>
+            <Straler start={meny} val={mal.map((mm, k) => ({ nyckel: String(STEGEN[k]), mal: mm }))} attribut="steg" testid="straler"
+              foljer={foljer === null ? [] : [{ nyckel: String(foljer.steg), andel: foljer.andel }]} />
           )}
           {STEGEN.map((steg) => {
             const p = veckovalLage(meny, steg, bredd);
             return (
               <button key={steg} ref={(el) => { valRef.current[steg] = el; }} type="button" role="menuitem" tabIndex={meny.fast ? 0 : -1}
-                className={`mb-svepval${steg === 0 ? ' nu' : ''}${foljer?.steg === steg ? ' over' : ''}`} style={{ left: p.x, top: p.y }} aria-label={`${VECKA_NAMN[steg]}, vecka ${veckonr[steg]}`}
+                className={`mb-svepval${steg === 0 ? ' nu' : ''}${foljer?.steg === steg && foljer.andel >= STRALE_LYS ? ' over' : ''}`} style={{ left: p.x, top: p.y }} aria-label={`${VECKA_NAMN[steg]}, vecka ${veckonr[steg]}`}
                 title={`${VECKA_NAMN[steg]} (vecka ${veckonr[steg]})`} onClick={() => { valj(steg); stang(); }}>
                 <b>{VECKA_PIL[steg]}</b>v.{veckonr[steg]}
               </button>

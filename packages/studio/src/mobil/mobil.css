@@ -185,25 +185,18 @@
 
 /* Del 289 · Gestmenyn: fyra håll runt fingret, gruppens kurvor och bytet mellan snitt och alla kurvor */
 .mb-svepmeny { position: fixed; inset: 0; z-index: 65; pointer-events: none; }
-.mb-svepval { position: fixed; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--mb-marin); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap;
+.mb-svepval { position: fixed; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 5px; min-height: 40px; box-sizing: border-box; padding: 8px 11px; border-radius: 999px; background: var(--mb-marin); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap;
   box-shadow: 0 4px 14px rgba(11, 42, 91, .35); animation: mb-svep-in .15s ease-out; }
 .mb-svepval b { font-size: 16px; }
 .mb-svepval i { font-style: normal; font-weight: 600; background: rgba(255, 255, 255, .22); border-radius: 999px; padding: 0 7px; }
 @keyframes mb-svep-in { from { opacity: 0; transform: translate(-50%, -50%) scale(.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-/* Del 310 · Svepmenyn: ekrar från fingret till de fyra hållen; det eller de håll fingret dras mot lyser — mellan två båda */
-.mb-svep-ekrar { position: fixed; inset: 0; overflow: visible; pointer-events: none; }
-.mb-svep-skiva { fill: rgba(255, 255, 255, .86); stroke: rgba(11, 42, 91, .12); stroke-width: 1.5; filter: drop-shadow(0 6px 18px rgba(11, 42, 91, .18)); }
-.mb-svep-troskel { fill: rgba(11, 42, 91, .06); stroke: var(--mb-marin); stroke-opacity: .3; stroke-width: 1.5; stroke-dasharray: 3 5; }
-.mb-svep-eker { stroke: var(--mb-marin); stroke-opacity: .45; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 7; transition: stroke .1s, stroke-width .1s; }
-.mb-svep-eker.lyser { stroke: var(--mb-bla); stroke-opacity: 1; stroke-width: 6; stroke-dasharray: none; }
-.mb-svep-mellan { stroke: var(--mb-marin); stroke-opacity: .18; stroke-width: 2; stroke-dasharray: 5 7; stroke-linecap: round; }
-.mb-svep-mellan.lyser { stroke: var(--mb-bla); stroke-opacity: .9; stroke-width: 5; stroke-dasharray: none; }
-.mb-svep-drag { stroke: var(--mb-bla); stroke-opacity: .55; stroke-width: 4; stroke-linecap: round; }
-.mb-svep-mitt { fill: var(--mb-marin); stroke: #fff; stroke-width: 3; }
-.mb-svepmeny .mb-svepval { transition: background .1s, transform .1s, box-shadow .1s; }
-.mb-svepmeny.vald .mb-svepval:not(.lyser) { opacity: .55; }
-.mb-svepmeny .mb-svepval.lyser { background: var(--mb-bla); transform: translate(-50%, -50%) scale(1.12); box-shadow: 0 0 0 3px #fff, 0 6px 18px rgba(31, 94, 255, .45); }
-.mb-svep-bada { position: fixed; transform: translate(-50%, -50%); padding: 3px 10px; border-radius: 999px; background: #fff; color: var(--mb-bla); border: 2px solid var(--mb-bla); font-size: 12px; font-weight: 800; }
+/* Del 310 · Alla svepmenyer ser likadana ut: genomskinliga strålar (.mb-straler) och samma val — det fingret har
+   följt halvvägs lyser vitt med blå ring. Mellan två håll i trendmenyn: en stråle mellan dem och "båda". */
+.mb-svepval.over { background: #fff; color: var(--mb-bla); box-shadow: 0 0 0 3px var(--mb-bla), 0 6px 16px rgba(11, 42, 91, .3); transform: translate(-50%, -50%) scale(1.1); transition: transform .1s; }
+.mb-svepval.over i { background: var(--mb-bla-ljus); }
+.mb-svep-mitt { fill: var(--mb-marin); fill-opacity: .55; stroke: #fff; stroke-width: 2; }
+.mb-svep-bada { position: fixed; transform: translate(-50%, -50%); padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .7); color: var(--mb-bla); border: 2px solid rgba(31, 94, 255, .5); font-size: 12px; font-weight: 800; }
+.mb-svep-bada.over { background: #fff; border-color: var(--mb-bla); }
 /* Del 310 · Klassens individuella linjer: högst tre punkter tjocka och till 70 % genomskinliga — där många korsar täcks det mer */
 .mb-trend-klasselev { fill: none; stroke: var(--mb-marin); stroke-width: 2.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; opacity: 0; transition: d .45s ease, opacity .45s ease; }
 .mb-trend-klass.alla .mb-trend-klasselev { opacity: .3; }
@@ -230,7 +223,7 @@
 .mb-trend-grupp.alla .mb-trend-initial { opacity: 1; transition-delay: .3s; }
 .mb-trend-snittvarde { transition: opacity .3s ease; }
 .mb-trend-grupp.alla .mb-trend-snittvarde { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .mb-trend-elev, .mb-trend-klasselev, .mb-trend-initial, .mb-trend-snittvarde, .mb-trend-grupp .mb-trend-linje, .mb-trend-klass .mb-trend-linje, .mb-svepmeny .mb-svepval, .mb-svep-eker { transition: none; } .mb-svepval { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mb-trend-elev, .mb-trend-klasselev, .mb-trend-initial, .mb-trend-snittvarde, .mb-trend-grupp .mb-trend-linje, .mb-trend-klass .mb-trend-linje, .mb-svepval.over { transition: none; } .mb-svepval { animation: none; } }
 /* Del 290 · Det som saknas för larmen i Android-appen */
 .mb-varning { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #FFF3DC; color: #6B3A00; font-size: 13px; font-weight: 600; }
 /* Del 292 · Låst app */

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Del 310 · Svepmenyn i Resultat: hållen står längre ut med ekrar från fingret, hållet (eller de två hållen) lyser när
- * fingret dras och valet görs när fingret släpps — mellan två visas båda grupperna. Klassens individuella linjer
- * visas med samma varv (medsols alla, motsols snittet). Guldbollen och kapitelchippet med lånade delkapitel.
+ * Del 310 · Svepmenyn i Resultat ser ut som alla svepmenyer: genomskinliga ljusstrålar från menyns mitt som vidgas mot
+ * hållen. Strålen fingret följer fylls; halvvägs lyser hållet (eller båda hållen mellan två) och valet görs när fingret
+ * släpps — mellan två visas båda grupperna. Klassens individuella linjer visas med samma varv (medsols alla, motsols
+ * snittet). Kapitelchippet med lånade delkapitel.
  */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +14,7 @@ import {
   registreraPlanering, resetIdRaknare, sparaBok, tomStruktur, type KapitelVeckor, type Struktur,
 } from '@planner/kernel';
 import { Mobil } from '../src/mobil/Mobil';
-import { SVEP_TROSKEL, svepVal } from '../src/mobil/gester';
+import { STRALE_LYS, SVEP_TROSKEL, straleAndel, svepVal } from '../src/mobil/gester';
 import { GRUPP_FARG } from '../src/mobil/Trend';
 import { PeriodFilter } from '../src/PeriodFilter';
 
@@ -56,6 +57,12 @@ describe('Del 310 · svepets val', () => {
     expect(svepVal(20, 20)).toEqual([]);
     expect(SVEP_TROSKEL).toBe(44);
   });
+
+  it('hur långt längs strålen fingret har kommit — halvvägs lyser valet', () => {
+    expect(STRALE_LYS).toBe(0.5);
+    expect([straleAndel({ x: 0, y: -60 }, { x: 0, y: -124 }), straleAndel({ x: 0, y: -62 }, { x: 0, y: -124 }), straleAndel({ x: 10, y: -200 }, { x: 0, y: -124 }), straleAndel({ x: 0, y: 30 }, { x: 0, y: -124 })])
+      .toEqual([60 / 124, 0.5, 1, 0]);
+  });
 });
 
 describe('Del 310 · svepmenyn och klassens linjer i mobilen', () => {
@@ -93,31 +100,53 @@ describe('Del 310 · svepmenyn och klassens linjer i mobilen', () => {
     await skicka(fang, 'pointerup', { clientX: 240, clientY: 400, pointerId: 2 });
   };
 
-  it('hållen står längre ut från fingret, med en eker till vart och ett', async () => {
+  it('hållen står längre ut, med en genomskinlig stråle från menyns mitt till vart och ett — som veckomenyn', async () => {
     await hall();
     const lage = () => Object.fromEntries(alla('.mb-svepval').map((x) => [x.classList[1], { x: parseFloat(x.style.left), y: parseFloat(x.style.top) }]));
     expect(lage()).toEqual({ upp: { x: X, y: Y - 124 }, ned: { x: X, y: Y + 124 }, fram: { x: X + 118, y: Y }, bak: { x: X - 118, y: Y } });
-    expect(alla('.mb-svep-eker')).toHaveLength(4);
-    expect(alla('.mb-svep-mellan')).toHaveLength(4);
+    const straler = q('.mb-svepmeny svg.mb-straler')!;
+    expect([...straler.querySelectorAll('polygon.mb-strale')].map((p) => p.getAttribute('data-svep'))).toEqual(['upp', 'ned', 'fram', 'bak']);
+    expect(straler.querySelectorAll('linearGradient')).toHaveLength(4);           // mellanlägenas strålar visas först när fingret följer dem
+    // strålen uppåt börjar smal vid mitten och vidgas till hållets bredd (150 innan hållen har mätts)
+    const pkt = (straler.querySelector('polygon[data-svep="upp"]')!.getAttribute('points') ?? '').split(' ').map((p) => p.split(',').map(Number));
+    expect(Math.abs(pkt[0][0] - pkt[3][0])).toBeCloseTo(18, 0);
+    expect(Math.abs(pkt[1][0] - pkt[2][0])).toBeCloseTo(150, 0);
     expect(q('.mb-svep-mitt')!.getAttribute('cx')).toBe(String(X));
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     // Fingret nära vänsterkanten: menyns mitt flyttas in så att hållet till vänster får plats — hållet väljs ändå av dragets riktning
     await skicka(kortet(), 'pointerdown', { clientX: 90, clientY: Y, pointerId: 3 }); await fram(350);
     expect(q('.mb-svep-mitt')!.getAttribute('cx')).toBe('190');
     expect(lage().bak).toEqual({ x: 72, y: Y });
-    await skicka(kortet(), 'pointermove', { clientX: 30, clientY: Y, pointerId: 3 });
-    expect(alla('.mb-svepval.lyser').map((x) => x.classList[1])).toEqual(['bak']);
-    expect(q('.mb-svep-drag')!.getAttribute('x2')).toBe('130');                    // gummibandet från menyns mitt, 60 åt vänster
+    await skicka(kortet(), 'pointermove', { clientX: 20, clientY: Y, pointerId: 3 });
+    expect(alla('.mb-svepval.over').map((x) => x.classList[1])).toEqual(['bak']);
   });
 
-  it('mellan två håll lyser båda och linjen mellan dem — när fingret släpps visas båda grupperna', async () => {
+  it('man ska svepa så långt att man ser strålen: den fylls, och först halvvägs lyser hållet', async () => {
+    await hall();
+    await dra(0, -40);                                                              // en tredjedel av strålen
+    expect(q('.mb-svepmeny svg.mb-straler')!.classList.contains('foljer')).toBe(true);
+    expect(q('polygon.mb-strale.over')!.getAttribute('data-svep')).toBe('upp');
+    expect(q('.mb-strale-fyll')).not.toBeNull();
+    expect(alla('.mb-svepval.over')).toHaveLength(0);
+    expect(vibrationer).toEqual([30]);
+    await dra(0, -70);
+    expect(alla('.mb-svepval.over').map((x) => x.classList[1])).toEqual(['upp']);
+    expect(vibrationer).toEqual([30, 10]);
+    await dra(0, -40);                                                              // tillbaka: hållet släcks
+    expect(alla('.mb-svepval.over')).toHaveLength(0);
+    await slapp();                                                                  // för kort — inget val, allt stängs
+    expect([q('.mb-trend'), q('.mb-svepmeny')]).toEqual([null, null]);
+  });
+
+  it('mellan två håll växer en stråle mellan dem och båda ändarna lyser — när fingret släpps visas båda grupperna', async () => {
     await hall();
     await dra(60, -60);                                                             // mellan upp (Stigande) och fram (Över målet)
-    expect(alla('.mb-svepval.lyser').map((x) => x.classList[1])).toEqual(['upp', 'fram']);
-    expect(alla('.mb-svep-eker.lyser').map((x) => x.classList[1])).toEqual(['upp', 'fram']);
-    expect(alla('.mb-svep-mellan.lyser')).toHaveLength(1);
+    // en stråle växer mellan de två hållen, och båda ändarna lyser
+    expect(q('polygon.mb-strale.over')!.getAttribute('data-svep')).toBe('upp-fram');
+    expect(q('polygon.mb-strale.mellan')).not.toBeNull();
+    expect(alla('.mb-svepval.over').map((x) => x.classList[1])).toEqual(['upp', 'fram']);
     expect(q('.mb-svep-bada')!.textContent).toBe('båda');
-    expect(q('.mb-svep-drag')).not.toBeNull();
+    expect(q('.mb-svep-bada')!.classList.contains('over')).toBe(true);
     expect(q('[role="dialog"]')).toBeNull();                                        // inget valt förrän fingret släpps
     await slapp();
     const panel = q('[role="dialog"]')!;
@@ -146,17 +175,18 @@ describe('Del 310 · svepmenyn och klassens linjer i mobilen', () => {
 
   it('dras fingret tillbaka till mitten släcks hållet, och då stängs allt när fingret släpps', async () => {
     await hall();
-    await dra(0, -60);
-    expect(alla('.mb-svepval.lyser')).toHaveLength(1);
+    await dra(0, -90);
+    expect(alla('.mb-svepval.over')).toHaveLength(1);
     await dra(5, -10);
-    expect(alla('.mb-svepval.lyser')).toHaveLength(0);
+    expect(alla('.mb-svepval.over')).toHaveLength(0);
+    expect(q('.mb-strale-fyll')).toBeNull();
     await slapp();
     expect([q('.mb-trend'), q('.mb-svepmeny')]).toEqual([null, null]);
   });
 
   it('klassens individuella linjer: ett varv medsols visar dem, motsols bara snittet — i en färg och genomskinliga', async () => {
     await hall();
-    await dra(0, -60); await slapp();
+    await dra(0, -90); await slapp();
     await tryck(q('button[aria-label="Klassens snitt"]'));
     const svg = () => q('[role="dialog"] svg')!;
     const elevLinjer = () => alla('.mb-trend-klasselev');

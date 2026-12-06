@@ -179,7 +179,7 @@ describe('Del 295 · i mobilen', () => {
     const kort = q('button[aria-label="Läxförhör"]')!;
     await skicka(kort, 'pointerdown', { clientX: 90, clientY: 210, pointerId: 1 }); await fram(350);
     expect(vridning).toEqual([true]);                                           // telefonen får vridas medan diagrammet är öppet
-    await skicka(kort, 'pointermove', { clientX: 90, clientY: 150, pointerId: 1 });   // svep upp
+    await skicka(kort, 'pointermove', { clientX: 90, clientY: 120, pointerId: 1 });   // svep upp (Del 310: halvvägs längs strålen)
     await skicka(kort, 'pointerup', { pointerId: 1 });
     await tryck(q('button[aria-label="Klassens snitt"]'));
     const panel = q('[role="dialog"][aria-label="Läxförhör: klassens snitt"]')!;
@@ -207,7 +207,7 @@ describe('Del 295 · i mobilen', () => {
     await tillResultat();
     const kort = q('button[aria-label="Läxförhör"]')!;
     await skicka(kort, 'pointerdown', { clientX: 90, clientY: 210, pointerId: 1 }); await fram(350);
-    await skicka(kort, 'pointermove', { clientX: 30, clientY: 210, pointerId: 1 });    // bakåt: Riskzon
+    await skicka(kort, 'pointermove', { clientX: 0, clientY: 210, pointerId: 1 });     // bakåt: Riskzon
     await skicka(kort, 'pointerup', { pointerId: 1 });
     const svg = q('[role="dialog"] svg')!;
     svg.getBoundingClientRect = () => ({ left: 0, top: 300, width: 328, height: 208, right: 328, bottom: 508, x: 0, y: 300, toJSON: () => ({}) });

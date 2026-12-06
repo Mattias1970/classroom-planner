@@ -116,7 +116,7 @@ describe('Del 301 · diagrammen i mobilvyn', () => {
   /** Riskzon i den fasta panelen, med alla kurvor (ett varv medsols) — fingret släppt. */
   const riskzonAlla = async () => {
     await hall();
-    await skicka(kortet(), 'pointermove', { clientX: 30, clientY: 210, pointerId: 1 });
+    await skicka(kortet(), 'pointermove', { clientX: 0, clientY: 210, pointerId: 1 });
     await skicka(kortet(), 'pointerup', { pointerId: 1 });                         // Del 310: valet görs när fingret släpps
     const fang = q('.mb-trend-fang')!;
     await skicka(fang, 'pointerdown', { clientX: 240, clientY: 400, pointerId: 2 });

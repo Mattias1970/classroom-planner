@@ -4,9 +4,10 @@
  * så att fingret inte skymmer den. En tunn grön linje visar gränsen för godkänt.
  * Kurvan beskriver resultaten — den drar inga slutsatser.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MOBIL_TRENDGRUPPER, MOBIL_TRENDGRUPP_NAMN, fornamn, isoVecka, type MobilGruppTrend, type MobilTrend, type MobilTrendGrupp, type MobilTrendTyp } from '@planner/kernel';
-import { SVEP_TROSKEL, VRIDNING_START, svepVal, vrid, type Svep, type Vridning } from './gester.js';
+import { STRALE_LYS, VRIDNING_START, straleAndel, svepVal, vrid, type Svep, type Vridning } from './gester.js';
+import { Straler, stralmal, type StraleVal } from './Straler.js';
 import { TREND_ANDEL_MAX, TREND_ANDEL_MIN, diagramBredd, diagramHojd, trendAndel, useLiggande, useNypZoom } from './zoom.js';
 import { lasInstallning, sparaInstallning } from '../store.js';
 import { androidBro } from './android.js';
@@ -510,52 +511,71 @@ export function Trendpanel({ trend, plats, grupper, valda = [], lage = 'snitt', 
   );
 }
 
-/** Del 310 · Så långt från fingret menyns håll står: upp och ner, fram och bakåt. */
+/** Del 310 · Så långt från menyns mitt hållen står: upp och ner, fram och bakåt. */
 export const SVEP_AVSTAND = { lodratt: 124, vagratt: 118 } as const;
 /** Halva bredden på ett håll i menyn (”← Riskzon 8”) — så mycket plats behövs vid skärmens kant. */
 const SVEPVAL_HALV = 66;
-/** Grannarna runt fingret — mellan två av dem visas båda grupperna. */
-const GRANNAR: Array<[Svep, Svep]> = [['upp', 'fram'], ['fram', 'ned'], ['ned', 'bak'], ['bak', 'upp']];
+/** Hållens storlek innan de har mätts. */
+const SVEPVAL_STORLEK = { w: 150, h: 40 };
+const SVEPEN: Svep[] = ['upp', 'ned', 'fram', 'bak'];
+/** Mellanlägena — i den ordning `svepVal` ger dem. Mellan två visas båda grupperna. */
+const GRANNAR: Array<[Svep, Svep]> = [['upp', 'fram'], ['upp', 'bak'], ['ned', 'fram'], ['ned', 'bak']];
+/** Bredden på strålen mot ett mellanläge, där den slutar. */
+const MELLAN_HALV = 30;
 
 /**
- * Menyn runt fingret: fyra håll att svepa åt, med antalet elever i varje grupp.
- * Del 310 · Hållen står längre ut, med en eker från fingret till var och en. Det eller de håll fingret pekar mot lyser
- * — mellan två lyser båda, och linjen mellan dem — och valet görs när fingret släpps.
+ * Del 310 · Menyns mitt och var hållen står. Mitten står vid fingret men flyttas i sidled så att hållen till vänster
+ * och höger får plats — på en smal skärm hamnar den mitt på skärmen. Hållet väljs ändå av åt vilket håll fingret dras.
  */
-function Svepmeny({ x: fx, y: fy, grupper, markerade, finger }: { x: number; y: number; grupper: MobilGruppTrend; markerade: Svep[]; finger: { x: number; y: number } | null }) {
-  const bredd = typeof window === 'undefined' ? 360 : window.innerWidth;
-  const hojd = typeof window === 'undefined' ? 699 : window.innerHeight;
+export function svepLage(fx: number, fy: number, bredd: number, hojd: number): { x: number; y: number; lage: Record<Svep, { left: number; top: number }> } {
   const x0 = Number.isFinite(fx) ? fx : bredd / 2; const y = Number.isFinite(fy) ? fy : hojd / 2;
-  // Menyns mitt står vid fingret, men flyttas i sidled så att hållen till vänster och höger får plats — på en smal
-  // skärm hamnar den mitt på skärmen. Hållet väljs ändå av åt vilket håll fingret dras.
   const minX = SVEPVAL_HALV + SVEP_AVSTAND.vagratt + 6; const maxX = bredd - minX;
   const x = minX > maxX ? bredd / 2 : Math.max(minX, Math.min(maxX, x0));
   const hall = (dx: number, dy: number) => ({ left: Math.max(SVEPVAL_HALV, Math.min(bredd - SVEPVAL_HALV, x + dx)), top: Math.max(26, Math.min(hojd - 26, y + dy)) });
-  const lage: Record<Svep, { left: number; top: number }> = {
-    upp: hall(0, -SVEP_AVSTAND.lodratt), ned: hall(0, SVEP_AVSTAND.lodratt), fram: hall(SVEP_AVSTAND.vagratt, 0), bak: hall(-SVEP_AVSTAND.vagratt, 0),
-  };
-  const lyser = (s: Svep) => markerade.includes(s);
-  const tva = markerade.length === 2;
-  // Gummibandet visar hur fingret har dragits — från menyns mitt, i samma riktning som fingret
-  const drag = finger !== null && Math.hypot(finger.x - x0, finger.y - y) > 8 ? { x: x + finger.x - x0, y: y + finger.y - y } : null;
+  return { x, y, lage: { upp: hall(0, -SVEP_AVSTAND.lodratt), ned: hall(0, SVEP_AVSTAND.lodratt), fram: hall(SVEP_AVSTAND.vagratt, 0), bak: hall(-SVEP_AVSTAND.vagratt, 0) } };
+}
+/** Målet för ett håll eller ett mellanläge: hållets mitt, eller mitt emellan de två hållen. */
+function svepMal(lage: Record<Svep, { left: number; top: number }>, svep: readonly Svep[]): { x: number; y: number } {
+  const a = lage[svep[0]]; const b = lage[svep[svep.length - 1]];
+  return { x: (a.left + b.left) / 2, y: (a.top + b.top) / 2 };
+}
+const fonstret = () => (typeof window === 'undefined' ? { bredd: 360, hojd: 699 } : { bredd: window.innerWidth, hojd: window.innerHeight });
+
+/**
+ * Menyn runt fingret: fyra håll att svepa åt, med antalet elever i varje grupp.
+ * Del 310 · Som alla svepmenyer: från menyns mitt växer en genomskinlig ljusstråle mot varje håll och vidgas till
+ * hållets bredd. Strålen fingret följer fylls; när fingret har kommit halvvägs lyser hållet, och det väljs när fingret
+ * släpps. Dras fingret mellan två håll växer en stråle mellan dem, och båda ändarna lyser.
+ */
+function Svepmeny({ x: fx, y: fy, grupper, foljer, markerade }: { x: number; y: number; grupper: MobilGruppTrend; foljer: { svep: Svep[]; andel: number } | null; markerade: Svep[] }) {
+  const { bredd, hojd } = fonstret();
+  const g = svepLage(fx, fy, bredd, hojd);
+  const mitt = { x: g.x, y: g.y };
+  const valRef = useRef<Partial<Record<Svep, HTMLSpanElement | null>>>({});
+  const [storlek, setStorlek] = useState<Partial<Record<Svep, { w: number; h: number }>>>({});
+  // Hållen mäts när menyn har öppnats, så att strålarna blir exakt lika breda som hållen
+  useLayoutEffect(() => {
+    const ny: Partial<Record<Svep, { w: number; h: number }>> = {};
+    for (const s of SVEPEN) { const r = valRef.current[s]?.getBoundingClientRect(); if (r !== undefined && r.width > 0) ny[s] = { w: r.width, h: r.height }; }
+    if (Object.keys(ny).length > 0) setStorlek(ny);
+  }, []);
+  const val: StraleVal[] = [
+    ...SVEPEN.map((s) => ({ nyckel: s, mal: stralmal(mitt, { x: g.lage[s].left, y: g.lage[s].top }, storlek[s] ?? SVEPVAL_STORLEK) })),
+    ...GRANNAR.map((p) => ({ nyckel: p.join('-'), mal: { ...svepMal(g.lage, p), halv: MELLAN_HALV }, dold: true })),
+  ];
+  const mellan = foljer !== null && foljer.svep.length === 2 ? svepMal(g.lage, foljer.svep) : null;
   return (
-    <div className={`mb-svepmeny${markerade.length > 0 ? ' vald' : ''}`} role="menu" aria-label="Svep för en grupp — mellan två visas båda">
-      <svg className="mb-svep-ekrar" aria-hidden="true" width={bredd} height={hojd}>
-        <circle className="mb-svep-skiva" cx={x} cy={y} r={SVEP_AVSTAND.lodratt + 34} />
-        <circle className="mb-svep-troskel" cx={x} cy={y} r={SVEP_TROSKEL} />
-        {GRANNAR.map(([a, b]) => (
-          <line key={`${a}-${b}`} className={`mb-svep-mellan${tva && lyser(a) && lyser(b) ? ' lyser' : ''}`} x1={lage[a].left} y1={lage[a].top} x2={lage[b].left} y2={lage[b].top} />
-        ))}
-        {(Object.keys(lage) as Svep[]).map((s) => <line key={s} className={`mb-svep-eker ${s}${lyser(s) ? ' lyser' : ''}`} x1={x} y1={y} x2={lage[s].left} y2={lage[s].top} />)}
-        {drag !== null && <line className="mb-svep-drag" x1={x} y1={y} x2={drag.x} y2={drag.y} />}
-        <circle className="mb-svep-mitt" cx={x} cy={y} r={9} />
-      </svg>
-      {(Object.keys(lage) as Svep[]).map((s) => (
-        <span key={s} role="menuitem" aria-current={lyser(s) ? 'true' : undefined} className={`mb-svepval ${s}${lyser(s) ? ' lyser' : ''}`} style={lage[s]}>
+    <div className="mb-svepmeny" role="menu" aria-label="Svep för en grupp — mellan två visas båda">
+      <Straler start={mitt} val={val} attribut="svep" foljer={foljer === null ? [] : [{ nyckel: foljer.svep.join('-'), andel: foljer.andel }]}>
+        <circle className="mb-svep-mitt" cx={g.x} cy={g.y} r={5} />
+      </Straler>
+      {SVEPEN.map((s) => (
+        <span key={s} ref={(el) => { valRef.current[s] = el; }} role="menuitem" aria-current={markerade.includes(s) ? 'true' : undefined}
+          className={`mb-svepval ${s}${markerade.includes(s) ? ' over' : ''}`} style={g.lage[s]}>
           <b>{PIL[s]}</b>{MOBIL_TRENDGRUPP_NAMN[GRUPP_FOR_SVEP[s]]} <i>{grupper.grupper[GRUPP_FOR_SVEP[s]].elever.length}</i>
         </span>
       ))}
-      {tva && <span className="mb-svep-bada" role="status" style={{ left: (lage[markerade[0]].left + lage[markerade[1]].left) / 2, top: (lage[markerade[0]].top + lage[markerade[1]].top) / 2 }}>båda</span>}
+      {mellan !== null && <span className={`mb-svep-bada${markerade.length === 2 ? ' over' : ''}`} role="status" style={{ left: mellan.x, top: mellan.y }}>båda</span>}
     </div>
   );
 }
@@ -566,8 +586,8 @@ function Svepmeny({ x: fx, y: fy, grupper, markerade, finger }: { x: number; y: 
  *
  * 1. Håll: efter en kort stund vibrerar telefonen, klassens kurva visas på skärmens undre halva och en meny med
  *    fyra håll visas runt fingret. Släpps fingret utan svep försvinner allt.
- * 2. Dra upp, ner, fram (höger) eller bakåt (vänster): hållet lyser. Del 310 · Dras fingret mellan två håll lyser
- *    båda. När fingret släpps visas gruppens — eller de två gruppernas — kurvor, och de stannar kvar.
+ * 2. Dra upp, ner, fram (höger) eller bakåt (vänster) längs strålen: den fylls, och halvvägs lyser hållet. Del 310 ·
+ *    Dras fingret mellan två håll lyser båda. När fingret släpps visas gruppens — eller de två gruppernas — kurvor.
  * 3. Rita ett varv medsols med fingret: alla elevers kurvor. Ett varv motsols: bara snittet igen (också för klassen).
  * Allt går också att göra med knapparna i panelen och med tangentbordet (håll mellanslag, välj med piltangenterna).
  */
@@ -592,11 +612,11 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
     return () => { try { bro?.tillatVridning?.(false); } catch { /* bron svarar inte */ } };
   }, [oppet]);
   const [valda, setValda] = useState<MobilTrendGrupp[]>([]);
-  // Del 310 · Håll som lyser medan fingret dras i menyn, och var fingret är
+  // Del 310 · Strålen (eller mellanläget) fingret följer i menyn och hur långt det har kommit, och hållen som lyser
+  const [foljer, setFoljer] = useState<{ svep: Svep[]; andel: number } | null>(null);
   const [markerade, setMarkeradeRa] = useState<Svep[]>([]);
   const markeradeRef = useRef<Svep[]>([]);
   const setMarkerade = (m: Svep[]) => { markeradeRef.current = m; setMarkeradeRa(m); };
-  const [finger, setFinger] = useState<{ x: number; y: number } | null>(null);
   const [klassVald, setKlassVald] = useState(false);
   // Del 301 · Hur högt diagrammet är draget — telefonen minns det till nästa gång
   const [andel, setAndelRa] = useState(() => { const a = Number(lasInstallning<unknown>('cp.mobil.trendhojd', TREND_ANDEL_MIN)); return Number.isFinite(a) ? Math.min(TREND_ANDEL_MAX, Math.max(TREND_ANDEL_MIN, a)) : TREND_ANDEL_MIN; });
@@ -615,16 +635,27 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
   const langst = useRef(0);
   const knapp = useRef<HTMLButtonElement>(null);
 
-  const stang = () => { window.clearTimeout(timer.current); setFas('vila'); setBytt(false); setValda([]); setMarkerade([]); setFinger(null); setKlassVald(false); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; };
-  const oppna = () => { origoRef.current = { ...senaste.current }; setOrigo(origoRef.current); setMarkerade([]); setFinger(null); setFas('meny'); vibrera(30); };
-  const valj = (g: MobilTrendGrupp[]) => { if (grupper === undefined || g.length === 0) return; setKlassVald(false); setValda(g); setMarkerade([]); setFinger(null); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; setFas('grupp'); vibrera(20); };
+  const stang = () => { window.clearTimeout(timer.current); setFas('vila'); setBytt(false); setValda([]); setMarkerade([]); setFoljer(null); setKlassVald(false); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; };
+  const oppna = () => { origoRef.current = { ...senaste.current }; setOrigo(origoRef.current); setMarkerade([]); setFoljer(null); setFas('meny'); vibrera(30); };
+  const valj = (g: MobilTrendGrupp[]) => { if (grupper === undefined || g.length === 0) return; setKlassVald(false); setValda(g); setMarkerade([]); setFoljer(null); lageRef.current = 'snitt'; setLageRa('snitt'); vridning.current = VRIDNING_START; setFas('grupp'); vibrera(20); };
   /** Fingret rör sig: i menyn lyser hållet (eller de två hållen) fingret dras mot, i gruppvyn räknas varven. */
   const ror = (x: number, y: number) => {
     senaste.current = { x, y };
     if (fasRef.current === 'meny') {
-      const m = svepVal(x - origoRef.current.x, y - origoRef.current.y);
-      setFinger({ x, y });
-      if (m.join() !== markeradeRef.current.join()) { setMarkerade(m); if (m.length > 0) vibrera(10); }
+      const d = { x: x - origoRef.current.x, y: y - origoRef.current.y };
+      const m = svepVal(d.x, d.y, 12);
+      let lyser: Svep[] = [];
+      if (m.length === 0) setFoljer(null);
+      else {
+        // Hur långt längs strålen fingret har kommit — hållet lyser (och väljs vid släpp) först halvvägs
+        const { bredd, hojd } = fonstret();
+        const g = svepLage(origoRef.current.x, origoRef.current.y, bredd, hojd);
+        const mal = svepMal(g.lage, m);
+        const andel = straleAndel(d, { x: mal.x - g.x, y: mal.y - g.y });
+        setFoljer({ svep: m, andel });
+        if (andel >= STRALE_LYS) lyser = m;
+      }
+      if (lyser.join() !== markeradeRef.current.join()) { setMarkerade(lyser); if (lyser.length > 0) vibrera(10); }
     } else if (fasRef.current === 'grupp') {
       const r = vrid(vridning.current, x, y);
       vridning.current = r.v;
@@ -675,7 +706,7 @@ export function TrendHall({ trend: egen, grupper: egnaGrupper, annan, plats, cla
         onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') upp(); }} onBlur={() => { if (fasRef.current === 'meny') stang(); }}>{children}</button>
       {fas === 'meny' && (<>
         <Trendpanel trend={trend} plats={plats} liggande={liggande} />
-        {grupper !== undefined && <Svepmeny x={origo.x} y={origo.y} grupper={grupper} markerade={markerade} finger={finger} />}
+        {grupper !== undefined && <Svepmeny x={origo.x} y={origo.y} grupper={grupper} foljer={foljer} markerade={markerade} />}
       </>)}
       {fas === 'grupp' && grupper !== undefined && (
         <div className="mb-trend-fang" data-testid="trendfang"

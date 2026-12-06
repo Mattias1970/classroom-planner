@@ -174,10 +174,10 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     await hall();
     await svep(0, -20);
     expect(q('.mb-svepmeny')).not.toBeNull();                                    // för kort svep väljer inget
-    expect(alla('.mb-svepval.lyser')).toHaveLength(0);
-    await svep(0, -60);
-    // Del 310 · Hållet lyser medan fingret ligger kvar — valet görs när fingret släpps
-    expect(alla('.mb-svepval.lyser').map((x) => x.classList[1])).toEqual(['upp']);
+    expect(alla('.mb-svepval.over')).toHaveLength(0);
+    await svep(0, -90);
+    // Del 310 · Hållet lyser när fingret har kommit halvvägs längs strålen — valet görs när fingret släpps
+    expect(alla('.mb-svepval.over').map((x) => x.classList[1])).toEqual(['upp']);
     expect(q('[role="dialog"]')).toBeNull();
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     const panel = q('[role="dialog"][aria-label="Läxförhör: Stigande"]')!;
@@ -193,7 +193,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
   });
 
   it('svep ner, fram och bakåt ger trendar nedåt, över målet och riskzon', async () => {
-    for (const [dx, dy, namn, antal] of [[0, 60, 'Trendar nedåt', '2 elever'], [60, 0, 'Över målet', '3 elever'], [-60, 0, 'Riskzon', '2 elever']] as const) {
+    for (const [dx, dy, namn, antal] of [[0, 90, 'Trendar nedåt', '2 elever'], [90, 0, 'Över målet', '3 elever'], [-90, 0, 'Riskzon', '2 elever']] as const) {
       await hall();
       await svep(dx, dy);
       await skicka(kortet(), 'pointerup', { pointerId: 1 });
@@ -206,7 +206,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
 
   it('ett varv medsols visar alla elevers kurvor, ett varv motsols bara snittet igen — elevernas linjer glider ut ur snittet', async () => {
     await hall();
-    await svep(-60, 0);                                                          // Riskzon: Omar och Örjan
+    await svep(-90, 0);                                                          // Riskzon: Omar och Örjan
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     const fang = q('.mb-trend-fang')!;
     await skicka(fang, 'pointerdown', { clientX: 240, clientY: 400, pointerId: 2 });
@@ -230,7 +230,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
 
   it('varvet går också att rita med ett nytt finger var som helst på skärmen, och ett tryck utanför panelen stänger', async () => {
     await hall();
-    await svep(0, -60);
+    await svep(0, -90);
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     const fang = q('.mb-trend-fang')!;
     await skicka(fang, 'pointerdown', { clientX: 240, clientY: 400, pointerId: 2 });
@@ -245,7 +245,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
 
   it('knapparna i panelen gör samma sak: byt grupp, visa alla kurvor, stäng', async () => {
     await hall();
-    await svep(0, -60);
+    await svep(0, -90);
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     expect(alla('.mb-trend-val button').map((b) => b.textContent)).toEqual(['Klass', '↑ 1', '↓ 2', '→ 3', '← 2', 'Alla', '✕']);
     await tryck(q('button[aria-label="Riskzon, 2 elever"]'));
@@ -273,7 +273,7 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
   it('med initialerna dolda visas inga initialer vid kurvorna', async () => {
     localStorage.setItem('cp.mobil.larm', JSON.stringify({ visaNamn: false }));
     await hall();
-    await svep(-60, 0);
+    await svep(-90, 0);
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     await tryck(q('button[aria-label="Visa alla kurvor"]'));
     expect(alla('.mb-trend-elev')).toHaveLength(2);
