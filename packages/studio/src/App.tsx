@@ -34,7 +34,7 @@ import {
   omfangFilter, kapitelVeckor, OMFANG_NAMN, type Omfang, type OmfangResultat, begreppForFraga, harmoniseraOvningar, TYPNAMN, type FragaSvar, tolkaSocrativeFilnamn, tolkaSocrativeRapport,
   importeraRoster, laggTillSaknadeElever, rosterNamn, tilldelaGrupper, tolkaGruppLista, tolkaSocrativeRoster, type RosterRad,
   elevKurva, elevMatris, elevNarvaro, frageKort, gruppSnitt, klassKurva, narvaroKort, periodDelta, sambandNarvaro, sambandsanalys,
-  tidPaDagen, tolkaVeckor, trendKluster, veckoSerier, sokElever, lektionsDagar, kortDatum, klassSpridning, spridningsOpacitet,
+  tidPaDagen, tolkaVeckor, trendKluster, kunskapskedja, veckoSerier, sokElever, lektionsDagar, kortDatum, klassSpridning, spridningsOpacitet,
   elevrapport, elevrapportText, tillfalleEtiketter, normeradSpridning, klusterKurvor, normeraBand, taBortFil, rensaResultat,
   ledigtGruppnamn, sparaGrupp, kortetPassarRaden,
   NORM_BAND, NORM_MAX, amnesKallor, lektionstester, elevLektionstest, larmonster, LARMONSTER_MIN_LEKTIONER, tillfalleKortEtikett, KLUSTER_NAMN, TID_PASS, type Kluster,
@@ -101,6 +101,7 @@ import { SparaMeny } from './SparaMeny.js';
 import { KapitelOrdningPanel, SkapaPlaneringRuta } from './KapitelOrdning.js';
 import { BinogiForslag } from './BinogiForslag.js';
 import { StWidget, MiniTal, MiniRemsa, useWidgetLage } from './StWidget.js';
+import { Kunskapsvy, kunskapsMini } from './Kunskapsvy.js';
 import { ElevFilter } from './ElevFilter.js';
 import {
   glomGitHubToken, hamtaBockerFranGitHub, konfigKomplett, laddaFranGitHub, lasGitHubConfig, sparaGitHubConfig, sparaTillGitHub,
@@ -4657,7 +4658,8 @@ function SuperTeachDashboard({ s: sIn, klassId, klassNamn, amneId, kallor, omfan
   const [inkluderaOvn, setInkluderaOvn] = useState(true);
   // Del 141: alla rutor är fällbara widgets med miniatyr; öppet/stängt sparas per webbläsare.
   // Frågematris, Resultat per delkapitel och Svåra begrepp är öppna från start, resten visar sin miniatyr.
-  const lage = useWidgetLage({ 'st-fragematris': true, 'st-led': true, 'st-fastnat': true });
+  // Del 308: Kunskapskedjan (Elev, Klass, Undervisning) är öppen från start
+  const lage = useWidgetLage({ 'st-kunskap': true, 'st-fragematris': true, 'st-led': true, 'st-fastnat': true });
   const [lyst, setLyst] = useState<string | null>(null);
   const W = (id: string) => ({ id, oppen: lage.arOppen(id), onToggle: (o: boolean) => lage.satt(id, o), lyst: lyst === id });
   /** KPI-kort → hoppa till (och fälla ut) den widget som förklarar siffran. */
@@ -4920,6 +4922,12 @@ function SuperTeachDashboard({ s: sIn, klassId, klassNamn, amneId, kallor, omfan
           <div className="small muted">{kluster.find((g) => g.kluster === 'riskzon')?.elever.length ?? 0} i riskzon</div>
         </div>
       </div>
+
+      {/* Del 308: Kunskapskedjan — samma resultat i tre linser: elev, klass och undervisning */}
+      <StWidget {...W('st-kunskap')} className="st-kunskap" ikon="🔗" rubrik="Kunskapskedjan — elev, klass, undervisning" info={<InfoKnapp id="kunskapskedja" />}
+        under="på lektionen → efter läxan → sitter kvar · samma begrepp genom tre förhör" mini={<MiniTal tal={kunskapsMini(kunskapskedja(s, f, idagP))} etikett="på lektionen → efter läxan" />}>
+        <Kunskapsvy s={s} f={f} klassNamn={klassNamn} idag={idagP} />
+      </StWidget>
 
       {/* Frågematris */}
       <StWidget {...W('st-fragematris')} className="st-fragematris" ikon="🔢" rubrik="Frågematris" info={<InfoKnapp id="fragematris" />}

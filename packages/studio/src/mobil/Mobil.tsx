@@ -20,6 +20,7 @@ import { spelaLjud } from './ljud.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
+import { KunskapsKort } from './Kunskap.js';
 import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
 import { SchemaKalender } from './Kalender.js';
 import { Typval, arResultatTyp, type ResultatTyp } from './Typval.js';
@@ -851,6 +852,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
             </div>
             <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet. Byt mellan Läxa och Exit med reglaget i diagrammet.</p>
             <KlusterBollar kluster={resultat.kluster} anonymt={anonymt} />
+            {/* Del 308 · Kunskapskedjan: klassen, lektionerna och eleven — samma analys som på datorn */}
+            {valdKlass !== undefined && valtAmne !== undefined && <KunskapsKort s={s} klassId={valdKlass.id} klassNamn={valdKlass.namn} amneId={valtAmne.id} kapitel={kapitel} idag={nu.datum} anonymt={anonymt} />}
             <section className="mb-kort" aria-label="Senaste test">
               <div className="mb-kort-rubrik"><h2>Senaste test</h2><Typval varde={resTyp} onByte={setResTyp} /></div>
               {(() => {

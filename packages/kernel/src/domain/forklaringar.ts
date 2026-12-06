@@ -80,6 +80,16 @@ export const FORKLARINGAR = {
       'Mönster per elev: eleven jämförs med klassen på vartdera testet, lektion för lektion (minst tre lektioner med båda testen). Den som följer klassen på läxförhören men ligger tydligt under på exit tickets visar mer av sitt kunnande efter att ha övat hemma än direkt på lektionen. Den som följer klassen på exit tickets men ligger tydligt under på läxförhören visar mer på lektionen än efter läxan. Det är en beskrivning av resultaten — varför det ser ut så följs upp med eleven.',
     ],
   },
+  kunskapskedja: {
+    rubrik: 'Kunskapskedjan',
+    kort: 'På lektionen (exit ticket) → efter läxan (samma begrepp i nästa läxförhör) → sitter kvar (rätt även i läxförhöret därefter).',
+    lang: [
+      'Kedjan följer samma begrepp genom tre förhör. På lektionen: hur mycket av lektionens nya begrepp som var rätt på exit ticketen. Efter läxan: samma begrepp i läxförhöret direkt efter. Sitter kvar: av begreppen som var rätt i ett läxförhör, andelen som var rätt även i nästa läxförhör.',
+      'Ringarna har streck vid 0, 25, 50 och 75 %. Det gröna strecket är förhörsgränsen (70 % för exit tickets, 90 % för läxförhör) och den grå ringen på bågen är jämförelsen — klassen när en elev visas, den andra klassen med samma ämne när klassen visas.',
+      'En lektion är Mycket bra när alla elever har minst 70 % på exit ticketen och Utmärkt när mer än hälften har 90 % eller mer och ingen är under 70 %. "Jämfört med vanligt" jämför varje elevs resultat med elevens eget snitt på övriga exit tickets, så att det inte spelar roll vilka elever som var med; ±5 procentenheter räknas som vanligt.',
+      'Kedjan beskriver resultaten. Varför ett mönster uppstår följs upp med eleven, ett saknat förhör betyder inte frånvaro, och 90 % och 70 % är förhörsgränser, inte betyg.',
+    ],
+  },
   samband: {
     rubrik: 'Sambandsanalys',
     kort: 'Hur starkt två mått hänger ihop hos eleverna i klassen, mätt som korrelation (Pearson r) från −1 till +1.',

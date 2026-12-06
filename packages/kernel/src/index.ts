@@ -66,3 +66,4 @@ export * from './domain/schemakalender.js';
 export * from './domain/studiostod.js';
 export * from './domain/anpassning.js';
 export * from './domain/resultatfokus.js';
+export * from './domain/kunskapskedja.js';
