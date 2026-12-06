@@ -210,7 +210,7 @@ describe('Del 281 · i appen', () => {
     expect(mobil.title).toContain('larm före lektionernas start och slut');
     await tryck(mobil);
     expect(q('.mb')).not.toBeNull();
-    expect(q('nav[aria-label="Mobilmeny"]')!.textContent).toBe('ÖversiktIdagResultat');
+    expect(q('nav[aria-label="Mobilmeny"]')!.textContent).toBe('ÖversiktIdagSchemaResultat');   // Del 302: Schema
     expect(q('.v3-topp')).toBeNull();                                           // datorversionens topprad visas inte
     // Anonymt läge i mobilen: startstödet står med elevens beteckning
     await tryck(q('[aria-label="Slå på anonymt läge"]'));

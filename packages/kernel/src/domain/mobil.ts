@@ -319,6 +319,21 @@ export function mobilGrannpass(s: Struktur, skolarId: string, pass: Pick<MobilPa
   return (riktning === 1 ? pa[0] : pa[pa.length - 1]) ?? null;
 }
 
+/** Del 302 · Måndagen i datumets vecka (ÅÅÅÅ-MM-DD), och datumet `dagar` dagar senare. */
+export function veckansMandag(datum: string): string {
+  const d = new Date(`${datum}T12:00:00Z`);
+  const steg = (d.getUTCDay() + 6) % 7;
+  return new Date(d.getTime() - steg * 86_400_000).toISOString().slice(0, 10);
+}
+export function plusDagar(datum: string, dagar: number): string {
+  return new Date(Date.parse(`${datum}T12:00:00Z`) + dagar * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Del 302 · En veckas pass dag för dag, måndag till fredag från måndagen `mandag` (lektionspass finns bara mån–fre). */
+export function mobilVecka(s: Struktur, skolarId: string, mandag: string, idag: string): Array<{ datum: string; pass: MobilPass[] }> {
+  return [0, 1, 2, 3, 4].map((i) => { const datum = plusDagar(mandag, i); return { datum, pass: mobilDag(s, skolarId, datum, idag) }; });
+}
+
 /** Del 284 · Dagarna som har pass, i ordning — för att bläddra till en annan dag i mobilvyn. */
 export function mobilDagar(s: Struktur, skolarId: string, idag: string): string[] {
   return [...new Set(kalenderHandelser(s, skolarId, idag).map((h) => h.datum))].sort();

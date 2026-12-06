@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka,
   type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
@@ -17,9 +17,10 @@ import { blinkaLampa } from './lampa.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
+import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
 import './mobil.css';
 
-type Flik = 'oversikt' | 'idag' | 'resultat';
+type Flik = 'oversikt' | 'idag' | 'schema' | 'resultat';
 /** `forhand`: öppnad av läraren (inte av ett larm) — visas som det ser ut när larmet går, med tiden räknad från larmets klockslag. */
 type Visning = { pass: MobilPass; typ: 'start' | 'slut'; forhand: boolean };
 
@@ -495,6 +496,12 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
   const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
 
+  // ── Del 302 · Schema: veckan som visas, räknat i veckor från den här ──
+  const [veckaSteg, setVeckaSteg] = useState(0);
+  const mandag = plusDagar(veckansMandag(nu.datum), 7 * veckaSteg);
+  const vecka = useMemo(() => (flik !== 'schema' || skolarId === '' ? [] : mobilVecka(s, skolarId, mandag, nu.datum)), [s, skolarId, mandag, nu.datum, flik]);
+  const veckonr = (steg: number) => isoVecka(plusDagar(veckansMandag(nu.datum), 7 * steg));
+
   const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
   const skarm = typeof window !== 'undefined' ? `${window.innerWidth} × ${window.innerHeight}` : '';
   // Lampan nås genom kameran: när reglaget slås på frågar webbläsaren om lov och lampan blinkar två gånger som prov
@@ -661,6 +668,31 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
           })}
         </>)}
 
+        {flik === 'schema' && (<>
+          <header className="mb-rubrik"><small>{kortDag(mandag)} – {kortDag(plusDagar(mandag, 4))}{veckaSteg === 0 ? ' · den här veckan' : ''}</small><h1>Vecka {isoVecka(mandag)}</h1></header>
+          <div className="mb-dagar" role="group" aria-label="Byt vecka">
+            <button type="button" className="mb-knapp sek" aria-label="Förra veckan" title={`Visa vecka ${isoVecka(plusDagar(mandag, -7))}`} onClick={() => setVeckaSteg((v) => v - 1)}>‹</button>
+            <button type="button" className="mb-knapp sek" disabled={veckaSteg === 0} title="Tillbaka till den här veckan" onClick={() => setVeckaSteg(0)}>Den här veckan</button>
+            <button type="button" className="mb-knapp sek" aria-label="Nästa vecka" title={`Visa vecka ${isoVecka(plusDagar(mandag, 7))}`} onClick={() => setVeckaSteg((v) => v + 1)}>›</button>
+          </div>
+          {vecka.map(({ datum, pass: dp }) => (
+            <section key={datum} className={`mb-kort mb-schemadag${datum === nu.datum ? ' idag' : ''}${datum < nu.datum ? ' varit' : ''}`} aria-label={datumText(datum)}>
+              <h2>{stor(DAGAR[new Date(`${datum}T12:00:00`).getDay()])} <small>{kortDag(datum).replace(/^\S+\s/, '')}</small>{datum === nu.datum && <span className="mb-marke">Idag</span>}</h2>
+              {dp.length === 0
+                ? <p className="mb-mut">Inga pass.</p>
+                : <ul className="mb-schema-pass">{dp.map((p) => (
+                  <li key={p.nyckel}>
+                    <button type="button" className={datum < nu.datum || (datum === nu.datum && p.slut <= nu.tid) ? 'varit' : undefined} aria-label={`${datumText(datum)} ${p.start}–${p.slut} ${p.klassNamn} ${p.amnesNamn}`}
+                      title="Visa hur det ser ut när lektionen börjar: tavlan, grupperna och stödet" onClick={() => forhandsvisa(p)}>
+                      <b>{p.start}–{p.slut}</b><span>{p.klassNamn} {p.amnesNamn}</span><small>{p.lektion}</small>
+                    </button>
+                  </li>
+                ))}</ul>}
+            </section>
+          ))}
+          <p className="mb-mut mb-trend-hjalp">Håll fingret på Schema längst ned och dra framåt för nästa vecka, uppåt för den här veckan och bakåt för förra veckan.</p>
+        </>)}
+
         {flik === 'resultat' && (<>
           <header className="mb-rubrik"><small>Läxförhör och exit tickets</small><h1>Resultat</h1></header>
           <div className="mb-val">
@@ -692,8 +724,11 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
 
       <nav className="mb-nav" aria-label="Mobilmeny">
         <button type="button" aria-current={flik === 'oversikt' ? 'page' : undefined} title="Nästa lektion och larminställningarna" onClick={() => setFlik('oversikt')}><Ikon.hus storlek={22} /><span>Översikt</span></button>
-        <button type="button" aria-current={flik === 'idag' ? 'page' : undefined} title="Dagens pass" onClick={() => setFlik('idag')}><Ikon.kalender storlek={22} /><span>Idag</span></button>
-        <button type="button" aria-current={flik === 'resultat' ? 'page' : undefined} title="Resultat per klass och ämne" onClick={() => setFlik('resultat')}><Ikon.staplar storlek={22} /><span>Resultat</span></button>
+        <button type="button" aria-current={flik === 'idag' ? 'page' : undefined} title="Dagens pass" onClick={() => setFlik('idag')}><Ikon.tid storlek={22} /><span>Idag</span></button>
+        <SchemaKnapp aktiv={flik === 'schema'} onTryck={() => { setVeckaSteg(0); setFlik('schema'); }} onVecka={(steg) => { setVeckaSteg(steg); setFlik('schema'); }}
+          veckonr={{ [-1]: veckonr(-1), 0: veckonr(0), 1: veckonr(1) }}><Ikon.kalender storlek={22} /><span>Schema</span></SchemaKnapp>
+        <ResultatKnapp aktiv={flik === 'resultat'} onTryck={() => setFlik('resultat')} amnen={amnen} valt={valtAmne?.id} rubrik={valdKlass?.namn ?? 'Klassen'}
+          onAmne={(id) => { if (valdKlass !== undefined) setKlassIdRa(valdKlass.id); setAmneIdRa(id); setHelaAmnet(false); setFlik('resultat'); }}><Ikon.staplar storlek={22} /><span>Resultat</span></ResultatKnapp>
       </nav>
 
       {blink !== 0 && <div key={blink} className="mb-blink" aria-hidden="true" style={{ animationDuration: `${MOBIL_BLINK.pa + MOBIL_BLINK.av}ms`, animationIterationCount: MOBIL_BLINK.antal }} />}
@@ -710,7 +745,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
             lektionstid={arLektionstid(p, nu.datum, nu.tid, inst.minStart)}
             harForra={forra !== null} harNasta={efter !== null}
             onByt={(r) => { const ny = r === 1 ? efter : forra; if (ny !== null) setVisning({ pass: ny, typ: 'start', forhand: true }); }}
-            onKlar={() => { setVisning(null); setFlik('idag'); if (p.datum !== nu.datum) setVisadDag(p.datum); }}
+            onKlar={() => { setVisning(null); if (flik === 'schema') return; setFlik('idag'); if (p.datum !== nu.datum) setVisadDag(p.datum); }}
             onSlut={visning.typ === 'slut' ? undefined : () => setVisning({ pass: p, typ: 'slut', forhand: true })} />
         );
       })()}

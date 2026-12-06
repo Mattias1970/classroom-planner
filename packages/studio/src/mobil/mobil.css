@@ -76,7 +76,7 @@
 .mb-test li > span:first-child { font-weight: 400; }
 
 /* Menyn längst ner */
-.mb-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #fff; border-top: 1px solid var(--mb-ram); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.mb-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: #fff; border-top: 1px solid var(--mb-ram); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .mb-nav button { height: 64px; border: 0; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--mb-mut); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .mb-nav button[aria-current="page"] { color: var(--mb-bla); }
 
@@ -315,3 +315,28 @@
 .mb-trend-handtag span { width: 44px; height: 5px; border-radius: 3px; background: #C2CBDA; }
 .mb-trend-handtag:focus-visible { outline: 2px solid var(--mb-bla); outline-offset: -2px; }
 .mb-trend-handtag:active span { background: var(--mb-bla); }
+
+/* Del 302 · Knapparna längst ned som går att hålla: Schema (veckomenyn) och Resultat (ämnesmenyn) */
+.mb-nav button.mb-hallbar { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.mb-navmeny-fang { position: fixed; inset: 0; z-index: 64; background: rgba(11, 42, 91, .08); }
+.mb-navmeny { position: fixed; inset: 0; z-index: 65; pointer-events: none; }
+/* Menyerna ritas inne i menyraden — knapparnas stil där (höga, genomskinliga, i kolumn) ska inte gälla dem */
+.mb-nav .mb-navmeny button { pointer-events: auto; height: auto; font: inherit; border: 0; cursor: pointer; }
+.mb-nav .mb-veckomeny .mb-svepval { flex-direction: row; gap: 5px; min-height: 40px; padding: 8px 11px; background: var(--mb-marin); color: #fff; font-size: 14px; font-weight: 700; }
+.mb-amnesmeny { inset: auto 12px calc(76px + env(safe-area-inset-bottom, 0px)) auto; width: min(260px, calc(100vw - 24px)); max-height: calc(100vh - 120px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+  padding: 10px; border-radius: 16px; background: #fff; border: 1px solid var(--mb-ram); box-shadow: 0 10px 28px rgba(11, 42, 91, .22); }
+.mb .mb-amnesmeny small { padding: 2px 8px 4px; font-size: 12px; font-weight: 700; color: var(--mb-mut); text-transform: uppercase; letter-spacing: .04em; }
+.mb-nav .mb-amnesmeny button { flex-direction: row; justify-content: flex-start; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font-size: 16px; font-weight: 600; text-align: left; }
+.mb-nav .mb-amnesmeny button.vald { box-shadow: inset 0 0 0 2px var(--mb-bla); }
+.mb-nav .mb-amnesmeny button.over { background: var(--mb-marin); color: #fff; }
+/* Del 302 · Veckans schema */
+.mb-schemadag h2 { display: flex; align-items: baseline; gap: 8px; }
+.mb .mb-schemadag h2 small { font-size: 14px; font-weight: 600; color: var(--mb-mut); }
+.mb-schemadag.idag { border-color: var(--mb-bla); box-shadow: 0 0 0 1px var(--mb-bla); }
+.mb-schemadag.varit { opacity: .7; }
+.mb-schema-pass { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mb-schema-pass button { width: 100%; min-height: 48px; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; padding: 8px 12px; border: 1px solid var(--mb-ram); border-radius: 12px; background: #fff; font: inherit; color: var(--mb-text); text-align: left; cursor: pointer; }
+.mb-schema-pass button b { font-variant-numeric: tabular-nums; }
+.mb-schema-pass button span { font-weight: 600; }
+.mb .mb-schema-pass button small { grid-column: 2; color: var(--mb-mut); font-size: 13px; }
+.mb-schema-pass button.varit { opacity: .6; }

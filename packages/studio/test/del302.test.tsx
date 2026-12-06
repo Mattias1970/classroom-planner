@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+/**
+ * Del 302 · Knapparna längst ned: Schema (veckans schema; håll och dra fram/upp/bak för nästa, den här eller förra
+ * veckan) och Resultat (håll för en meny med klassens ämnen — dra till ett ämne och släpp).
+ */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  amnesPlanFor, bokFromImport, importeraResultat, laggInBamForslag, laggTillAmne, laggTillAnpassning, laggTillElev, laggTillKlass, laggTillSkolar, laggTillTjanst,
+  registreraPlanering, resetIdRaknare, sattGruppLektion, sparaBok, sparaGrupp, tomStruktur, type Struktur,
+} from '@planner/kernel';
+import { Mobil } from '../src/mobil/Mobil';
+
+const MA = bokFromImport(JSON.stringify({
+  schema: 'classroom-planner-bok', version: 1,
+  bok: { id: 'ma', titel: 'Matematik Y', förlag: 'Liber', ämne: 'Matematik', årskurs: 8, kapitelMeta: { '3': { name: 'Geometri', col: '#2f5aa8' } } },
+  lektioner: { '3': [
+    { id: 1, type: 'regular', avsnitt: '3.1 Omkrets och area', del: 1, ett: '1–10', två: '11–20', tre: '21–30' },
+    { id: 2, type: 'regular', avsnitt: '3.2 Cirkelns area', del: 1, ett: '1–12', två: '13–24', tre: '25–30' },
+    { id: 3, type: 'regular', avsnitt: '3.3 Volym', del: 1, ett: '1–8', två: '9–16', tre: '17–20' },
+  ] },
+}));
+
+/** 8B Matematik mån 10:50–12:00 och ons 08:25–09:15, 8A ons 10:00–11:00. Omar i Riskzon, Pia med en anpassning, Ted i Grupp 1. */
+function bygg(): Struktur {
+  resetIdRaknare();
+  let s = laggTillSkolar(tomStruktur(), { id: 'la', namn: '2026/2027', start: '2026-11-30', slut: '2027-06-11', dagar: [] });
+  s = sparaBok(s, MA);
+  s = laggTillTjanst(s, { id: 'tj', skolarId: 'la', namn: 'Ma' });
+  s = laggTillKlass(laggTillKlass(s, { id: 'b', tjanstId: 'tj', namn: '8B' }), { id: 'a', tjanstId: 'tj', namn: '8A' });
+  for (const [id, namn] of [['e1', 'Anna Berg'], ['e2', 'Omar Ali'], ['e3', 'Pia Provlund'], ['e4', 'Ted Testsson']]) s = laggTillElev(s, { id, klassId: 'b', namn, grupp: 'A' });
+  s = laggTillAmne(s, { id: 'maB', klassId: 'b', namn: 'Matematik', bokId: 'ma', schema: [{ dag: 1, start: '10:50', slut: '12:00' }, { dag: 3, start: '08:25', slut: '09:15' }] });
+  s = laggTillAmne(s, { id: 'maA', klassId: 'a', namn: 'Matematik', bokId: 'ma', schema: [{ dag: 3, start: '10:00', slut: '11:00' }] });
+  s = laggTillAmne(s, { id: 'biB', klassId: 'b', namn: 'Biologi', bokId: 'ma', schema: [{ dag: 5, start: '13:00', slut: '14:00' }] });
+  s = registreraPlanering(s, { id: 'p', amneId: 'maB', bokId: 'ma', skapad: '2026-11-01' });
+  const imp = (kalla: 'socrative-laxforhor' | 'socrative-exit', prov: string, datum: string, p: number[]) => {
+    s = importeraResultat(s, { klassId: 'b', amneId: 'maB', kalla, prov, datum, rader: [
+      { namn: 'Anna Berg', poang: p[0], maxPoang: 10 }, { namn: 'Omar Ali', poang: p[1], maxPoang: 10 }, { namn: 'Pia Provlund', poang: p[2], maxPoang: 10 }] }).s;
+  };
+  imp('socrative-exit', 'E1', '2026-11-23', [6, 3, 9]);
+  imp('socrative-laxforhor', 'L1', '2026-11-25', [7, 4, 10]);
+  imp('socrative-exit', 'E2', '2026-11-25', [8, 4, 10]);
+  imp('socrative-laxforhor', 'L2', '2026-11-30', [9, 5, 10]);
+  imp('socrative-exit', 'E3', '2026-11-30', [10, 2, 10]);
+  s = laggTillAnpassning(s, { elevId: 'e3', amneId: 'maB', text: 'Hjälp att komma igång', datum: '2026-11-20' }).s;
+  s = laggTillAnpassning(s, { elevId: 'e2', text: 'Sitter nära tavlan', datum: '2026-11-20' }).s;
+  const g = sparaGrupp(s, { klassId: 'b', namn: 'Grupp 1', elevIds: ['e4'] }); s = g.s;
+  const nyckel = amnesPlanFor(s, 'maB', '2026-12-02', false)!.a[1].nyckel!;
+  s = sattGruppLektion(s, { gruppId: g.id, amneId: 'maB', nyckel, arbete: 'Uppgift 1–6 med stödmall' });
+  return laggInBamForslag(s, 'matematik');
+}
+const ONS = '2026-12-02';
+
+describe('Del 302 · knapparna längst ned', () => {
+  let rot: ReturnType<typeof createRoot> | null = null;
+  let div: HTMLElement;
+  let vibrationer: Array<number | number[]>;
+  beforeEach(() => {
+    localStorage.clear(); document.body.innerHTML = ''; div = document.createElement('div'); document.body.appendChild(div); rot = createRoot(div);
+    vibrationer = [];
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: (m: number | number[]) => { vibrationer.push(m); return true; } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(`${ONS}T06:00:00Z`));
+  });
+  afterEach(() => { if (rot !== null) act(() => rot!.unmount()); rot = null; vi.useRealTimers(); delete (document as { elementFromPoint?: unknown }).elementFromPoint; });
+  const q = (sel: string) => div.querySelector(sel) as HTMLElement | null;
+  const alla = (sel: string) => [...div.querySelectorAll(sel)] as HTMLElement[];
+  const skicka = async (el: Element, typ: string, init: Record<string, unknown> = {}) => { await act(async () => { el.dispatchEvent(Object.assign(new Event(typ, { bubbles: true, cancelable: true }), init)); }); };
+  const fram = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
+  const tryck = async (el: Element | null) => { await act(async () => { (el as HTMLElement).click(); }); };
+  const nav = (text: string) => [...q('[aria-label="Mobilmeny"]')!.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLElement;
+  const visa = () => { act(() => { rot!.render(<Mobil s={bygg()} onDator={() => {}} klocka={() => ({ datum: ONS, tid: '07:00' })} />); }); };
+  const rubrik = () => q('.mb-rubrik h1')!.textContent;
+  /** Håll fingret på en knapp i (180, 660) tills menyn visas. */
+  const hall = async (knapp: HTMLElement) => { await skicka(knapp, 'pointerdown', { clientX: 180, clientY: 660, pointerId: 1 }); await fram(350); };
+
+  it('Schema: veckans dagar med passen; pilarna byter vecka; ett pass visar lektionen och Klar går tillbaka till schemat', async () => {
+    visa();
+    expect(alla('[aria-label="Mobilmeny"] button').map((b) => b.textContent)).toEqual(['Översikt', 'Idag', 'Schema', 'Resultat']);
+    await tryck(nav('Schema'));
+    expect(nav('Schema').getAttribute('aria-current')).toBe('page');
+    expect(rubrik()).toBe('Vecka 49');
+    expect(alla('.mb-schemadag h2').map((h) => h.firstChild!.textContent!.trim())).toEqual(['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag']);
+    expect(q('.mb-schemadag.idag')!.getAttribute('aria-label')).toBe('Onsdag 2 december');
+    const onsdag = alla('.mb-schemadag')[2];
+    expect([...onsdag.querySelectorAll('.mb-schema-pass button')].map((b) => b.textContent)).toEqual(['08:25–09:158B Matematik3.2 Cirkelns area', '10:00–11:008A MatematikIngen planering']);
+    expect(alla('.mb-schemadag')[0].querySelector('button')!.className).toBe('varit');    // måndagen har varit
+    await tryck(q('button[aria-label="Nästa vecka"]'));
+    expect(rubrik()).toBe('Vecka 50');
+    await tryck(q('button[aria-label="Förra veckan"]'));
+    await tryck(q('button[aria-label="Förra veckan"]'));
+    expect(rubrik()).toBe('Vecka 48');
+    await tryck([...div.querySelectorAll('button')].find((b) => b.textContent === 'Den här veckan')!);
+    expect(rubrik()).toBe('Vecka 49');
+    await tryck(alla('.mb-schemadag')[2].querySelector('.mb-schema-pass button'));
+    expect(q('[role="dialog"] h1')!.textContent).toBe('8B Matematik');
+    await tryck([...div.querySelectorAll('button')].find((b) => b.textContent === 'Klar')!);
+    expect(q('[role="dialog"]')).toBeNull();
+    expect(rubrik()).toBe('Vecka 49');
+  });
+
+  it('håll Schema och dra: framåt = nästa vecka, uppåt = den här veckan, bakåt = förra veckan', async () => {
+    visa();
+    const knapp = nav('Schema');
+    await hall(knapp);
+    expect(vibrationer).toEqual([30]);
+    expect(alla('.mb-veckomeny button').map((b) => b.textContent)).toEqual(['←Förra v.48', '↑Denna v.49', '→Nästa v.50']);
+    expect(alla('.mb-veckomeny button').map((b) => b.getAttribute('aria-label'))).toEqual(['Förra veckan, vecka 48', 'Den här veckan, vecka 49', 'Nästa vecka, vecka 50']);
+    await skicka(knapp, 'pointermove', { clientX: 250, clientY: 655, pointerId: 1 });
+    await skicka(knapp, 'pointerup', { clientX: 250, clientY: 655, pointerId: 1 });
+    await skicka(knapp, 'click');
+    expect(q('.mb-veckomeny')).toBeNull();
+    expect(rubrik()).toBe('Vecka 50');
+    await hall(knapp);
+    await skicka(knapp, 'pointermove', { clientX: 120, clientY: 662, pointerId: 1 });
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    expect(rubrik()).toBe('Vecka 48');
+    await hall(knapp);
+    await skicka(knapp, 'pointermove', { clientX: 182, clientY: 590, pointerId: 1 });
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    expect(rubrik()).toBe('Vecka 49');
+    // ett kort tryck visar den här veckan
+    await tryck(q('button[aria-label="Nästa vecka"]'));
+    await skicka(knapp, 'pointerdown', { clientX: 180, clientY: 660, pointerId: 2 }); await fram(100);
+    await skicka(knapp, 'pointerup', { pointerId: 2 }); await skicka(knapp, 'click');
+    expect(rubrik()).toBe('Vecka 49');
+  });
+
+  it('släpps fingret utan svep står veckomenyn kvar: valen går att trycka på, och ett tryck utanför stänger', async () => {
+    visa();
+    const knapp = nav('Schema');
+    await hall(knapp);
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    expect(q('.mb-veckomeny')!.classList.contains('fast')).toBe(true);
+    expect(nav('Översikt').getAttribute('aria-current')).toBe('page');               // ingen flik byttes av hållet
+    await tryck(alla('.mb-veckomeny button')[0]);
+    expect(rubrik()).toBe('Vecka 48');
+    expect(q('.mb-veckomeny')).toBeNull();
+    await hall(knapp);
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    await skicka(q('[data-testid="navfang"]')!, 'pointerdown');
+    expect(q('.mb-veckomeny')).toBeNull();
+    expect(rubrik()).toBe('Vecka 48');
+  });
+
+  it('håll Resultat: klassens ämnen ovanför knappen — dra till ett ämne och släpp', async () => {
+    visa();
+    const knapp = nav('Resultat');
+    await hall(knapp);
+    const meny = q('[role="menu"][aria-label="Ämnen i 8B"]')!;
+    expect([...meny.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Biologi', 'Matematik']);
+    expect(meny.querySelector('.vald')!.textContent).toBe('Matematik');
+    const bio = meny.querySelector('[data-amne="biB"]') as HTMLElement;
+    (document as { elementFromPoint?: unknown }).elementFromPoint = () => bio;
+    await skicka(knapp, 'pointermove', { clientX: 300, clientY: 560, pointerId: 1 });
+    expect(bio.classList.contains('over')).toBe(true);
+    await skicka(knapp, 'pointerup', { clientX: 300, clientY: 560, pointerId: 1 }); await skicka(knapp, 'click');
+    expect(q('[role="menu"]')).toBeNull();
+    expect(nav('Resultat').getAttribute('aria-current')).toBe('page');
+    expect((q('select[aria-label="Ämne"]') as HTMLSelectElement).value).toBe('biB');
+  });
+
+  it('släpps fingret utanför ämnena står menyn kvar och ett ämne går att trycka på; ett kort tryck visar bara Resultat', async () => {
+    visa();
+    const knapp = nav('Resultat');
+    await hall(knapp);
+    (document as { elementFromPoint?: unknown }).elementFromPoint = () => document.body;
+    await skicka(knapp, 'pointermove', { clientX: 60, clientY: 300, pointerId: 1 });
+    await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
+    const meny = q('.mb-amnesmeny')!;
+    expect(meny.classList.contains('fast')).toBe(true);
+    await tryck(meny.querySelector('[data-amne="maB"]'));
+    expect((q('select[aria-label="Ämne"]') as HTMLSelectElement).value).toBe('maB');
+    await tryck(nav('Översikt'));
+    await tryck(nav('Resultat'));
+    expect(q('.mb-amnesmeny')).toBeNull();
+    expect(nav('Resultat').getAttribute('aria-current')).toBe('page');
+  });
+});
