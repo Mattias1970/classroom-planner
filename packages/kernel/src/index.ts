@@ -27,6 +27,7 @@ export * from './domain/provlappmatematik.js';
 export * from './domain/svarsform.js';
 export * from './domain/sparradefiler.js';
 export * from './domain/quizvakt.js';
+export * from './domain/korningar.js';
 export * from './domain/amnesnamn.js';
 export * from './domain/rapportlista.js';
 export * from './domain/resultatperiod.js';

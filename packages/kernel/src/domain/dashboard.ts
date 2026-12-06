@@ -161,16 +161,21 @@ function tillfalleIndexRaknad(rs: Resultat[]): { tillfallen: Array<{ nyckel: str
   const tillfallen: Array<{ nyckel: string; resultat: Resultat[] }> = [];
   const avResultat = new Map<string, string>();
   for (const [grund, lista] of perProv) {
-    const sorterad = [...lista].sort((a, b) => a.datum.localeCompare(b.datum));
-    let aktuell: { nyckel: string; resultat: Resultat[]; sista: string } | null = null;
-    for (const r of sorterad) {
-      // ny session om avståndet till förra sessionen är för stort ELLER eleven redan svarat i tillfället (omtag)
-      if (aktuell === null || dagDiff(aktuell.sista, r.datum) > HALVKLASS_FONSTER_DAGAR || aktuell.resultat.some((x) => x.elevId === r.elevId && x.datum !== r.datum)) {
-        aktuell = { nyckel: `${r.datum}|${grund}`, resultat: [], sista: r.datum };
+    // Del 309 · En körning (alla resultat samma dag) hålls ihop — den delas aldrig mellan två tillfällen
+    const perDag = new Map<string, Resultat[]>();
+    for (const r of [...lista].sort((a, b) => a.datum.localeCompare(b.datum))) perDag.set(r.datum, [...(perDag.get(r.datum) ?? []), r]);
+    let aktuell: { nyckel: string; resultat: Resultat[]; sista: string; elever: Set<string> } | null = null;
+    for (const [datum, dagens] of perDag) {
+      // ny session om avståndet till förra sessionen är för stort ELLER någon av dagens elever redan svarat i
+      // tillfället en annan dag (omtag, eller samma quiz kört igen — olika körningar)
+      const forra = aktuell;
+      if (forra === null || dagDiff(forra.sista, datum) > HALVKLASS_FONSTER_DAGAR || dagens.some((r) => forra.elever.has(r.elevId))) {
+        aktuell = { nyckel: `${datum}|${grund}`, resultat: [], sista: datum, elever: new Set() };
         tillfallen.push(aktuell);
       }
-      aktuell.resultat.push(r); aktuell.sista = r.datum;
-      avResultat.set(r.id, aktuell.nyckel);
+      const t = aktuell!;
+      for (const r of dagens) { t.resultat.push(r); t.elever.add(r.elevId); avResultat.set(r.id, t.nyckel); }
+      t.sista = datum;
     }
   }
   // Ordning som tidigare: datum, sedan provnamn, sedan källa

@@ -28,6 +28,7 @@ import {
   taBortAmne, taBortBok, taBortElev, taBortKlass, taBortLarare, taBortSkolar, taBortTjanst,
   tavelrubrik, uppdateraAmne, uppdateraElev, uppdateraSkolar,
   amnenUtanPlanering, amnesForkortning, amnesOversikt, amnetGallerKlass, amnetsKlassnamn, handelseGallerKlass, sattSamlasning, arStodAmne, aterstallPlanering, bokHarNivaer, importeraResultat,
+  importeraKorning, tidigareKorningar, KORNING_SKAL_TEXT, type TidigareKorning,
   arFilImporterad, arRatt, andraKalla, klassificeraSocrativeFil, registreraFil, trendkoll, aterkommandeFel, aterkommandeFelKlass,
   arFilSparrad, havSparr, klassForRapport, rapportForFil, rumInfo, LAGSTA_SVARSANDEL, rattaFacit, rosterUtanAndraKlasser, sparraFilnamn, svarsandelForRapport, type Svarsandel,
   delkapitelSegment, fragematris, filtreraFragor, jamforTillfalle, elevanalys, enkelRapport, studieguide, rapportOversikt, forklaring, niva, type ForklaringId,
@@ -6765,6 +6766,13 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
   });
   const saknasIKlassen = saknasPerKlass.flatMap((x) => x.saknas);
   const finnsIAndraKlasser = saknasPerKlass.flatMap((x) => x.iAndraKlasser);
+  // Del 309 · Underlaget för en fil, och quizets tidigare körningar i klassen (står kvar eller ersätts)
+  const underlagFor = (f: FilRad) => ({
+    klassId: f.klassId, amneId: f.amneId!, kalla: f.kalla!, prov: f.quiz, datum: f.datum, rum: f.rum, ...(f.tid !== null ? { tid: f.tid } : {}),
+    ...(f.typAndrad !== true ? { autoTyp: true } : {}), rader: f.rader,
+  });
+  const tidigareFor = (f: FilRad): TidigareKorning[] => (f.amneId === null || f.kalla === null ? []
+    : tidigareKorningar(s, underlagFor(f), f.filnamn).filter((k) => k.skal === 'olika-korningar' || k.skal === 'avbruten'));
   const importeraFiler = () => {
     let st = lasStruktur();
     const nyaElever: Array<{ klassNamn: string; namn: string[] }> = [];
@@ -6777,24 +6785,25 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
       }
     }
     let resultat = 0;
+    // Del 309: elever som nu har två körningar av samma quiz (olika dagar) — båda står kvar
+    let fleraKorningar = 0;
     const nyaVantande: VantandeImport[] = [];
     for (const f of importerbara) {
-      const underlag = {
-        klassId: f.klassId, amneId: f.amneId!, kalla: f.kalla!, prov: f.quiz, datum: f.datum, rum: f.rum, ...(f.tid !== null ? { tid: f.tid } : {}),
-        ...(f.typAndrad !== true ? { autoTyp: true } : {}), rader: f.rader,
-      };
-      const u = importeraResultat(st, underlag);
+      // Del 309: tidigare körningar av samma quiz som säkert är andra körningar står kvar (inte avbrutna quiz)
+      const u = importeraKorning(st, underlagFor(f), f.filnamn);
       resultat += u.traffar;
+      fleraKorningar += u.flera;
       const fil = { amneId: f.amneId!, filnamn: f.filnamn, importerad: new Date().toISOString(), kalla: f.kalla!, prov: f.quiz, datum: f.datum, rum: f.rum,
         ...(f.importeraTrotsFaSvar === true ? { behallTrotsFaSvar: true } : {}) };
       st = registreraFil(u.s, { ...fil, traffar: u.traffar });
-      if (u.fragor.length > 0) nyaVantande.push({ etikett: `${f.klassNamn} · ${f.amnesNamn} · ${f.quiz}`, underlag, fragor: u.fragor, fil });
+      if (u.fragor.length > 0) nyaVantande.push({ etikett: `${f.klassNamn} · ${f.amnesNamn} · ${f.quiz}`, underlag: u.underlag, fragor: u.fragor, fil });
     }
     const klar = st;
     const tillAndra = [...new Set(importerbara.filter((f) => f.klassId !== klass.id).map((f) => f.klassNamn))];
-    // Del 242: beskedet om filer som hörde till en annan klass ska stå kvar även när arkivbeskedet kommer efteråt
+    // Del 242: beskedet om filer som hörde till en annan klass ska stå kvar även när arkivbeskedet kommer efteråt (Del 309: och om körningarna)
     const tillAndraText = tillAndra.length > 0 ? ` · ${importerbara.filter((f) => f.klassId !== klass.id).length} hörde till ${tillAndra.join(' och ')} och importerades dit, inte till ${klass.namn}` : '';
-    kor(() => klar, `${importerbara.length} filer importerade (${resultat} resultat)${tillAndraText}${nyaElever.map((x) => ` · ${x.namn.length} elever tillagda i ${x.klassNamn} ur Socrative-rostern: ${x.namn.join(', ')}`).join('')}${nyaVantande.length > 0 ? ` · ${nyaVantande.reduce((a, v) => a + v.fragor.length, 0)} namn behöver ett svar` : ''}.`);
+    const fleraText = fleraKorningar > 0 ? ` · ${fleraKorningar} ${fleraKorningar === 1 ? 'elev har' : 'elever har'} nu mer än en körning av samma quiz på olika dagar – alla körningar står kvar` : '';
+    kor(() => klar, `${importerbara.length} filer importerade (${resultat} resultat)${tillAndraText}${fleraText}${nyaElever.map((x) => ` · ${x.namn.length} elever tillagda i ${x.klassNamn} ur Socrative-rostern: ${x.namn.join(', ')}`).join('')}${nyaVantande.length > 0 ? ` · ${nyaVantande.reduce((a, v) => a + v.fragor.length, 0)} namn behöver ett svar` : ''}.`);
     setFilRader([]);
     setVantande(nyaVantande);
     // Del 203: filerna läggs i resultatarkivet (datarepot) per ämne
@@ -6807,7 +6816,7 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
         if (ur.length > 0) await arkiveraFiler(aId, 'socrative', ur, true);
         if (egna.length > 0) text += uppladdningsText(await arkiveraFiler(aId, 'socrative', egna));
       }
-      if (text !== '') kor(() => lasStruktur(), `Importen klar${tillAndraText}.${text}`);
+      if (text !== '') kor(() => lasStruktur(), `Importen klar${tillAndraText}${fleraText}.${text}`);
     })();
   };
   // Del 203: filer hämtade från datarepot (Datarepo → Resultatarkiv) läggs fram för granskning här
@@ -6999,7 +7008,12 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
                   : f.redanInne ? <span className="muted">redan importerad</span>
                   : f.kalla === null || f.amneId === null ? <span className="st-krav ej">importeras ej</span>
                   : faSvar(f) && f.importeraTrotsFaSvar !== true ? <span className="st-krav ej">för få svar — väntar på ditt val</span>
-                  : <span className="st-krav ok">klar att importera{f.klassId !== klass.id ? ` till ${f.klassNamn}` : ''}</span>}</td>
+                  : <span className="st-krav ok">klar att importera{f.klassId !== klass.id ? ` till ${f.klassNamn}` : ''}</span>}
+                  {!f.sparrad && !f.redanInne && tidigareFor(f).map((k) => (
+                    <small key={k.datum + (k.amneId ?? '')} className="muted" title={`${k.elever} elever${k.andel !== null ? `, ${Math.round(k.andel * 100)} % av de möjliga svaren` : ''} – ${KORNING_SKAL_TEXT[k.skal]}`}>
+                      {' · '}{k.behalls ? `körd även ${kortDatum(k.datum)} – står kvar som egen körning` : `avbrutet quiz ${kortDatum(k.datum)} – ingen egen körning`}
+                    </small>
+                  ))}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -7124,10 +7138,16 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
           {visaProv !== '' && (
             <table className="tbl plan st-tabell">
               <thead><tr><th>Elev</th><th>Poäng</th><th>%</th><th>Bedömning</th></tr></thead>
-              <tbody>{provSammanstallning(s, klass.id, visaProv).map(({ elev, resultat }) => (
+              <tbody>{provSammanstallning(s, klass.id, visaProv).map(({ elev, resultat, tidigare }) => (
                 <tr key={elev.id}>
                   <td>{elev.namn}</td>
-                  <td>{resultat !== null ? `${resultat.poang}/${resultat.maxPoang}` : <span className="muted">saknas</span>}</td>
+                  <td>{resultat !== null ? `${resultat.poang}/${resultat.maxPoang}` : <span className="muted">saknas</span>}
+                    {/* Del 309: tidigare körningar av samma prov på andra dagar */}
+                    {resultat !== null && tidigare.length > 0 && (
+                      <small className="muted" title={tidigare.map((r) => `${kortDatum(r.datum)}: ${r.poang}/${r.maxPoang} (${resultatProcent(r) ?? '—'} %)`).join('\n')}>
+                        {' '}· senaste körningen {kortDatum(resultat.datum)}, {tidigare.length === 1 ? 'en tidigare' : `${tidigare.length} tidigare`}
+                      </small>
+                    )}</td>
                   <td>{resultat !== null ? `${resultatProcent(resultat) ?? '—'} %` : ''}</td>
                   <td>{resultat !== null && klaratKrav(resultat) !== null
                     ? <span className={`st-krav ${klaratKrav(resultat) === true ? 'ok' : 'ej'}`}>{resultat.kalla === 'magma' ? (niva('magma', resultat.maxPoang > 0 ? (resultat.poang / resultat.maxPoang) * 100 : null) ?? '—') : klaratKrav(resultat) === true ? 'Godkänt' : 'Ej godkänt'}</span>

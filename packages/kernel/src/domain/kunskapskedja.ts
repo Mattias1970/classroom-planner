@@ -185,18 +185,33 @@ function tillfallen(rs: readonly Resultat[], texter: Map<string, string>): Tillf
   const sorterade = [...rs].sort((a, b) => a.datum.localeCompare(b.datum) || (a.tid ?? '').localeCompare(b.tid ?? ''));
   const ut: Tillfalle[] = [];
   const oppna = new Map<string, Tillfalle>();
+  // Del 309 · En körning (samma förhör samma dag) hålls ihop och delas aldrig mellan två tillfällen
+  const grundFor = (r: Resultat) => `${r.kalla}|${r.amneId ?? ''}|${fragenyckel(r.prov)}`;
+  const korningar = new Map<string, Resultat[]>();
   for (const r of sorterade) {
-    const procent = resultatProcent(r);
-    if (procent === null) continue;
-    const grund = `${r.kalla}|${r.amneId ?? ''}|${fragenyckel(r.prov)}`;
+    if (resultatProcent(r) === null) continue;
+    const n = `${grundFor(r)}§${r.datum}`;
+    korningar.set(n, [...(korningar.get(n) ?? []), r]);
+  }
+  for (const dagens of korningar.values()) {
+    const r0 = dagens[0];
+    const grund = grundFor(r0);
     let t = oppna.get(grund);
-    const omtag = t !== undefined && t.elever.has(r.elevId);
-    if (t === undefined || omtag || dagar(t.datumTill, r.datum) > HALVKLASS_DAGAR) {
-      t = { nyckel: `${r.datum}|${r.tid ?? ''}|${grund}`, kalla: r.kalla, prov: r.prov, ...(r.amneId !== undefined ? { amneId: r.amneId } : {}), ...(r.rum !== undefined ? { rum: r.rum } : {}),
-        datum: r.datum, datumTill: r.datum, tid: r.tid ?? '', antalFragor: 0, elever: new Map(), begrepp: new Set(), snitt: 0 };
+    // omtag, eller samma quiz kört igen en annan dag: någon av dagens elever finns redan i tillfället
+    const omtag = t !== undefined && dagens.some((r) => t!.elever.has(r.elevId));
+    if (t === undefined || omtag || dagar(t.datumTill, r0.datum) > HALVKLASS_DAGAR) {
+      t = { nyckel: `${r0.datum}|${r0.tid ?? ''}|${grund}`, kalla: r0.kalla, prov: r0.prov, ...(r0.amneId !== undefined ? { amneId: r0.amneId } : {}), ...(r0.rum !== undefined ? { rum: r0.rum } : {}),
+        datum: r0.datum, datumTill: r0.datum, tid: r0.tid ?? '', antalFragor: 0, elever: new Map(), begrepp: new Set(), snitt: 0 };
       oppna.set(grund, t); ut.push(t);
     }
-    t.datumTill = r.datum;
+    t.datumTill = r0.datum;
+    for (const r of dagens) laggTill(t, r);
+  }
+  for (const t of ut) t.snitt = snitt([...t.elever.values()].map((e) => e.procent)) ?? 0;
+  return ut.sort(ordning);
+
+  function laggTill(t: Tillfalle, r: Resultat): void {
+    const procent = resultatProcent(r)!;
     const begrepp = new Map<string, { ratt: number; antal: number }>();
     for (const a of r.svar ?? []) {
       if (a.ratt === null) continue;
@@ -210,8 +225,6 @@ function tillfallen(rs: readonly Resultat[], texter: Map<string, string>): Tillf
     t.antalFragor = Math.max(t.antalFragor, r.svar?.length ?? 0);
     t.elever.set(r.elevId, { procent, resultat: r, begrepp });
   }
-  for (const t of ut) t.snitt = snitt([...t.elever.values()].map((e) => e.procent)) ?? 0;
-  return ut.sort(ordning);
 }
 
 /** Andel rätt (0–100) på en uppsättning begrepp, eller null om eleven inte hade något av dem. */

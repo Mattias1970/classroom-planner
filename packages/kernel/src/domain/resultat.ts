@@ -100,6 +100,13 @@ export interface ImportUnderlag {
   /** Del 181: lärarens svar på frågorna från en tidigare import av samma rader. */
   beslut?: ImportBeslut;
   provNyckel?: string;
+  /**
+   * Del 309 · Dagar med en tidigare körning av samma quiz som står kvar när den nya importeras — olika körningar,
+   * inte en omkörning eller en rättad fil. Sätts av `importeraKorning` (korningar.ts), som bara tar med körningar
+   * den är säker på: annan dag, en annan fil och minst 30 % av elevernas möjliga svar (inte ett avbrutet quiz).
+   * Samma dag som den nya körningen ersätts alltid.
+   */
+  behallKorningar?: string[];
   rader: ImportRad[];
 }
 
@@ -313,8 +320,10 @@ export function matchaElevKandidater(s: Struktur, klassId: string, namn: string,
 /**
  * Importerar en resultatomgång. Matchade rader blir Resultat på strukturen;
  * en ny import av samma (elev, källa, prov) ERSÄTTER det gamla resultatet
- * (omkörningar och rättade filer skriver inte dubbletter). Omatchade namn
- * returneras för manuell hantering — de tystas aldrig bort.
+ * (omkörningar och rättade filer skriver inte dubbletter). Undantag: dagarna i
+ * `behallKorningar` (Del 309 · olika körningar på olika dagar) och lärarens
+ * 'behall-bada' (Del 181). Omatchade namn returneras för manuell hantering —
+ * de tystas aldrig bort.
  */
 export function importeraResultat(s: Struktur, u: ImportUnderlag): ImportUtfall {
   if (!s.klasser.some((k) => k.id === u.klassId)) throw new Error('Okänd klass.');
@@ -363,6 +372,8 @@ export function importeraResultat(s: Struktur, u: ImportUnderlag): ImportUtfall 
   }
   const nyckel = (r: Resultat) => `${r.elevId}|${r.kalla}|${r.prov}`;
   const ersatta = new Set(nya.filter((r) => !behallBada.has(r.elevId)).map(nyckel));
+  // Del 309: tidigare körningar på andra dagar som står kvar — samma dag som den nya ersätts alltid
+  const behallDagar = new Set((u.behallKorningar ?? []).filter((d) => d !== u.datum));
   if (u.kalla === 'magma') {
     // Del 176: två Magma-diagnoser med samma namn kombineras — per elev räknas det senaste försöket,
     // om det inte har mycket färre gjorda uppgifter än det tidigare (då behålls det tidigare)
@@ -371,7 +382,7 @@ export function importeraResultat(s: Struktur, u: ImportUnderlag): ImportUtfall 
     const kvar = (s.resultat ?? []).filter((r) => !ersatta.has(nyckel(r)));
     return { s: { ...s, resultat: [...kvar, ...valda] }, traffar: nya.length, omatchade, fragor };
   }
-  const kvar = (s.resultat ?? []).filter((r) => !ersatta.has(nyckel(r)));
+  const kvar = (s.resultat ?? []).filter((r) => !ersatta.has(nyckel(r)) || behallDagar.has(r.datum));
   return { s: { ...s, resultat: [...kvar, ...nya] }, traffar: nya.length, omatchade, fragor };
 }
 
@@ -382,15 +393,26 @@ export function resultatForElev(s: Struktur, elevId: string): Resultat[] {
     .sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov));
 }
 
-export interface ProvRad { elev: Elev; resultat: Resultat | null; }
+export interface ProvRad {
+  elev: Elev;
+  /** Den senaste körningen (null = saknar resultat). */
+  resultat: Resultat | null;
+  /** Del 309 · Elevens tidigare körningar av samma prov på andra dagar, senaste först. */
+  tidigare: Resultat[];
+}
 
-/** Klassens sammanställning för ett prov: en rad per elev (null = saknar resultat). */
+/** Klassens sammanställning för ett prov: en rad per elev med den senaste körningen (null = saknar resultat). */
 export function provSammanstallning(s: Struktur, klassId: string, prov: string): ProvRad[] {
-  const perElev = new Map((s.resultat ?? []).filter((r) => r.prov === prov).map((r) => [r.elevId, r]));
+  const perElev = new Map<string, Resultat[]>();
+  for (const r of s.resultat ?? []) if (r.prov === prov) perElev.set(r.elevId, [...(perElev.get(r.elevId) ?? []), r]);
+  const senastForst = (a: Resultat, b: Resultat) => b.datum.localeCompare(a.datum) || (b.tid ?? '').localeCompare(a.tid ?? '');
   return s.elever
     .filter((e) => e.klassId === klassId)
     .sort((a, b) => a.namn.localeCompare(b.namn, 'sv'))
-    .map((elev) => ({ elev, resultat: perElev.get(elev.id) ?? null }));
+    .map((elev) => {
+      const [senaste, ...tidigare] = [...(perElev.get(elev.id) ?? [])].sort(senastForst);
+      return { elev, resultat: senaste ?? null, tidigare };
+    });
 }
 
 /** Alla provnamn som förekommer för en klass, i bokstavsordning per källa. */
