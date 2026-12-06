@@ -4,6 +4,7 @@
  * eller sparas. Första gången frågar webbläsaren om lov att använda kameran.
  */
 import { MOBIL_BLINK } from '@planner/kernel';
+import { androidBro } from './android.js';
 
 export type Lampresultat = 'ok' | 'saknas' | 'nekad';
 type MedLampa = MediaTrackCapabilities & { torch?: boolean };
@@ -16,6 +17,11 @@ let pagar = false;
  * användas. Två blinkningar samtidigt körs aldrig — den andra väntar inte utan avstår.
  */
 export async function blinkaLampa(antal: number = MOBIL_BLINK.antal): Promise<Lampresultat> {
+  // Del 297 · I Android-appen tänds lampan direkt av appen — webbvyn får inte använda kameran
+  const bro = androidBro();
+  if (bro !== null && typeof bro.lampa === 'function') {
+    try { return bro.lampa(antal) ? 'ok' : 'saknas'; } catch { return 'saknas'; }
+  }
   if (typeof navigator === 'undefined' || navigator.mediaDevices === undefined || typeof navigator.mediaDevices.getUserMedia !== 'function') return 'saknas';
   if (pagar) return 'ok';
   pagar = true;

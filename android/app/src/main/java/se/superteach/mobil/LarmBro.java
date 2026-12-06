@@ -21,7 +21,19 @@ final class LarmBro {
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 4;
+        return 5;
+    }
+
+    /**
+     * Del 297 · Blinkar med lampan `antal` gånger (högst sex) — direkt, utan kameran, som larmet gör. Svarar falskt
+     * när telefonen saknar lampa. Blinkningen sker på en egen tråd, så svaret kommer direkt.
+     */
+    @JavascriptInterface
+    public boolean lampa(int antal) {
+        if (LarmMottagare.lampan(c) == null) return false;
+        final int n = Math.max(1, Math.min(6, antal));
+        new Thread(() -> LarmMottagare.blinka(c, n)).start();
+        return true;
     }
 
     /** Del 296 · Knappen Sök efter uppdatering i webbappen: söker direkt och säger vad som hände. */

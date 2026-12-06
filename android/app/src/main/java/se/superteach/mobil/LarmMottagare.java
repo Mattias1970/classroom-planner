@@ -17,8 +17,18 @@ import android.os.Vibrator;
  * när telefonen är låst eller vilar — öppnas appen ovanpå låsskärmen med lektionen. Lampan blinkar om det är valt.
  */
 public class LarmMottagare extends BroadcastReceiver {
-    private static final long[] START = { 0, 400, 200, 400 };
-    private static final long[] SLUTAR = { 0, 200, 120, 200, 120, 200 };
+    /**
+     * Del 297 · Vibrationsmönstren (paus, vibrera, paus, vibrera …) — samma som webbappens MOBIL_VIBRATION.
+     * Larmet före slut har fler korta stötar än larmet före start.
+     */
+    static long[] monster(String vibration, boolean slut) {
+        switch (vibration == null ? "normal" : vibration) {
+            case "av": return null;
+            case "kort": return slut ? new long[] { 0, 120, 100, 120 } : new long[] { 0, 200 };
+            case "lang": return slut ? new long[] { 0, 400, 200, 400, 200, 400, 200, 400 } : new long[] { 0, 800, 300, 800, 300, 800 };
+            default: return slut ? new long[] { 0, 200, 120, 200, 120, 200 } : new long[] { 0, 400, 200, 400 };
+        }
+    }
 
     @Override
     public void onReceive(Context c, Intent intent) {
@@ -28,6 +38,7 @@ public class LarmMottagare extends BroadcastReceiver {
         String text = intent.getStringExtra(Larm.TEXT);
         boolean slut = intent.getBooleanExtra(Larm.SLUT, false);
         boolean blink = intent.getBooleanExtra(Larm.BLINK, false);
+        long[] vibration = monster(intent.getStringExtra(Larm.VIBRATION), slut);
 
         Larm.skapaKanal(c);
         Larm.minns(c, nyckel);
@@ -61,9 +72,9 @@ public class LarmMottagare extends BroadcastReceiver {
 
         try {
             Vibrator v = c.getSystemService(Vibrator.class);
-            if (v != null && v.hasVibrator()) {
+            if (v != null && v.hasVibrator() && vibration != null) {
                 AudioAttributes somAlarm = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
-                v.vibrate(VibrationEffect.createWaveform(slut ? SLUTAR : START, -1), somAlarm);
+                v.vibrate(VibrationEffect.createWaveform(vibration, -1), somAlarm);
             }
         } catch (Exception e) {
             // vibration saknas
@@ -74,7 +85,7 @@ public class LarmMottagare extends BroadcastReceiver {
             final Context app = c.getApplicationContext();
             new Thread(() -> {
                 try {
-                    blinka(app);
+                    blinka(app, 6);
                 } finally {
                     vantar.finish();
                 }
@@ -82,23 +93,30 @@ public class LarmMottagare extends BroadcastReceiver {
         }
     }
 
-    /** Sex blinkar med kamerans lampa. Kräver ingen kamerabehörighet. */
-    private static void blinka(Context c) {
+    /** Den bakre kamerans lampa, eller null när telefonen saknar en. Kräver ingen kamerabehörighet. */
+    static String lampan(Context c) {
         try {
             CameraManager kameror = c.getSystemService(CameraManager.class);
-            if (kameror == null) return;
-            String lampa = null;
+            if (kameror == null) return null;
             for (String id : kameror.getCameraIdList()) {
                 CameraCharacteristics egenskaper = kameror.getCameraCharacteristics(id);
                 Boolean harLampa = egenskaper.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
                 Integer riktning = egenskaper.get(CameraCharacteristics.LENS_FACING);
-                if (Boolean.TRUE.equals(harLampa) && riktning != null && riktning == CameraCharacteristics.LENS_FACING_BACK) {
-                    lampa = id;
-                    break;
-                }
+                if (Boolean.TRUE.equals(harLampa) && riktning != null && riktning == CameraCharacteristics.LENS_FACING_BACK) return id;
             }
-            if (lampa == null) return;
-            for (int i = 0; i < 6; i++) {
+        } catch (Exception e) {
+            // kameran går inte att fråga
+        }
+        return null;
+    }
+
+    /** Blinkar `antal` gånger med lampan: en kvarts sekund tänd, en kvarts sekund släckt. Körs på den tråd som anropar. */
+    static void blinka(Context c, int antal) {
+        try {
+            CameraManager kameror = c.getSystemService(CameraManager.class);
+            String lampa = lampan(c);
+            if (kameror == null || lampa == null) return;
+            for (int i = 0; i < antal; i++) {
                 kameror.setTorchMode(lampa, true);
                 Thread.sleep(250);
                 kameror.setTorchMode(lampa, false);

@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser,
   type MobilGruppTrend, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning } from '../store.js';
@@ -42,7 +42,6 @@ const kortDag = (datum: string) => { const d = new Date(`${datum}T12:00:00`); re
 const vibrera = (monster: number[]): boolean => {
   try { return typeof navigator.vibrate === 'function' && navigator.vibrate(monster); } catch { return false; }
 };
-const VIBRATION = { start: [400, 200, 400], slut: [200, 120, 200, 120, 200] };
 
 function Brytare({ pa, etikett, hjalp, onByte }: { pa: boolean; etikett: string; hjalp: string; onByte: (v: boolean) => void }) {
   return (
@@ -327,7 +326,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     visade.current.nycklar = [...visade.current.nycklar, l.nyckel];
     sparaInstallning('cp.mobil.visade', visade.current);
     // I Android-appen har telefonens eget alarm redan vibrerat och blinkat (Del 290)
-    if (bro === null) { vibrera(VIBRATION[l.typ]); ljus(inst); }
+    if (bro === null) { if (inst.vibration !== 'av') vibrera(MOBIL_VIBRATION[inst.vibration][l.typ]); ljus(inst); }
     const p = pass.find((x) => x.nyckel === l.passNyckel);
     if (p !== undefined) setVisning({ pass: p, typ: l.typ, forhand: false });
   }, [larm, nu.datum, nu.tid]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -335,7 +334,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   // Del 290 · Android-appen: larmen för de närmaste dagarna ställs i telefonen, så att de går också när den är låst
   useEffect(() => {
     if (bro === null || skolarId === '') return;
-    try { bro.sattLarm(larmTillAndroid(mobilLarmSchema(s, skolarId, nu.datum, inst), inst.blinkLampa)); } catch { /* bron svarar inte */ }
+    try { bro.sattLarm(larmTillAndroid(mobilLarmSchema(s, skolarId, nu.datum, inst), inst.blinkLampa, inst.vibration)); } catch { /* bron svarar inte */ }
   }, [bro, s, skolarId, nu.datum, inst]);
   // … och när ett alarm har gått och appen öppnas visas lektionen
   const larmRef = useRef(larm); larmRef.current = larm;
@@ -375,7 +374,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
 
   const testaLarm = useCallback(() => {
     const p = nasta ?? nastaSenare ?? pass[0];
-    const vibrerade = vibrera(VIBRATION.start);
+    const vibrerade = inst.vibration === 'av' || vibrera(MOBIL_VIBRATION[inst.vibration].start);
     ljus(inst);
     setBesked(vibrerade ? '' : 'Den här webbläsaren vibrerade inte — larmet visas ändå på skärmen.');
     if (p === undefined) { setBesked(`Schemat har inga kommande pass att visa.${vibrerade ? '' : ' Webbläsaren vibrerade inte.'}`); return; }
@@ -419,7 +418,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
     void blinkaLampa(2).then((r) => {
       if (r === 'ok') { setBesked(''); return; }
       setInst({ blinkLampa: false });
-      setBesked(r === 'nekad' ? 'Lampan nås genom kameran, och webbläsaren fick inte använda den. Tillåt kameran för sidan och slå på reglaget igen.' : 'Den här webbläsaren når inte telefonens lampa. Skärmen kan blinka i stället.');
+      setBesked(r === 'nekad' ? 'Lampan nås genom kameran, och webbläsaren fick inte använda den. Tillåt kameran för sidan och slå på reglaget igen.'
+        : bro !== null ? 'Telefonen har ingen lampa som appen kan tända. Skärmen kan blinka i stället.' : 'Den här webbläsaren når inte telefonens lampa. Skärmen kan blinka i stället.');
     });
   };
 
@@ -510,10 +510,18 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               )}
             <div className="mb-rad"><span>Före start</span><Minuter varde={inst.minStart} etikett="minuter före start" onByte={(v) => setInst({ minStart: v })} /><Brytare pa={inst.start} etikett="Larm före lektionens start" hjalp="Vibrera och visa lektionen före passets start" onByte={(v) => setInst({ start: v })} /></div>
             <div className="mb-rad"><span>Före slut</span><Minuter varde={inst.minSlut} etikett="minuter före slut" onByte={(v) => setInst({ minSlut: v })} /><Brytare pa={inst.slut} etikett="Larm före lektionens slut" hjalp="Vibrera och visa det som är kvar före passets slut" onByte={(v) => setInst({ slut: v })} /></div>
+            <div className="mb-rad mb-rad-val"><span>Vibration vid larm</span>
+              <span className="mb-segment" role="radiogroup" aria-label="Vibration vid larm">
+                {MOBIL_VIBRATIONER.map((v) => (
+                  <button key={v} type="button" role="radio" aria-checked={inst.vibration === v} title={v === 'av' ? 'Larmet vibrerar inte — det visas och blinkar som du har valt' : `${MOBIL_VIBRATION_NAMN[v]} vibration — telefonen vibrerar en gång som prov`}
+                    onClick={() => { setInst({ vibration: v }); if (v !== 'av') vibrera(MOBIL_VIBRATION[v].start); }}>{MOBIL_VIBRATION_NAMN[v]}</button>
+                ))}
+              </span>
+            </div>
             <div className="mb-rad"><span>Visa tavlan (BAM) vid larm</span><Brytare pa={inst.visaTavla} etikett="Visa tavlan vid larm" hjalp="Visa lektionens delar med klockslag när larmet går" onByte={(v) => setInst({ visaTavla: v })} /></div>
             <div className="mb-rad"><span>Visa initialer på startstöd</span><Brytare pa={inst.visaNamn} etikett="Visa initialer på startstöd" hjalp="På: elevernas initialer visas, och namnet när du håller fingret på dem. Av: bara antalet elever visas" onByte={(v) => setInst({ visaNamn: v })} /></div>
             <div className="mb-rad"><span>Blinka med skärmen vid larm</span><Brytare pa={inst.blinkSkarm} etikett="Blinka med skärmen vid larm" hjalp="Skärmen blinkar ljust sex gånger när larmet går — två blinkningar i sekunden" onByte={(v) => { setInst({ blinkSkarm: v }); if (v) setBlink((n) => n + 1); }} /></div>
-            <div className="mb-rad"><span>Blinka med lampan vid larm</span><Brytare pa={inst.blinkLampa} etikett="Blinka med lampan vid larm" hjalp="Telefonens lampa blinkar sex gånger när larmet går. Lampan nås genom kameran — webbläsaren frågar om lov första gången, och ingen bild tas" onByte={bytLampa} /></div>
+            <div className="mb-rad"><span>Blinka med lampan vid larm</span><Brytare pa={inst.blinkLampa} etikett="Blinka med lampan vid larm" hjalp={bro !== null ? 'Telefonens lampa blinkar sex gånger när larmet går — också när telefonen är låst. Den blinkar två gånger som prov när du slår på reglaget' : 'Telefonens lampa blinkar sex gånger när larmet går. Lampan nås genom kameran — webbläsaren frågar om lov första gången, och ingen bild tas'} onByte={bytLampa} /></div>
             <div className="mb-rad"><span>Skärmen tänd när appen är öppen</span><Brytare pa={inst.vaken} etikett="Skärmen tänd när appen är öppen" hjalp="Håller skärmen tänd så att larmen kan gå — drar mer batteri" onByte={(v) => setInst({ vaken: v })} /></div>
             <p className="mb-mut" aria-label="Skärmens status">{vakenStatus === 'pa' ? 'Skärmen hålls tänd.' : vakenStatus === 'saknas' ? 'Den här webbläsaren kan inte hålla skärmen tänd.' : inst.vaken ? 'Skärmen hålls tänd när appen syns.' : 'Skärmen släcks som vanligt — då går inga larm.'}</p>
             <button type="button" className="mb-knapp sek" title="Vibrera och visa larmet för nästa pass, för att prova" onClick={testaLarm}>Testa larmet</button>

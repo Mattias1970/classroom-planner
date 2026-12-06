@@ -24,6 +24,8 @@ final class Larm {
     static final String TEXT = "text";
     static final String BLINK = "blink";
     static final String SLUT = "slut";
+    /** Del 297 · Vibrationen vid larm: "av", "kort", "normal" eller "lang". */
+    static final String VIBRATION = "vibration";
     /** Så många larm ställs som mest (ungefär en veckas lektioner). */
     static final int MAX = 60;
     /** Så länge efter att ett larm gick som webbappen fortfarande visar lektionen när den öppnas. */
@@ -50,6 +52,7 @@ final class Larm {
             i.putExtra(TEXT, larm.optString(TEXT, ""));
             i.putExtra(BLINK, larm.optBoolean(BLINK, false));
             i.putExtra(SLUT, "slut".equals(larm.optString("typ", "start")));
+            i.putExtra(VIBRATION, larm.optString(VIBRATION, "normal"));
         }
         return PendingIntent.getBroadcast(c, plats, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

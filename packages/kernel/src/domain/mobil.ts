@@ -35,8 +35,21 @@ export interface MobilInstallningar {
   blinkSkarm: boolean;
   /** Del 282 · Blinka med telefonens lampa (kameralampan) när larmet går. */
   blinkLampa: boolean;
+  /** Del 297 · Hur telefonen vibrerar när larmet går. */
+  vibration: MobilVibration;
 }
-export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false };
+/** Del 297 · Vibrationen vid larm: av, kort, normal eller lång. */
+export type MobilVibration = 'av' | 'kort' | 'normal' | 'lang';
+export const MOBIL_VIBRATIONER: MobilVibration[] = ['av', 'kort', 'normal', 'lang'];
+export const MOBIL_VIBRATION_NAMN: Record<MobilVibration, string> = { av: 'Av', kort: 'Kort', normal: 'Normal', lang: 'Lång' };
+/** Mönstren i millisekunder (vibrera, paus, vibrera …). Larmet före slut har fler korta stötar än larmet före start. */
+export const MOBIL_VIBRATION: Record<MobilVibration, { start: number[]; slut: number[] }> = {
+  av: { start: [], slut: [] },
+  kort: { start: [200], slut: [120, 100, 120] },
+  normal: { start: [400, 200, 400], slut: [200, 120, 200, 120, 200] },
+  lang: { start: [800, 300, 800, 300, 800], slut: [400, 200, 400, 200, 400, 200, 400] },
+};
+export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false, vibration: 'normal' };
 /** Del 282 · Ljusblinkningen: sex blinkningar, två i sekunden — under gränsen tre i sekunden för blinkande ljus (WCAG 2.3.1). */
 export const MOBIL_BLINK = { antal: 6, pa: 250, av: 250 } as const;
 export const MOBIL_MIN_MINUTER = 1;
@@ -47,7 +60,7 @@ export function mobilInstallningar(v: unknown): MobilInstallningar {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<Record<keyof MobilInstallningar, unknown>>;
   const bool = (k: keyof MobilInstallningar) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (MOBIL_STANDARD[k] as boolean));
   const min = (k: 'minStart' | 'minSlut') => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.max(MOBIL_MIN_MINUTER, Math.min(MOBIL_MAX_MINUTER, Math.round(o[k] as number))) : MOBIL_STANDARD[k]);
-  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken'), blinkSkarm: bool('blinkSkarm'), blinkLampa: bool('blinkLampa') };
+  return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken'), blinkSkarm: bool('blinkSkarm'), blinkLampa: bool('blinkLampa'), vibration: MOBIL_VIBRATIONER.includes(o.vibration as MobilVibration) ? (o.vibration as MobilVibration) : MOBIL_STANDARD.vibration };
 }
 
 // ── Dagens pass ──────────────────────────────────────────────────────────────────────────────────────────

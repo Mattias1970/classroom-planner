@@ -243,3 +243,9 @@
 .mb-kapitelval { display: flex; gap: 6px; margin: 0 0 12px; }
 .mb-kapitelval button { flex: 1 1 0; min-height: 40px; border: 1px solid var(--mb-ram); border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .mb-kapitelval button[aria-checked="true"] { background: var(--mb-marin); border-color: var(--mb-marin); color: #fff; }
+/* Del 297 · Vibrationen vid larm: fyra val på en rad */
+.mb-rad-val { flex-wrap: wrap; }
+.mb-segment { display: inline-flex; border: 1px solid var(--mb-ram); border-radius: 10px; overflow: hidden; }
+.mb-segment button { min-width: 52px; min-height: 40px; padding: 0 8px; border: 0; border-left: 1px solid var(--mb-ram); background: var(--mb-yta); color: var(--mb-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.mb-segment button:first-child { border-left: 0; }
+.mb-segment button[aria-checked="true"] { background: var(--mb-marin); color: #fff; }

@@ -57,7 +57,7 @@ describe('Del 290 · larmen som lämnas till telefonen', () => {
       ['start', new Date(`${ONS}T08:20:00`).getTime(), '8B Matematik börjar 08:25', true],
       ['slut', new Date(`${ONS}T09:10:00`).getTime(), '8B Matematik slutar 09:15', true],
     ]);
-    expect(Object.keys(json[0]).sort()).toEqual(['blink', 'nyckel', 'rubrik', 'text', 'tid', 'typ']);
+    expect(Object.keys(json[0]).sort()).toEqual(['blink', 'nyckel', 'rubrik', 'text', 'tid', 'typ', 'vibration']);   // Del 297: vibrationen
   });
 
   it('bron finns bara i Android-appen, och det som saknas sägs i ord', () => {

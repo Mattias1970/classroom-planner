@@ -4,7 +4,7 @@
  * I en vanlig webbläsare finns ingen bro, och appen larmar som förut (bara medan den är öppen).
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { MobilLarmPost } from '@planner/kernel';
+import type { MobilLarmPost, MobilVibration } from '@planner/kernel';
 
 export interface AndroidBro {
   version(): number;
@@ -26,6 +26,8 @@ export interface AndroidBro {
   tillatVridning?(pa: boolean): void;
   /** Del 296 · Söker efter en ny version av appen direkt (knappen i Översikt). */
   sokUppdatering?(): void;
+  /** Del 297 · Blinkar med telefonens lampa `antal` gånger (direkt, utan kameran). Falskt = telefonen har ingen lampa. */
+  lampa?(antal: number): boolean;
 }
 
 export function androidBro(): AndroidBro | null {
@@ -33,9 +35,9 @@ export function androidBro(): AndroidBro | null {
   return b !== undefined && b !== null && typeof b.sattLarm === 'function' && typeof b.hamtaLarm === 'function' ? b : null;
 }
 
-/** Larmlistan som Android-appen tar emot: klockslaget som millisekunder i telefonens lokala tid. */
-export function larmTillAndroid(poster: readonly MobilLarmPost[], blink: boolean): string {
-  return JSON.stringify(poster.map((p) => ({ nyckel: p.nyckel, typ: p.typ, tid: new Date(`${p.datum}T${p.tid}:00`).getTime(), rubrik: p.rubrik, text: p.text, blink })));
+/** Larmlistan som Android-appen tar emot: klockslaget som millisekunder i telefonens lokala tid. Del 297: och vibrationen. */
+export function larmTillAndroid(poster: readonly MobilLarmPost[], blink: boolean, vibration: MobilVibration = 'normal'): string {
+  return JSON.stringify(poster.map((p) => ({ nyckel: p.nyckel, typ: p.typ, tid: new Date(`${p.datum}T${p.tid}:00`).getTime(), rubrik: p.rubrik, text: p.text, blink, vibration })));
 }
 
 const SAKNAS: Record<string, string> = {
