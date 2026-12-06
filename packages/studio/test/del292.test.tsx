@@ -125,8 +125,9 @@ describe('Del 292 · låset', () => {
     const larm = q('[role="dialog"][aria-label="Lektionen börjar snart"]')!;
     expect(larm.textContent).toContain('8B Matematik');
     expect(fragor).toBe(0);                                                     // lektionen visas direkt — ingen fråga i vägen
-    const elev = larm.querySelector('[aria-label="Extra startstöd"] button') as HTMLElement;
-    expect(elev.textContent).toBe('OA');
+    // Del 300 · under lektionstid står stödet under Support (blå stjärna = Riskzon)
+    const elev = larm.querySelector('[aria-label="Support"] button') as HTMLElement;
+    expect(elev.firstChild!.textContent).toBe('OA');
     expect(elev.title).toBe('Lås upp appen för att se namnet');
     await skicka(elev, 'pointerdown'); await fram(400);
     expect(q('.mb-namnbubbla')).toBeNull();                                     // namnet visas inte i en låst app

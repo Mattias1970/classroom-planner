@@ -175,15 +175,18 @@ describe('Del 294 · i mobilen', () => {
     visa(s, '08:21');
     const larm = q('[role="dialog"][aria-label="Lektionen börjar snart"]')!;
     const delar = [...larm.querySelectorAll('section')].map((x) => x.getAttribute('aria-label'));
-    expect(delar.slice(0, 3)).toEqual(['Skriv på tavlan', 'Stöd i studion', 'Anpassningar']);
-    expect(delar.indexOf('Anpassningar')).toBeLessThan(delar.indexOf('Grupperna') === -1 ? 99 : delar.indexOf('Grupperna'));
-    expect(delar.indexOf('Anpassningar')).toBeLessThan(delar.indexOf('Extra startstöd'));
+    // Del 300 · larmet går under lektionstid: anpassningarna och startstödet står under Support
+    expect(delar.slice(0, 3)).toEqual(['Skriv på tavlan', 'Stöd i studion', 'Support']);
+    expect(delar.indexOf('Support')).toBeLessThan(delar.indexOf('Grupperna') === -1 ? 99 : delar.indexOf('Grupperna'));
+    expect(delar).not.toContain('Anpassningar');
+    expect(delar).not.toContain('Extra startstöd');
     const studio = larm.querySelector('[aria-label="Stöd i studion"]')!;
     expect(studio.textContent).toContain('08:30–09:00');
     expect([...studio.querySelectorAll('.mb-initial')].map((b) => b.textContent)).toEqual(['OA', 'PP']);
-    const anp = larm.querySelector('[aria-label="Anpassningar"]')!;
-    expect([...anp.querySelectorAll('.mb-anp-lista > li')].map((li) => [li.querySelector('.mb-initial')!.textContent, li.querySelector('span')!.textContent])).toEqual([['AB', 'Får uppgifterna upplästa']]);
-    expect(anp.textContent).not.toContain('Anna');
+    const support = larm.querySelector('[aria-label="Support"]')!;
+    expect([...support.querySelectorAll('.mb-initial')].map((b) => b.firstChild!.textContent)).toContain('AB');
+    expect(support.textContent).not.toContain('Anna');
+    expect(support.textContent).not.toContain('Får uppgifterna upplästa');
   });
 
   it('utan anpassningar på passet finns inget tomt kort', () => {

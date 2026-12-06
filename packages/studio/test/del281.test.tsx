@@ -121,8 +121,12 @@ describe('Del 281 · larmet går av sig självt', () => {
     const grupper = larm.querySelector('[aria-label="Grupperna"]')!;
     expect(grupper.textContent).toContain('KlassenETT 1–12 · TVÅ 13–24 · TRE 25–30');
     expect(grupper.textContent).toContain('Grupp 1 · 2 eleverETT 1–12Extra: TVÅ 13–24 · TRE 25–30');
-    // Del 283: initialerna visas först — namnet när fingret hålls på dem
-    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i MatematikOAHåll fingret på initialerna — namnet visas nedanför fingret.');
+    // Del 283: initialerna visas först. Del 300: larmet går under lektionstid — stödet står under Support, utan att det syns vad det gäller
+    expect(larm.querySelector('[aria-label="Extra startstöd"]')).toBeNull();
+    const support = larm.querySelector('[aria-label="Support"]')!;
+    expect(support.querySelector('h2')!.textContent).toBe('Support');
+    expect([...support.querySelectorAll('.mb-initial')].map((b) => b.firstChild!.textContent)).toContain('OA');
+    expect(larm.textContent).not.toContain('Riskzon i Matematik');
     // Klar → dagens pass; larmet går inte en gång till
     await tryck(knapp('Klar'));
     expect(q('[role="dialog"]')).toBeNull();
@@ -156,7 +160,9 @@ describe('Del 281 · larmet går av sig självt', () => {
     await tryck(nav('Idag'));
     await tryck(q('[aria-label="08:25–09:15 8B Matematik"]'));
     const larm = q('[role="dialog"]')!;
-    expect(larm.querySelector('[aria-label="Extra startstöd"]')!.textContent).toBe('Ge extra startstödRiskzon i Matematik1 elev · initialerna är dolda');
+    // Del 300 · under lektionstid: Support — startstödet (Omar) och Grupp 1 (Omar och Ted) är två elever
+    expect(larm.querySelector('[aria-label="Support"]')!.textContent).toBe('Support2 elever · initialerna är dolda');
+    expect(larm.textContent).not.toContain('Riskzon i Matematik');
     expect(larm.querySelector('[aria-label="Skriv på tavlan"]')).toBeNull();
     expect(larm.textContent).not.toContain('Omar');
   });

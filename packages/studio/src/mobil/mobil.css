@@ -276,3 +276,19 @@
 .mb-kluster-lista li { display: flex; align-items: center; gap: 10px; }
 .mb-kluster-initial { min-width: 44px; justify-content: center; }
 .mb-kluster-namn { font-weight: 700; min-width: 0; }
+
+/* Del 300 · Support under lektionstid: stjärnor vid initialerna och bubblan med förnamnet och stödet */
+.mb-initial { position: relative; }
+.mb-stjarnor { position: absolute; top: -7px; right: -5px; display: inline-flex; gap: 0; line-height: 1; pointer-events: none; }
+.mb-stjarna { font-size: 15px; line-height: 1; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+.mb-stjarna.bla { color: #1F5EFF; }
+.mb-stjarna.gron { color: #1E8E3E; }
+.mb-support .mb-initialer { margin-top: 10px; }
+.mb-namnbubbla.stod { display: flex; flex-direction: column; gap: 4px; white-space: normal; max-width: min(320px, calc(100vw - 16px)); font-size: 15px; font-weight: 500; }
+.mb-namnbubbla.stod b { font-size: 19px; font-weight: 700; }
+.mb-stjarninfo { display: block; margin-top: 10px; color: var(--mb-mut); font-size: 13px; line-height: 1.4; }
+.mb-stjarninfo-rad { margin: 0; padding: 0 2px; }
+/* Del 300 · Bläddra mellan lektionerna: små pilknappar mellan Visa slutlarmet och Klar, och svep i sidled */
+.mb-larm { touch-action: pan-y; }
+.mb-knapprad .mb-knapp.mb-pil { flex: 0 0 48px; min-width: 48px; padding: 0; font-size: 26px; line-height: 1; }
+.mb-knapprad .mb-knapp.mb-pil:disabled { opacity: .35; }

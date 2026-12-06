@@ -7,8 +7,8 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser,
-  type MobilGruppTrend, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport,
+  type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
 import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
@@ -107,17 +107,21 @@ const NAMN_LUFT = 18;
 /** Del 292 · I en låst app visas initialerna men aldrig namnen. */
 const NamnLas = React.createContext(false);
 
-function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
+/**
+ * Del 300 · `stjarnor`: blå stjärna = Riskzon i ämnet, grön = egen planering. `bubbla`: det som visas i stället för
+ * hela namnet (förnamnet och stödet under lektionstid), med `etikett` som samma sak i ord för skärmläsare.
+ */
+function StartstodElev({ namn, kort, stjarnor, bubbla, etikett }: { namn: string; kort: string; stjarnor?: { risk: boolean; egen: boolean }; bubbla?: React.ReactNode; etikett?: string }) {
   const namnLast = React.useContext(NamnLas);
   /** Var bubblan med namnet ska stå: mitt under knappen, eller ovanför när det inte finns plats nedanför. */
   const [plats, setPlats] = useState<{ x: number; y: number; over: boolean } | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const knapp = useRef<HTMLButtonElement>(null);
-  const bubbla = useRef<HTMLSpanElement>(null);
+  const bubblan = useRef<HTMLSpanElement>(null);
   const visa = () => {
     const r = knapp.current?.getBoundingClientRect();
     if (r === undefined || namnLast) return;
-    const over = r.bottom + NAMN_LUFT + 56 > window.innerHeight;
+    const over = r.bottom + NAMN_LUFT + (bubbla !== undefined ? 140 : 56) > window.innerHeight;
     setPlats({ x: r.left + r.width / 2, y: over ? r.top - NAMN_LUFT : r.bottom + NAMN_LUFT, over });
   };
   const ned = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(visa, HALLTID_MS); };
@@ -125,28 +129,90 @@ function StartstodElev({ namn, kort }: { namn: string; kort: string }) {
   useEffect(() => () => window.clearTimeout(timer.current), []);
   // Bubblan centreras under fingret men hålls inom skärmen
   useLayoutEffect(() => {
-    const b = bubbla.current;
+    const b = bubblan.current;
     if (b === null || plats === null) return;
     b.style.left = `${Math.max(8, Math.min(plats.x - b.offsetWidth / 2, window.innerWidth - b.offsetWidth - 8))}px`;
   }, [plats]);
   const visas = plats !== null;
   return (
     <li>
-      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title={namnLast ? 'Lås upp appen för att se namnet' : 'Håll fingret på initialerna för att se namnet'} aria-label={visas ? namn : namnLast ? kort : `${kort} — håll för att se namnet`}
+      <button ref={knapp} type="button" className={`mb-initial${visas ? ' namn' : ''}`} title={namnLast ? 'Lås upp appen för att se namnet' : bubbla !== undefined ? 'Håll fingret på initialerna för att se förnamnet och stödet' : 'Håll fingret på initialerna för att se namnet'} aria-label={visas ? etikett ?? namn : namnLast ? kort : `${kort}${stjarnor?.risk === true ? ', blå stjärna' : ''}${stjarnor?.egen === true ? ', grön stjärna' : ''} — håll för att se ${bubbla !== undefined ? 'förnamnet och stödet' : 'namnet'}`}
         onPointerDown={ned} onPointerUp={upp} onPointerLeave={upp} onPointerCancel={upp} onContextMenu={(e) => e.preventDefault()}
-        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) visa(); }} onKeyUp={upp} onBlur={upp}>{kort}</button>
-      {plats !== null && <span ref={bubbla} role="tooltip" className={`mb-namnbubbla${plats.over ? ' over' : ''}`} style={{ top: plats.y }}>{namn}</span>}
+        onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) visa(); }} onKeyUp={upp} onBlur={upp}>{kort}
+        {stjarnor !== undefined && (stjarnor.risk || stjarnor.egen) && <span className="mb-stjarnor" aria-hidden="true">{stjarnor.risk && <span className="mb-stjarna bla">★</span>}{stjarnor.egen && <span className="mb-stjarna gron">★</span>}</span>}
+      </button>
+      {plats !== null && <span ref={bubblan} role="tooltip" className={`mb-namnbubbla${plats.over ? ' over' : ''}${bubbla !== undefined ? ' stod' : ''}`} style={{ top: plats.y }}>{bubbla ?? namn}</span>}
     </li>
   );
 }
 
-function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, onSlut }: {
+/** Del 300 · Så långt fingret ska svepa i sidled (px) för att byta lektion, och hur länge svepet får ta. */
+const SVEP_MIN_PX = 70;
+const SVEP_MAX_MS = 800;
+
+/** Del 300 · Det som står i bubblan för en elev under Support: förnamnet och stödet. */
+function supportRader(e: MobilSupportElev): string[] {
+  return [
+    ...(e.risk ? ['Extra startstöd'] : []),
+    ...e.stod,
+    ...(e.egen !== null ? [`Egen planering: ${e.egen.arbete !== '' ? e.egen.arbete : 'se gruppens planering'}${e.egen.extra !== null ? ` · extra: ${e.egen.extra}` : ''}`] : []),
+  ];
+}
+
+function Support({ elever, visaNamn }: { elever: MobilSupportElev[]; visaNamn: boolean }) {
+  return (
+    <section className="mb-kort mb-support" aria-label="Support">
+      <h2>Support</h2>
+      {visaNamn
+        ? <>
+          <ul className="mb-initialer">{elever.map((e) => {
+            const rader = supportRader(e);
+            return <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} stjarnor={{ risk: e.risk, egen: e.egen !== null }} etikett={[e.fornamn, ...rader].join(' · ')}
+              bubbla={<><b>{e.fornamn}</b>{rader.map((r) => <span key={r}>{r}</span>)}</>} />;
+          })}</ul>
+          <StjarnInfo />
+        </>
+        : <p>{elever.length} {elever.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
+    </section>
+  );
+}
+
+/** Del 300 · Vad stjärnorna betyder. */
+function StjarnInfo({ utanfor = false }: { utanfor?: boolean }) {
+  return (
+    <small className="mb-stjarninfo">
+      {utanfor && 'Under lektionstid står eleverna under Support, så att det inte syns vad stödet gäller. '}
+      <span className="mb-stjarna bla" aria-hidden="true">★</span> Riskzon i ämnet · <span className="mb-stjarna gron" aria-hidden="true">★</span> Egen planering. Håll fingret på initialerna för förnamnet och stödet.
+    </small>
+  );
+}
+
+function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, onSlut, lektionstid = false, onByt, harForra = false, harNasta = false }: {
   pass: MobilPass; trend: PassTrend; typ: Visning['typ']; nu: string; forhand: boolean; annanDag: string | null; inst: MobilInstallningar; nasta: MobilPass | null; onKlar: () => void; onSlut?: () => void;
+  /** Del 300 · Lektionen pågår (eller börjar inom en kvart): stödet står under Support utan att det syns vad det gäller. */
+  lektionstid?: boolean;
+  /** Del 300 · Till lektionen före (-1) eller efter (1) — med svep eller pilarna. */
+  onByt?: (riktning: 1 | -1) => void; harForra?: boolean; harNasta?: boolean;
 }) {
+  const support = useMemo(() => mobilSupport(pass), [pass]);
+  const svep = useRef<{ x: number; y: number; t: number } | null>(null);
+  const svepStart = (e: React.PointerEvent) => {
+    // Svep som börjar på något man håller fingret på (trendkurvan, initialerna) är inte ett byte
+    svep.current = onByt === undefined || (e.target as HTMLElement).closest('.mb-tavla-trend, .mb-initial') !== null ? null : { x: e.clientX, y: e.clientY, t: Date.now() };
+  };
+  const svepSlut = (e: React.PointerEvent) => {
+    const f = svep.current; svep.current = null;
+    if (f === null || onByt === undefined) return;
+    const dx = e.clientX - f.x; const dy = e.clientY - f.y;
+    if (Math.abs(dx) < SVEP_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy) || Date.now() - f.t > SVEP_MAX_MS) return;
+    if (dx < 0 && harNasta) onByt(1);
+    if (dx > 0 && harForra) onByt(-1);
+  };
   const kvar = (till: string) => Math.max(0, Number(till.slice(0, 2)) * 60 + Number(till.slice(3, 5)) - (Number(nu.slice(0, 2)) * 60 + Number(nu.slice(3, 5))));
   const besked = `${forhand ? `Förhandsvisning${annanDag !== null ? ` · ${annanDag}` : ''} · ` : ''}${typ === 'start' ? `${forhand ? 'b' : 'B'}örjar om ${kvar(pass.start)} min` : `${forhand ? 's' : 'S'}lutar om ${kvar(pass.slut)} min`}`;
   return (
-    <div className={`mb-larm mb-larm-${typ}`} role="dialog" aria-modal="true" aria-label={typ === 'slut' ? 'Lektionen slutar snart' : 'Lektionen börjar snart'}>
+    <div className={`mb-larm mb-larm-${typ}`} role="dialog" aria-modal="true" aria-label={typ === 'slut' ? 'Lektionen slutar snart' : 'Lektionen börjar snart'}
+      onPointerDown={svepStart} onPointerUp={svepSlut} onPointerCancel={() => { svep.current = null; }}>
       <header>
         <span className="mb-larm-besked"><Ikon.klocka storlek={18} /> {besked}</span>
         <h1>{pass.klassNamn} {pass.amnesNamn}</h1>
@@ -170,7 +236,8 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             ))}
           </section>
         )}
-        {typ !== 'slut' && pass.anpassningar.length > 0 && (
+        {typ !== 'slut' && lektionstid && support.length > 0 && <Support elever={support} visaNamn={inst.visaNamn} />}
+        {typ !== 'slut' && !lektionstid && pass.anpassningar.length > 0 && (
           <section className="mb-kort mb-anpassningar" aria-label="Anpassningar">
             <h2>Anpassningar</h2>
             {inst.visaNamn
@@ -206,7 +273,7 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             ))}
           </section>
         )}
-        {typ !== 'slut' && pass.startstod.length > 0 && (
+        {typ !== 'slut' && !lektionstid && pass.startstod.length > 0 && (
           <section className="mb-startstod" aria-label="Extra startstöd">
             <b>Ge extra startstöd</b>
             <small>Riskzon i {pass.amnesNamn}</small>
@@ -215,6 +282,7 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
               : <p>{pass.startstod.length} {pass.startstod.length === 1 ? 'elev' : 'elever'} · initialerna är dolda</p>}
           </section>
         )}
+        {typ !== 'slut' && !lektionstid && support.length > 0 && inst.visaNamn && <p className="mb-stjarninfo-rad"><StjarnInfo utanfor /></p>}
         {typ === 'slut' && nasta !== null && (
           <section className="mb-kort" aria-label="Nästa lektion">
             <h2>Nästa lektion</h2>
@@ -224,6 +292,10 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
         )}
         <div className="mb-knapprad">
           {onSlut !== undefined && <button type="button" className="mb-knapp sek" title="Visa det som visas när lektionen snart slutar" onClick={onSlut}>Visa slutlarmet</button>}
+          {onByt !== undefined && <>
+            <button type="button" className="mb-knapp sek mb-pil" aria-label="Föregående lektion" title="Gå till lektionen före (eller svep åt höger)" disabled={!harForra} onClick={() => onByt(-1)}>‹</button>
+            <button type="button" className="mb-knapp sek mb-pil" aria-label="Nästa lektion" title="Gå till nästa lektion (eller svep åt vänster)" disabled={!harNasta} onClick={() => onByt(1)}>›</button>
+          </>}
           <button type="button" className="mb-knapp" title="Stäng och gå till dagens pass" onClick={onKlar}>Klar</button>
         </div>
       </div>
@@ -284,6 +356,13 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
       grupper: { 'socrative-laxforhor': mobilGruppTrend(s, p.klassId, p.amneId, 'socrative-laxforhor'), 'socrative-exit': mobilGruppTrend(s, p.klassId, p.amneId, 'socrative-exit') },
     };
   }, [s, visning, inst.visaNamn]);
+  /** Del 300 · Lektionen före och efter den som visas, och den dagens pass — för att bläddra i larmvyn. */
+  const skolarIdNu = (s.skolar.find((la) => la.start <= nu.datum && nu.datum <= la.slut) ?? s.skolar[0])?.id ?? '';
+  const grannar = useMemo(() => {
+    const p = visning?.pass;
+    if (p === undefined || skolarIdNu === '') return { forra: null, efter: null, dagens: p === undefined ? [] : [p] };
+    return { forra: mobilGrannpass(s, skolarIdNu, p, -1, nu.datum), efter: mobilGrannpass(s, skolarIdNu, p, 1, nu.datum), dagens: mobilDag(s, skolarIdNu, p.datum, nu.datum) };
+  }, [s, skolarIdNu, visning, nu.datum]);
   // Del 284 · dagen som visas under Idag — null = i dag. Bläddringen går mellan dagarna som har pass
   const [visadDag, setVisadDag] = useState<string | null>(null);
   const [besked, setBesked] = useState('');
@@ -437,7 +516,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
       <div className="mb mb-last" data-last="ja">
         <NamnLas.Provider value={true}>
           {visning !== null && p !== undefined
-            ? <Larmvy pass={p} typ={visning.typ} nu={nu.tid} forhand={false} annanDag={null} inst={inst} nasta={pass.find((x) => x.start >= p.slut) ?? null} trend={null} onKlar={() => setVisning(null)} />
+            ? <Larmvy pass={p} typ={visning.typ} nu={nu.tid} forhand={false} annanDag={null} inst={inst} nasta={pass.find((x) => x.start >= p.slut) ?? null} trend={null} onKlar={() => setVisning(null)} lektionstid={arLektionstid(p, nu.datum, nu.tid, inst.minStart)} />
             : null}
         </NamnLas.Provider>
         <section className={`mb-lasruta${visning !== null ? ' over' : ''}`} aria-label="Appen är låst">
@@ -622,10 +701,15 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
         const p = visning.pass;
         // En förhandsvisning räknar tiden från larmets klockslag — så ser det ut när larmet går
         const tid = !visning.forhand ? nu.tid : visning.typ === 'start' ? minuterFore(p.start, inst.minStart) : minuterFore(p.slut, inst.minSlut);
-        const sammaDag = p.datum === nu.datum ? pass : dagensPass.some((x) => x.nyckel === p.nyckel) ? dagensPass : [p];
+        const sammaDag = p.datum === nu.datum ? pass : dagensPass.some((x) => x.nyckel === p.nyckel) ? dagensPass : grannar.dagens;
+        // Del 300 · Bläddra till lektionen före eller efter — samma dag, annars närmaste dag med pass
+        const { forra, efter } = grannar;
         return (
-          <Larmvy pass={p} typ={visning.typ} nu={tid} forhand={visning.forhand} annanDag={p.datum === nu.datum ? null : kortDag(p.datum)} inst={inst}
+          <Larmvy key={p.nyckel} pass={p} typ={visning.typ} nu={tid} forhand={visning.forhand} annanDag={p.datum === nu.datum ? null : kortDag(p.datum)} inst={inst}
             nasta={sammaDag.find((x) => x.start >= p.slut) ?? null} trend={passTrend}
+            lektionstid={arLektionstid(p, nu.datum, nu.tid, inst.minStart)}
+            harForra={forra !== null} harNasta={efter !== null}
+            onByt={(r) => { const ny = r === 1 ? efter : forra; if (ny !== null) setVisning({ pass: ny, typ: 'start', forhand: true }); }}
             onKlar={() => { setVisning(null); setFlik('idag'); if (p.datum !== nu.datum) setVisadDag(p.datum); }}
             onSlut={visning.typ === 'slut' ? undefined : () => setVisning({ pass: p, typ: 'slut', forhand: true })} />
         );

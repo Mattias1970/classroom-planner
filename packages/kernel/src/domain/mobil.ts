@@ -261,6 +261,64 @@ export function mobilDag(s: Struktur, skolarId: string, datum: string, idag: str
   return ut.sort((a, b) => a.start.localeCompare(b.start) || a.klassNamn.localeCompare(b.klassNamn, 'sv', { numeric: true }) || a.amnesNamn.localeCompare(b.amnesNamn, 'sv'));
 }
 
+/** Del 300 · Elevens förnamn: efter kommat i 'Efternamn, Förnamn', annars första ordet. */
+export function fornamn(namn: string): string {
+  const t = namn.trim();
+  const komma = t.indexOf(',');
+  return (komma >= 0 ? t.slice(komma + 1) : t).trim().split(/\s+/)[0] ?? t;
+}
+
+/**
+ * Del 300 · En elev under Support på lektionen. Under lektionstid står eleverna som behöver stöd under en
+ * gemensam rubrik så att det inte syns vad det handlar om: `risk` = Riskzon i ämnet (blå stjärna), `egen` =
+ * egen planering (grön stjärna) med gruppen och vad eleven gör på lektionen, `stod` = anpassningarnas texter.
+ */
+export interface MobilSupportElev {
+  elevId: string;
+  namn: string;
+  fornamn: string;
+  initialer: string;
+  risk: boolean;
+  egen: { grupp: string; arbete: string; extra: string | null } | null;
+  stod: string[];
+}
+
+/** Del 300 · Passets elever under Support: startstödet (Riskzon), anpassningarna och de med egen planering — en rad per elev. */
+export function mobilSupport(pass: MobilPass): MobilSupportElev[] {
+  const ut = new Map<string, MobilSupportElev>();
+  const rad = (e: { elevId: string; namn: string; initialer: string }): MobilSupportElev => {
+    const f = ut.get(e.elevId) ?? { elevId: e.elevId, namn: e.namn, fornamn: fornamn(e.namn), initialer: e.initialer, risk: false, egen: null, stod: [] };
+    ut.set(e.elevId, f);
+    return f;
+  };
+  for (const e of pass.startstod) rad(e).risk = true;
+  for (const e of pass.anpassningar) rad(e).stod.push(...e.texter);
+  for (const g of pass.grupper) for (const e of g.elever) { const f = rad(e); if (f.egen === null) f.egen = { grupp: g.namn, arbete: g.arbete, extra: g.extra }; }
+  return [...ut.values()].sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true }));
+}
+
+/** Del 300 · Lektionstid: från en kvart före passet (eller larmets minuter, om fler) till passets slut, samma dag. */
+export const MOBIL_LEKTIONSTID_FORE = 15;
+export function arLektionstid(pass: Pick<MobilPass, 'datum' | 'start' | 'slut'>, datum: string, tid: string, minFore: number = MOBIL_LEKTIONSTID_FORE): boolean {
+  return pass.datum === datum && tid >= minuterFore(pass.start, Math.max(MOBIL_LEKTIONSTID_FORE, minFore)) && tid < pass.slut;
+}
+
+/**
+ * Del 300 · Lektionen före eller efter ett pass, för att bläddra i larmvyn: samma dag i tidsordning, och vid dagens
+ * början eller slut närmaste dag med pass. null när det inte finns någon.
+ */
+export function mobilGrannpass(s: Struktur, skolarId: string, pass: Pick<MobilPass, 'nyckel' | 'datum'>, riktning: 1 | -1, idag: string): MobilPass | null {
+  const dagens = mobilDag(s, skolarId, pass.datum, idag);
+  const i = dagens.findIndex((p) => p.nyckel === pass.nyckel);
+  const granne = i === -1 ? undefined : dagens[i + riktning];
+  if (granne !== undefined) return granne;
+  const dagar = mobilDagar(s, skolarId, idag);
+  const dag = riktning === 1 ? dagar.find((d) => d > pass.datum) : [...dagar].reverse().find((d) => d < pass.datum);
+  if (dag === undefined) return null;
+  const pa = mobilDag(s, skolarId, dag, idag);
+  return (riktning === 1 ? pa[0] : pa[pa.length - 1]) ?? null;
+}
+
 /** Del 284 · Dagarna som har pass, i ordning — för att bläddra till en annan dag i mobilvyn. */
 export function mobilDagar(s: Struktur, skolarId: string, idag: string): string[] {
   return [...new Set(kalenderHandelser(s, skolarId, idag).map((h) => h.datum))].sort();
