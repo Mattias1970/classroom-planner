@@ -149,10 +149,15 @@
 .mb .mb-trend .mb-trend-forklaring span { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--mb-mut); }
 .mb-trend-forklaring i { display: inline-block; width: 18px; }
 .mb-trend-forklaring i.snitt { border-top: 2px solid var(--mb-marin); }
-.mb-trend-forklaring i.godkant { border-top: 1px solid #1E9E57; }
+.mb-trend-forklaring i.godkant { border-top: 2px solid #1E9E57; }
+.mb-trend-forklaring i.godkant.lax { border-top-color: #1B5E20; }
+.mb-trend-forklaring i.godkant.exit { border-top-color: #66BB6A; }
 .mb-trend-kurva { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; touch-action: none; }
 .mb-trend-rutnat { stroke: var(--mb-ram); stroke-width: 1; }
-.mb-trend-godkant { stroke: #1E9E57; stroke-width: 1; }
+.mb-trend-godkant { stroke: #1E9E57; stroke-width: 1.5; }
+/* Del 301 · Läxförhörens gräns mörkgrön, exit ticketsens ljusgrön */
+.mb-trend-godkant.lax { stroke: #1B5E20; }
+.mb-trend-godkant.exit { stroke: #66BB6A; }
 .mb-trend-linje { fill: none; stroke: var(--mb-marin); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .mb-trend-punkt { fill: var(--mb-marin); stroke: #fff; stroke-width: 2; }
 .mb-trend-axel { font-size: 11px; fill: var(--mb-mut); font-variant-numeric: tabular-nums; }
@@ -197,7 +202,7 @@
 .mb-trend-grupp.alla .mb-trend-elev { opacity: .95; }
 .mb-trend-grupp .mb-trend-linje { transition: stroke-width .45s ease; }
 .mb-trend-grupp.alla .mb-trend-linje { stroke-width: 3; }
-.mb-trend-initial { font-size: 10px; font-weight: 600; fill: var(--mb-mut); opacity: 0; transition: opacity .3s ease; }
+.mb-trend-initial { font-size: 11px; font-weight: 700; fill: var(--mb-text); opacity: 0; transition: opacity .3s ease; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 .mb-trend-grupp.alla .mb-trend-initial { opacity: 1; transition-delay: .3s; }
 .mb-trend-snittvarde { transition: opacity .3s ease; }
 .mb-trend-grupp.alla .mb-trend-snittvarde { opacity: 0; }
@@ -292,3 +297,21 @@
 .mb-larm { touch-action: pan-y; }
 .mb-knapprad .mb-knapp.mb-pil { flex: 0 0 48px; min-width: 48px; padding: 0; font-size: 26px; line-height: 1; }
 .mb-knapprad .mb-knapp.mb-pil:disabled { opacity: .35; }
+
+/* Del 301 · Etiketterna i diagrammen: en osynlig, större träffyta — fingret på dem visar namnet */
+.mb-trend-traff { fill: transparent; pointer-events: all; }
+.mb-trend-etikett { cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mb-trend-grupp:not(.alla) .mb-trend-initialyta { pointer-events: none; }
+/* Initialerna står på en vit bakgrund: inga streck — vecka, tillfälle, godkänt — går genom eller mellan bokstäverna */
+.mb-trend-traff.mb-trend-initialbakgrund { fill: #fff; opacity: 0; transition: opacity .3s ease; }
+.mb-trend-grupp.alla .mb-trend-initialbakgrund { opacity: 1; transition-delay: .3s; }
+@media (prefers-reduced-motion: reduce) { .mb-trend-initialbakgrund { transition: none; } }
+.mb-trend-dag { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.mb-namnbubbla.mb-trend-namnbubbla { transform: translateX(-50%); font-size: 16px; z-index: 75; }
+.mb-namnbubbla.mb-trend-namnbubbla.over { transform: translate(-50%, -100%); }
+/* Del 301 · Handtaget i den fasta panelens överkant: dra upp till tre fjärdedelar av skärmen */
+.mb-trend.fast:not(.liggande) { padding-top: 24px; }
+.mb-trend-handtag { position: absolute; top: 0; left: 0; right: 0; height: 22px; display: flex; justify-content: center; align-items: center; cursor: ns-resize; touch-action: none; border-radius: 20px 20px 0 0; }
+.mb-trend-handtag span { width: 44px; height: 5px; border-radius: 3px; background: #C2CBDA; }
+.mb-trend-handtag:focus-visible { outline: 2px solid var(--mb-bla); outline-offset: -2px; }
+.mb-trend-handtag:active span { background: var(--mb-bla); }

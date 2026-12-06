@@ -126,3 +126,24 @@ export function diagramBredd(liggande: boolean, hojd: number, fonster: { bredd: 
   if (!(yta.bredd > 0 && yta.hojd > 0)) return staende;
   return Math.round(Math.min(1000, Math.max(staende, (hojd * yta.bredd) / yta.hojd)));
 }
+
+/** Del 301 · Diagrampanelens höjd som andel av skärmen: hälften som förut, upp till tre fjärdedelar när överkanten dras upp. */
+export const TREND_ANDEL_MIN = 0.5;
+export const TREND_ANDEL_MAX = 0.75;
+
+/** Del 301 · Andelen när panelens överkant dras till `overkant` (px från skärmens topp), inom gränserna. */
+export function trendAndel(overkant: number, fonsterHojd: number): number {
+  if (!(fonsterHojd > 0) || !Number.isFinite(overkant)) return TREND_ANDEL_MIN;
+  return Math.min(TREND_ANDEL_MAX, Math.max(TREND_ANDEL_MIN, 1 - overkant / fonsterHojd));
+}
+
+/**
+ * Del 301 · Diagrammets höjd i viewBox-enheter när panelen är `andel` av skärmen: så hög att diagrammet fyller den
+ * större ytan (då blir skalan högre och kurvorna lättare att läsa), aldrig lägre än vanligt. Vid hälften som förut.
+ */
+export function diagramHojd(andel: number, fonster: { bredd: number; hojd: number }, reserverat: number, bredd: number, hojd: number): number {
+  if (andel <= TREND_ANDEL_MIN + 0.001) return hojd;
+  const yta = { bredd: fonster.bredd - 32, hojd: fonster.hojd * andel - reserverat };
+  if (!(yta.bredd > 0 && yta.hojd > 0)) return hojd;
+  return Math.round(Math.min(hojd * 3, Math.max(hojd, (bredd * yta.hojd) / yta.bredd)));
+}

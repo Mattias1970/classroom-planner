@@ -7,7 +7,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MOBIL_TRENDGRUPPER, MOBIL_TRENDGRUPP_NAMN, isoVecka, unikaInitialer, type MobilGruppTrend, type MobilTrend, type MobilTrendGrupp, type MobilTrendTyp } from '@planner/kernel';
 import { VRIDNING_START, svepRiktning, vrid, type Svep, type Vridning } from './gester.js';
-import { diagramBredd, useLiggande, useNypZoom } from './zoom.js';
+import { TREND_ANDEL_MAX, TREND_ANDEL_MIN, diagramBredd, diagramHojd, trendAndel, useLiggande, useNypZoom } from './zoom.js';
+import { lasInstallning, sparaInstallning } from '../store.js';
 import { androidBro } from './android.js';
 
 /** Tiden fingret ska ligga kvar innan kurvan visas — samma som för namnen i startstödet. */
@@ -80,24 +81,61 @@ const VANSTER = 34, HOGER = 12, TOPP = 32, BOTTEN = 24;
 /** Så brett behöver ett datum ('27/11') respektive en veckodag ('må') under kurvan. */
 const DATUMBREDD = 30, DAGBREDD = 15;
 
-/** Del 295 · Rutan runt ett diagram: diagrammet, och knappen 1:1 när det är inzoomat. */
-function Zoomyta({ zoom, children }: { zoom: ReturnType<typeof useNypZoom>; children: React.ReactNode }) {
+const DAG_LANG = ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'];
+/** Del 301 · Veckodagen utskriven, datumet och testet: 'fredag 27/11 · L3'. */
+const dagLang = (datum: string, prov: string) => `${DAG_LANG[new Date(`${datum}T12:00:00`).getDay()]} ${datumKort(datum)} · ${prov}`;
+/** Så långt fingret får glida innan det inte längre räknas som att det hålls kvar på etiketten. */
+const HALL_GLID_PX = 10;
+
+/**
+ * Del 301 · Fingret på en etikett i diagrammet — elevens initialer eller veckodagen — visar hela namnet i en bubbla
+ * nedanför fingret, så länge fingret ligger kvar. Etiketterna får en osynlig, större träffyta.
+ */
+function useHallText() {
+  const [bubbla, setBubbla] = useState<{ text: string; x: number; y: number } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef({ x: 0, y: 0 });
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const slapp = () => { window.clearTimeout(timer.current); setBubbla(null); };
+  const props = (text: string) => ({
+    'data-namn': text,
+    onPointerDown: (e: React.PointerEvent) => {
+      const x = e.clientX; const y = e.clientY; start.current = { x, y };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => { setBubbla({ text, x, y }); vibrera(15); }, TREND_HALLTID_MS);
+    },
+    onPointerMove: (e: React.PointerEvent) => { if (Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > HALL_GLID_PX) slapp(); },
+    onPointerUp: slapp, onPointerCancel: slapp, onPointerLeave: slapp,
+  });
+  const fonster = typeof window === 'undefined' ? { bredd: 360, hojd: 699 } : { bredd: window.innerWidth, hojd: window.innerHeight };
+  const over = bubbla !== null && bubbla.y + 28 + 52 > fonster.hojd;
+  const vy = bubbla === null ? null : (
+    <span role="tooltip" className={`mb-namnbubbla mb-trend-namnbubbla${over ? ' over' : ''}`}
+      style={{ left: Math.min(Math.max(bubbla.x, 90), fonster.bredd - 90), top: over ? bubbla.y - 28 : bubbla.y + 28 }}>{bubbla.text}</span>
+  );
+  return { props, vy };
+}
+
+/** Del 295 · Rutan runt ett diagram: diagrammet, och knappen 1:1 när det är inzoomat. Del 301 · och bubblan med namnet. */
+function Zoomyta({ zoom, children, bubbla = null }: { zoom: ReturnType<typeof useNypZoom>; children: React.ReactNode; bubbla?: React.ReactNode }) {
   return (
     <div className="mb-trend-yta">
       {children}
+      {bubbla}
       {zoom.zoom > 1.01 && <button type="button" className="mb-zoom-1" aria-label="Visa hela diagrammet" title="Visa hela diagrammet (eller dubbeltryck)" onClick={zoom.aterstall}>1:1</button>}
     </div>
   );
 }
 
-function Kurva({ trend, B = B_STAENDE }: { trend: MobilTrend; B?: number }) {
-  const zoom = useNypZoom(B, H);
+function Kurva({ trend, B = B_STAENDE, hojd = H }: { trend: MobilTrend; B?: number; hojd?: number }) {
+  const hall = useHallText();
+  const zoom = useNypZoom(B, hojd);
   const p = trend.punkter;
   const skala = trendSkala(p.map((q) => q.snitt), trend.krav);
   const axel = trendTidsaxel(p.map((q) => q.datum));
   const bredd = B - VANSTER - HOGER;
   const xs = axel.lage.map((l) => VANSTER + l * bredd);
-  const y = (v: number) => TOPP + ((100 - v) * (H - TOPP - BOTTEN)) / (100 - skala.min);
+  const y = (v: number) => TOPP + ((100 - v) * (hojd - TOPP - BOTTEN)) / (100 - skala.min);
   const tatast = xs.slice(1).reduce((m, v, i) => Math.min(m, v - xs[i]), Infinity);
   // Datum under varje tillfälle när de får plats, annars veckodagens två första bokstäver
   const medDatum = tatast >= DATUMBREDD;
@@ -108,7 +146,7 @@ function Kurva({ trend, B = B_STAENDE }: { trend: MobilTrend; B?: number }) {
   const t = TYP[trend.kalla];
   const beskrivning = `Klassens snitt på ${p.length === 1 ? `ett ${t.en}` : `de ${p.length} senaste ${t.flera}`}: ${p.map((q) => `${q.snitt}`).join(', ')} procent. Godkänt från ${trend.krav} procent.`;
   return (
-    <Zoomyta zoom={zoom}>
+    <Zoomyta zoom={zoom} bubbla={hall.vy}>
     <svg className="mb-trend-kurva" viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" aria-label={beskrivning} {...zoom.handelser}>
       {skala.streck.map((v) => (
         <g key={v}>
@@ -120,19 +158,22 @@ function Kurva({ trend, B = B_STAENDE }: { trend: MobilTrend; B?: number }) {
         const x = VANSTER + (i / axel.veckor.length) * bredd;
         return (
           <g key={v?.start ?? 'slut'}>
-            <line className="mb-trend-vecka" x1={x} x2={x} y1={TOPP - 14} y2={H - BOTTEN} />
+            <line className="mb-trend-vecka" x1={x} x2={x} y1={TOPP - 14} y2={hojd - BOTTEN} />
             {v !== null && i % veckosteg === 0 && <text className="mb-trend-veckonr" x={x + 4} y={TOPP - 16} textAnchor="start">v.{v.nr}</text>}
           </g>
         );
       })}
-      {p.map((q, i) => <line key={`${q.prov}|${q.datum}`} className="mb-trend-tillfalle" x1={xs[i]} x2={xs[i]} y1={TOPP} y2={H - BOTTEN + 4} />)}
-      <line className="mb-trend-godkant" data-krav={trend.krav} x1={VANSTER} x2={B - HOGER} y1={y(trend.krav)} y2={y(trend.krav)} />
+      {p.map((q, i) => <line key={`${q.prov}|${q.datum}`} className="mb-trend-tillfalle" x1={xs[i]} x2={xs[i]} y1={TOPP} y2={hojd - BOTTEN + 4} />)}
+      <line className={`mb-trend-godkant ${GODKANT_KLASS[trend.kalla]}`} data-krav={trend.krav} x1={VANSTER} x2={B - HOGER} y1={y(trend.krav)} y2={y(trend.krav)} />
       {p.length > 1 && <polyline className="mb-trend-linje" points={p.map((q, i) => `${xs[i].toFixed(1)},${y(q.snitt).toFixed(1)}`).join(' ')} />}
       {p.map((q, i) => (
         <g key={`${q.prov}|${q.datum}`}>
           <circle className="mb-trend-punkt" cx={xs[i]} cy={y(q.snitt)} r={4} />
           {varden[i] && <text className={`mb-trend-varde${i === p.length - 1 ? ' sist' : ''}`} x={xs[i]} y={y(q.snitt) - 9} textAnchor="middle">{q.snitt}</text>}
-          {etiketter[i] && <text className="mb-trend-axel mb-trend-dag" x={xs[i]} y={H - 6} textAnchor="middle">{medDatum ? datumKort(q.datum) : axel.dagar[i]}</text>}
+          {etiketter[i] && <g className="mb-trend-etikett" {...hall.props(dagLang(q.datum, q.prov))}>
+            <rect className="mb-trend-traff" x={xs[i] - 15} y={hojd - 20} width={30} height={20} />
+            <text className="mb-trend-axel mb-trend-dag" x={xs[i]} y={hojd - 6} textAnchor="middle">{medDatum ? datumKort(q.datum) : axel.dagar[i]}</text>
+          </g>}
         </g>
       ))}
     </svg>
@@ -152,14 +193,42 @@ export function trendGruppRegel(g: MobilTrendGrupp): string {
 }
 
 const GH = 208, G_HOGER = 36;
+/** Del 301 · Så brett initialerna ritas (11 px fet stil), och avståndet mellan raderna när de måste stå under varandra. */
+const etikettBredd = (text: string) => [...text].length * 7.5 + 2;
+const ETIKETT_RAD = 12;
+
+/**
+ * Del 301 · Var initialerna vid linjernas slut ska stå så att ingen skymmer en annan: på sin plats om den är ledig,
+ * annars till höger om den som står i vägen, och får den inte plats där en rad under eller över. `y` är
+ * textens baslinje. En etikett som inte får plats någonstans inom gränserna utelämnas.
+ */
+export function placeraEtiketter(etiketter: ReadonlyArray<{ i: number; x: number; y: number; w: number }>, grans: { xMax: number; yMin: number; yMax: number }): Map<number, { x: number; y: number }> {
+  const ut = new Map<number, { x: number; y: number }>();
+  const lagda: Array<{ x1: number; x2: number; y1: number; y2: number }> = [];
+  const krockar = (x: number, y: number, w: number) => lagda.find((b) => x < b.x2 && x + w > b.x1 && y - 10 < b.y2 && y + 2 > b.y1);
+  const ordnade = [...etiketter].sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const e of ordnade) {
+    for (const dy of [0, ETIKETT_RAD, -ETIKETT_RAD, 2 * ETIKETT_RAD, -2 * ETIKETT_RAD, 3 * ETIKETT_RAD, -3 * ETIKETT_RAD]) {
+      const y = e.y + dy;
+      if (y - 10 < grans.yMin || y > grans.yMax) continue;
+      let x = e.x; let hinder = krockar(x, y, e.w);
+      for (let forsok = 0; hinder !== undefined && forsok < 8; forsok += 1) { x = hinder.x2 + 3; hinder = krockar(x, y, e.w); }
+      if (hinder === undefined && x + e.w <= grans.xMax) { ut.set(e.i, { x, y }); lagda.push({ x1: x, x2: x + e.w, y1: y - 10, y2: y + 2 }); break; }
+    }
+  }
+  return ut;
+}
+/** Del 301 · Gränsen för godkänt: mörkgrön för läxförhören, ljusgrön för exit ticketsen. */
+const GODKANT_KLASS: Record<MobilTrendTyp, string> = { 'socrative-laxforhor': 'lax', 'socrative-exit': 'exit' };
 
 /**
  * Del 289 · Gruppens kurvor: gruppens snitt, och — i läget 'alla' — varje elevs egen kurva. Elevernas linjer ligger
  * alltid i bilden: i läget 'snitt' ligger de ovanpå snittlinjen och är genomskinliga, så att bytet kan animeras
  * (linjerna glider ut ur snittet och tillbaka). Varje kurva har högst fem punkter.
  */
-function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE }: { data: MobilGruppTrend; grupp: MobilTrendGrupp; lage: 'snitt' | 'alla'; initialer: boolean; B?: number }) {
-  const zoom = useNypZoom(B, GH);
+function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE, hojd = GH }: { data: MobilGruppTrend; grupp: MobilTrendGrupp; lage: 'snitt' | 'alla'; initialer: boolean; B?: number; hojd?: number }) {
+  const hall = useHallText();
+  const zoom = useNypZoom(B, hojd);
   const aterstall = zoom.aterstall;
   useEffect(() => { aterstall(); }, [grupp, aterstall]);
   const g = data.grupper[grupp];
@@ -168,8 +237,8 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE }: { data: Mob
   const axel = trendTidsaxel(data.test.map((x) => x.datum));
   const bredd = B - VANSTER - G_HOGER;
   const xs = axel.lage.map((l) => VANSTER + l * bredd);
-  const y = (v: number) => TOPP + ((100 - v) * (GH - TOPP - BOTTEN)) / (100 - skala.min);
-  const bana = (varden: Array<number | null>, hojd: (i: number) => number) => varden.map((v, i) => (v === null ? null : `${xs[i].toFixed(1)} ${hojd(i).toFixed(1)}`)).filter((s): s is string => s !== null).map((s, i) => `${i === 0 ? 'M' : 'L'}${s}`).join(' ');
+  const y = (v: number) => TOPP + ((100 - v) * (hojd - TOPP - BOTTEN)) / (100 - skala.min);
+  const bana = (varden: Array<number | null>, hojdFor: (i: number) => number) => varden.map((v, i) => (v === null ? null : `${xs[i].toFixed(1)} ${hojdFor(i).toFixed(1)}`)).filter((s): s is string => s !== null).map((s, i) => `${i === 0 ? 'M' : 'L'}${s}`).join(' ');
   const tatast = xs.slice(1).reduce((m, v, i) => Math.min(m, v - xs[i]), Infinity);
   const medDatum = tatast >= DATUMBREDD;
   const etiketter = trendSynliga(xs, medDatum ? DATUMBREDD : DAGBREDD);
@@ -177,14 +246,14 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE }: { data: Mob
   const veckobredd = bredd / Math.max(1, axel.veckor.length);
   const veckosteg = veckobredd >= 26 ? 1 : veckobredd >= 13 ? 2 : 4;
   const korta = unikaInitialer(g.elever.map((e) => e.namn));
-  // Initialerna vid linjernas slut: bara de som får plats under varandra
+  // Initialerna vid linjernas slut. Del 301 · Slutar två linjer på samma ställe hamnar initialerna bredvid (eller
+  // under) varandra — alla syns, och ingen skymmer en annan
   const slut = g.elever.map((e, i) => { const sista = e.varden.reduce<number>((m, v, j) => (v === null ? m : j), -1); return { i, x: sista === -1 ? 0 : xs[sista], y: sista === -1 ? 0 : y(e.varden[sista] as number), finns: sista !== -1 }; })
-    .filter((s) => s.finns).sort((a, b) => a.y - b.y);
-  const plats = new Set<number>(); let forra = -Infinity;
-  for (const s of slut) if (s.y - forra >= 11) { plats.add(s.i); forra = s.y; }
+    .filter((s) => s.finns);
+  const placering = placeraEtiketter(slut.map((s) => ({ i: s.i, x: s.x + 7, y: s.y + 4, w: etikettBredd(korta[s.i]) })), { xMax: B - 2, yMin: TOPP - 14, yMax: hojd - BOTTEN + 2 });
   const snittText = g.snitt.filter((v): v is number => v !== null).join(', ');
   return (
-    <Zoomyta zoom={zoom}>
+    <Zoomyta zoom={zoom} bubbla={hall.vy}>
     <svg className={`mb-trend-kurva mb-trend-grupp ${lage}`} viewBox={zoom.viewBox} data-zoom={zoom.zoom.toFixed(2)} role="img" data-lage={lage} {...zoom.handelser}
       aria-label={`${MOBIL_TRENDGRUPP_NAMN[grupp]}: ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}. Gruppens snitt på de ${data.test.length} senaste testen: ${snittText} procent. Godkänt från ${data.krav} procent.${lage === 'alla' ? ' Varje elevs kurva visas.' : ''}`}>
       {skala.streck.map((v) => (
@@ -197,13 +266,13 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE }: { data: Mob
         const x = VANSTER + (i / axel.veckor.length) * bredd;
         return (
           <g key={v?.start ?? 'slut'}>
-            <line className="mb-trend-vecka" x1={x} x2={x} y1={TOPP - 14} y2={GH - BOTTEN} />
+            <line className="mb-trend-vecka" x1={x} x2={x} y1={TOPP - 14} y2={hojd - BOTTEN} />
             {v !== null && i % veckosteg === 0 && <text className="mb-trend-veckonr" x={x + 4} y={TOPP - 16} textAnchor="start">v.{v.nr}</text>}
           </g>
         );
       })}
-      {data.test.map((q, i) => <line key={`${q.prov}|${q.datum}`} className="mb-trend-tillfalle" x1={xs[i]} x2={xs[i]} y1={TOPP} y2={GH - BOTTEN + 4} />)}
-      <line className="mb-trend-godkant" data-krav={data.krav} x1={VANSTER} x2={B - G_HOGER} y1={y(data.krav)} y2={y(data.krav)} />
+      {data.test.map((q, i) => <line key={`${q.prov}|${q.datum}`} className="mb-trend-tillfalle" x1={xs[i]} x2={xs[i]} y1={TOPP} y2={hojd - BOTTEN + 4} />)}
+      <line className={`mb-trend-godkant ${GODKANT_KLASS[data.kalla]}`} data-krav={data.krav} x1={VANSTER} x2={B - G_HOGER} y1={y(data.krav)} y2={y(data.krav)} />
       {g.elever.map((e, i) => (
         <path key={e.elevId} className="mb-trend-elev" data-elev={e.elevId}
           d={bana(e.varden, (j) => (lage === 'alla' ? y(e.varden[j] as number) : y(g.snitt[j] ?? (e.varden[j] as number))))} />
@@ -215,23 +284,79 @@ function Gruppkurva({ data, grupp, lage, initialer, B = B_STAENDE }: { data: Mob
           {varden[i] && <text className={`mb-trend-varde mb-trend-snittvarde${i === g.snitt.length - 1 ? ' sist' : ''}`} x={xs[i]} y={y(v) - 9} textAnchor="middle">{v}</text>}
         </g>
       )))}
-      {initialer && slut.filter((s) => plats.has(s.i)).map((s) => <text key={g.elever[s.i].elevId} className="mb-trend-initial" x={s.x + 7} y={s.y + 4} textAnchor="start">{korta[s.i]}</text>)}
-      {data.test.map((q, i) => (etiketter[i] ? <text key={`${q.prov}|${q.datum}`} className="mb-trend-axel mb-trend-dag" x={xs[i]} y={GH - 6} textAnchor="middle">{medDatum ? datumKort(q.datum) : axel.dagar[i]}</text> : null))}
+      {/* Del 301 · Initialerna ritas sist med vit kant, så att inga streck går genom dem — fingret på dem visar namnet */}
+      {initialer && slut.filter((s) => placering.has(s.i)).map((s) => {
+        const pl = placering.get(s.i)!;
+        return (
+          <g key={g.elever[s.i].elevId} className="mb-trend-etikett mb-trend-initialyta" {...hall.props(g.elever[s.i].namn)}>
+            <rect className="mb-trend-traff mb-trend-initialbakgrund" x={pl.x - 3} y={pl.y - 11} width={etikettBredd(korta[s.i]) + 6} height={15} rx={3} />
+            <text className="mb-trend-initial" x={pl.x} y={pl.y} textAnchor="start">{korta[s.i]}</text>
+          </g>
+        );
+      })}
+      {data.test.map((q, i) => (etiketter[i] ? (
+        <g key={`${q.prov}|${q.datum}`} className="mb-trend-etikett" {...hall.props(dagLang(q.datum, q.prov))}>
+          <rect className="mb-trend-traff" x={xs[i] - 15} y={hojd - 20} width={30} height={20} />
+          <text className="mb-trend-axel mb-trend-dag" x={xs[i]} y={hojd - 6} textAnchor="middle">{medDatum ? datumKort(q.datum) : axel.dagar[i]}</text>
+        </g>
+      ) : null))}
     </svg>
     </Zoomyta>
   );
 }
 
 /** Panelen på skärmens undre halva. `plats` = klassen och ämnet, t.ex. ”8B Matematik”. Med `grupp` visas gruppens kurvor. */
-export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt', initialer = false, onGrupp, onLage, onStang, liggande = false, klassVald = false, onKlass }: {
+/** Del 301 · Punkterna ovanför och under diagrammet i den fasta panelen (rubrik, rad under, knappar, marginaler). */
+const FAST_RESERVERAT = 150;
+
+/**
+ * Del 301 · Handtaget i panelens överkant: dra uppåt för ett större diagram (upp till tre fjärdedelar av skärmen),
+ * nedåt för mindre. Ett tryck förstorar till tre fjärdedelar (och tillbaka till hälften när den redan är det); piltangenterna ändrar fem procent åt gången.
+ * Rörelsen går inte vidare till varvet som byter mellan snittet och alla kurvor.
+ */
+function Handtag({ andel, onAndel }: { andel: number; onAndel: (a: number) => void }) {
+  const drag = useRef<{ y: number; langst: number } | null>(null);
+  const satt = (a: number) => onAndel(Math.min(TREND_ANDEL_MAX, Math.max(TREND_ANDEL_MIN, Math.round(a * 100) / 100)));
+  return (
+    <div className="mb-trend-handtag" role="slider" tabIndex={0} aria-orientation="vertical" aria-label="Diagrammets höjd"
+      aria-valuemin={Math.round(TREND_ANDEL_MIN * 100)} aria-valuemax={Math.round(TREND_ANDEL_MAX * 100)} aria-valuenow={Math.round(andel * 100)} aria-valuetext={`${Math.round(andel * 100)} procent av skärmen`}
+      title="Dra överkanten uppåt för ett större diagram — upp till tre fjärdedelar av skärmen. Ett tryck växlar storlek."
+      onPointerDown={(e) => { e.stopPropagation(); drag.current = { y: e.clientY, langst: 0 }; try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* fångst saknas */ } }}
+      onPointerMove={(e) => {
+        const d = drag.current; if (d === null) return;
+        e.stopPropagation();
+        d.langst = Math.max(d.langst, Math.abs(e.clientY - d.y));
+        if (d.langst >= 6) satt(trendAndel(e.clientY, window.innerHeight));
+      }}
+      onPointerUp={(e) => { e.stopPropagation(); const d = drag.current; drag.current = null; if (d !== null && d.langst < 6) satt(andel < TREND_ANDEL_MAX - 0.01 ? TREND_ANDEL_MAX : TREND_ANDEL_MIN); }}
+      onPointerCancel={(e) => { e.stopPropagation(); drag.current = null; }}
+      onKeyDown={(e) => {
+        const steg: Record<string, number> = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 };
+        if (steg[e.key] !== undefined) { e.preventDefault(); satt(andel + steg[e.key]); }
+        else if (e.key === 'Home') { e.preventDefault(); satt(TREND_ANDEL_MIN); }
+        else if (e.key === 'End') { e.preventDefault(); satt(TREND_ANDEL_MAX); }
+      }}>
+      <span aria-hidden="true" />
+    </div>
+  );
+}
+
+export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt', initialer = false, onGrupp, onLage, onStang, liggande = false, klassVald = false, onKlass, andel = TREND_ANDEL_MIN, onAndel }: {
   trend: MobilTrend; plats: string; grupper?: MobilGruppTrend; grupp?: MobilTrendGrupp | null; lage?: 'snitt' | 'alla'; initialer?: boolean;
   onGrupp?: (g: MobilTrendGrupp) => void; onLage?: (l: 'snitt' | 'alla') => void; onStang?: () => void;
   /** Del 295 · Telefonen ligger ner: panelen fyller skärmen och diagrammet blir bredare. */
   liggande?: boolean;
   /** Del 295 · Klassens snitt i den fasta panelen (knappen Klass) — så att också det diagrammet kan zoomas och vridas. */
   klassVald?: boolean; onKlass?: () => void;
+  /** Del 301 · Den fasta panelens höjd som andel av skärmen (0,5–0,75), och när handtaget dras. */
+  andel?: number; onAndel?: (a: number) => void;
 }) {
   const fonster = typeof window === 'undefined' ? { bredd: 699, hojd: 360 } : { bredd: window.innerWidth, hojd: window.innerHeight };
+  // Del 301 · Den fasta panelen kan dras upp: då blir den högre och diagrammet högre i samma mån
+  const kanDras = !liggande && onAndel !== undefined;
+  const stil = kanDras && andel > TREND_ANDEL_MIN + 0.001 ? { height: Math.round(andel * fonster.hojd) } : undefined;
+  const handtag = kanDras ? <Handtag andel={andel} onAndel={onAndel} /> : null;
+  const hojdFor = (h: number) => (kanDras ? diagramHojd(andel, fonster, FAST_RESERVERAT, B_STAENDE, h) : h);
   const ligg = liggande ? ' liggande' : '';
   const t = TYP[trend.kalla];
   const p = trend.punkter;
@@ -253,14 +378,15 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
   );
   if (klassVald && grupper !== undefined) {
     return (
-      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: klassens snitt`}>
+      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: klassens snitt`} style={stil}>
+        {handtag}
         <header>
           <b>{t.rubrik} · klassens snitt</b>
           <small>{plats}{p.length > 0 ? ` · ${p.length === 1 ? `1 ${t.en}` : `de ${p.length} senaste`}` : ''} · godkänt {trend.krav} %</small>
         </header>
         {p.length === 0
           ? <p className="mb-mut mb-trend-tom">Inga {t.inga} är inlästa för {plats}.</p>
-          : <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 132)} />}
+          : <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 132)} hojd={hojdFor(H)} />}
         <small className="mb-trend-sist">{p.length > 0 ? `Senaste: ${sist.prov} · ${dagKort(sist.datum)} · ${sist.snitt} % · ` : ''}nyp för att zooma</small>
         {knappar(null)}
       </div>
@@ -269,14 +395,15 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
   if (grupp !== null && grupper !== undefined) {
     const g = grupper.grupper[grupp];
     return (
-      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: ${MOBIL_TRENDGRUPP_NAMN[grupp]}`}>
+      <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: ${MOBIL_TRENDGRUPP_NAMN[grupp]}`} style={stil}>
+        {handtag}
         <header>
           <b>{PIL[SVEP_FOR_GRUPP[grupp]]} {MOBIL_TRENDGRUPP_NAMN[grupp]} · {g.elever.length} {g.elever.length === 1 ? 'elev' : 'elever'}</b>
           <small>{t.rubrik} {plats} · {trendGruppRegel(grupp)}</small>
         </header>
         {g.elever.length === 0
           ? <p className="mb-mut mb-trend-tom">Inga elever i gruppen.</p>
-          : <Gruppkurva data={grupper} grupp={grupp} lage={lage} initialer={initialer} B={diagramBredd(liggande, GH, fonster, 132)} />}
+          : <Gruppkurva data={grupper} grupp={grupp} lage={lage} initialer={initialer} B={diagramBredd(liggande, GH, fonster, 132)} hojd={hojdFor(GH)} />}
         <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : 'Gruppens snitt · ett varv medsols ger alla kurvor'} · nyp för att zooma</small>
         {knappar(g)}
       </div>
@@ -291,7 +418,7 @@ export function Trendpanel({ trend, plats, grupper, grupp = null, lage = 'snitt'
       {p.length === 0
         ? <p className="mb-mut">Inga {t.inga} är inlästa för {plats}.</p>
         : (<>
-          <div className="mb-trend-forklaring"><span><i className="snitt" />Snitt %</span><span><i className="godkant" />Godkänt {trend.krav} %</span><span><i className="vecka" />Ny vecka</span></div>
+          <div className="mb-trend-forklaring"><span><i className="snitt" />Snitt %</span><span><i className={`godkant ${GODKANT_KLASS[trend.kalla]}`} />Godkänt {trend.krav} %</span><span><i className="vecka" />Ny vecka</span></div>
           <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 96)} />
           <small className="mb-trend-sist">Senaste: {sist.prov} · {dagKort(sist.datum)} · {sist.snitt} % · {sist.antal} {sist.antal === 1 ? 'elev' : 'elever'}</small>
         </>)}
@@ -341,6 +468,9 @@ export function TrendHall({ trend, grupper, plats, className, etikett, initialer
   }, [oppet]);
   const [grupp, setGrupp] = useState<MobilTrendGrupp | null>(null);
   const [klassVald, setKlassVald] = useState(false);
+  // Del 301 · Hur högt diagrammet är draget — telefonen minns det till nästa gång
+  const [andel, setAndelRa] = useState(() => { const a = Number(lasInstallning<unknown>('cp.mobil.trendhojd', TREND_ANDEL_MIN)); return Number.isFinite(a) ? Math.min(TREND_ANDEL_MAX, Math.max(TREND_ANDEL_MIN, a)) : TREND_ANDEL_MIN; });
+  const setAndel = (a: number) => { setAndelRa(a); sparaInstallning('cp.mobil.trendhojd', a); };
   const [lage, setLageRa] = useState<'snitt' | 'alla'>('snitt');
   const [origo, setOrigo] = useState({ x: 0, y: 0 });
   const fasRef = useRef(fas); const lageRef = useRef(lage);
@@ -416,7 +546,7 @@ export function TrendHall({ trend, grupper, plats, className, etikett, initialer
           onPointerMove={(e) => { if (e.buttons !== 0 || e.pointerType === 'touch') { langst.current = Math.max(langst.current, Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y)); ror(e.clientX, e.clientY); } }}
           onPointerUp={(e) => { vridning.current = VRIDNING_START; if (e.target === e.currentTarget && langst.current < 10) stang(); }}>
           <Trendpanel trend={trend} plats={plats} grupper={grupper} grupp={grupp} lage={lage} initialer={initialer} onGrupp={valj} onLage={setLage} onStang={stang} liggande={liggande}
-            klassVald={klassVald} onKlass={() => { setKlassVald(true); vibrera(20); }} />
+            klassVald={klassVald} onKlass={() => { setKlassVald(true); vibrera(20); }} andel={andel} onAndel={setAndel} />
         </div>
       )}
     </>
