@@ -92,7 +92,7 @@ describe('Del 302 · knapparna längst ned', () => {
     await tryck(q('button[aria-label="Förra veckan"]'));
     await tryck(q('button[aria-label="Förra veckan"]'));
     expect(rubrik()).toBe('Vecka 48');
-    await tryck([...div.querySelectorAll('button')].find((b) => b.textContent === 'Den här veckan')!);
+    await tryck([...div.querySelectorAll('button')].find((b) => b.textContent === '↑ v.49')!);       // Del 304: veckonummer med pil
     expect(rubrik()).toBe('Vecka 49');
     await tryck(alla('.mb-schemadag')[2].querySelector('.mb-schema-pass button'));
     expect(q('[role="dialog"] h1')!.textContent).toBe('8B Matematik');
@@ -106,7 +106,8 @@ describe('Del 302 · knapparna längst ned', () => {
     const knapp = nav('Schema');
     await hall(knapp);
     expect(vibrationer).toEqual([30]);
-    expect(alla('.mb-veckomeny button').map((b) => b.textContent)).toEqual(['←Förra v.48', '↑Denna v.49', '→Nästa v.50']);
+    expect(alla('.mb-veckomeny button').map((b) => b.textContent)).toEqual(['←v.48', '↑v.49', '→v.50']);   // Del 304: bara veckonummer med pil
+    expect(alla('.mb-veckomeny button').map((b) => b.classList.contains('nu'))).toEqual([false, true, false]);
     expect(alla('.mb-veckomeny button').map((b) => b.getAttribute('aria-label'))).toEqual(['Förra veckan, vecka 48', 'Den här veckan, vecka 49', 'Nästa vecka, vecka 50']);
     await skicka(knapp, 'pointermove', { clientX: 250, clientY: 655, pointerId: 1 });
     await skicka(knapp, 'pointerup', { clientX: 250, clientY: 655, pointerId: 1 });

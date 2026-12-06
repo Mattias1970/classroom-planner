@@ -2,7 +2,7 @@
  * Del 302 · Knapparna längst ned som går att hålla.
  *
  * Schema: ett tryck visar veckans schema. Håll fingret kvar (telefonen vibrerar) och dra framåt för nästa vecka,
- * uppåt för den här veckan och bakåt för förra veckan.
+ * uppåt för den här veckan och bakåt för förra veckan. Del 304: valen står som veckonummer med pil, den här veckan blå.
  * Resultat: ett tryck visar resultaten. Håll fingret kvar så visas klassens ämnen ovanför knappen — dra fingret till
  * ett ämne och släpp.
  * Släpps fingret utan att något valts står menyn kvar, så att valen går att trycka på; ett tryck utanför stänger.
@@ -61,8 +61,6 @@ function useHall(onTryck: () => void, onRor: (x: number, y: number, meny: Meny) 
 const VECKA_FOR_SVEP: Partial<Record<Svep, -1 | 0 | 1>> = { upp: 0, fram: 1, bak: -1 };
 const VECKA_PIL: Record<-1 | 0 | 1, string> = { [-1]: '←', 0: '↑', 1: '→' };
 const VECKA_NAMN: Record<-1 | 0 | 1, string> = { [-1]: 'Förra veckan', 0: 'Den här veckan', 1: 'Nästa vecka' };
-/** Kort, så att de tre valen ryms bredvid fingret på en smal skärm. */
-const VECKA_KORT: Record<-1 | 0 | 1, string> = { [-1]: 'Förra', 0: 'Denna', 1: 'Nästa' };
 
 /** Schema-knappen: tryck = den här veckans schema; håll och dra fram/upp/bak = nästa, den här eller förra veckan. */
 export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
@@ -83,7 +81,7 @@ export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
   }, () => false);
   const bredd = typeof window === 'undefined' ? 360 : window.innerWidth;
   const plats = (dx: number, dy: number) => (meny === null ? {} : { left: Math.max(72, Math.min(bredd - 72, meny.x + dx)), top: Math.max(24, meny.y + dy) });
-  const lage: Record<-1 | 0 | 1, React.CSSProperties> = { [-1]: plats(-80, -62), 0: plats(0, -114), 1: plats(80, -62) };
+  const lage: Record<-1 | 0 | 1, React.CSSProperties> = { [-1]: plats(-72, -60), 0: plats(0, -110), 1: plats(72, -60) };
   return (
     <>
       <button type="button" className="mb-hallbar" aria-current={aktiv ? 'page' : undefined} aria-haspopup="menu" aria-expanded={meny !== null}
@@ -92,9 +90,9 @@ export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
         {meny.fast && <div className="mb-navmeny-fang" data-testid="navfang" onPointerDown={stang} />}
         <div className={`mb-navmeny mb-veckomeny${meny.fast ? ' fast' : ''}`} role="menu" aria-label="Välj vecka">
           {([-1, 0, 1] as const).map((steg) => (
-            <button key={steg} type="button" role="menuitem" tabIndex={meny.fast ? 0 : -1} className="mb-svepval" style={lage[steg]} aria-label={`${VECKA_NAMN[steg]}, vecka ${veckonr[steg]}`}
+            <button key={steg} type="button" role="menuitem" tabIndex={meny.fast ? 0 : -1} className={`mb-svepval${steg === 0 ? ' nu' : ''}`} style={lage[steg]} aria-label={`${VECKA_NAMN[steg]}, vecka ${veckonr[steg]}`}
               title={`${VECKA_NAMN[steg]} (vecka ${veckonr[steg]})`} onClick={() => { valj(steg); stang(); }}>
-              <b>{VECKA_PIL[steg]}</b>{VECKA_KORT[steg]} <i>v.{veckonr[steg]}</i>
+              <b>{VECKA_PIL[steg]}</b>v.{veckonr[steg]}
             </button>
           ))}
         </div>

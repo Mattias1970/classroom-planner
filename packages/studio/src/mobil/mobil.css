@@ -355,3 +355,48 @@
 .mb-anonymt-ruta .mb-knapp.sek { background: transparent; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6); }
 .mb-anonymt-fraga { display: flex; flex-direction: column; gap: 8px; }
 .mb .mb-anonymt-ruta small { color: #DCE6FA; font-size: 13px; }
+
+/* Del 304 · Veckonummer med pil; den här veckan (pil upp) är blå */
+.mb-nav .mb-veckomeny .mb-svepval.nu { background: var(--mb-bla); }
+.mb-dagar .mb-knapp.mb-nu-vecka { background: var(--mb-bla); color: #fff; box-shadow: none; }
+/* Del 304 · Schemat som kalender: fyller ytan mellan rubriken och menyn och rullar aldrig — gesterna styr */
+.mb-kalender { height: calc(100vh - 250px - env(safe-area-inset-bottom, 0px)); height: calc(100dvh - 250px - env(safe-area-inset-bottom, 0px)); min-height: 300px; touch-action: none; -webkit-user-select: none; user-select: none; background: #fff; border: 1px solid var(--mb-ram); border-radius: 14px; overflow: hidden; }
+.mb-tidsschema { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.mb-ts-horn { border-bottom: 1px solid var(--mb-ram); }
+.mb-ts-dag { padding: 6px 2px; text-align: center; font-size: 12px; color: var(--mb-mut); border-bottom: 1px solid var(--mb-ram); border-left: 1px solid var(--mb-ram); white-space: nowrap; overflow: hidden; }
+.mb-ts-dag b { font-weight: 700; color: var(--mb-text); text-transform: capitalize; }
+.mb-ts-dag.idag { background: var(--mb-bla-ljus); }
+.mb-ts-dag.idag b { color: var(--mb-bla); }
+.mb-tidsschema.mb-ts-smal .mb-ts-dag { display: flex; flex-direction: column; font-size: 11px; padding: 4px 0; }
+.mb-ts-axel { position: relative; margin: 8px 0; }
+.mb-ts-axel span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 10px; color: var(--mb-mut); font-variant-numeric: tabular-nums; }
+.mb-ts-kolumn { position: relative; margin: 8px 0; border-left: 1px solid var(--mb-ram); }
+.mb-ts-kolumn.idag { background: rgba(31, 94, 255, .04); }
+.mb-ts-timme { position: absolute; left: 0; right: 0; border-top: 1px solid #EEF1F6; }
+.mb-ts-pass { position: absolute; left: 2px; right: 2px; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 2px 4px; border: 0; border-left: 3px solid; border-radius: 6px; font: inherit; font-size: 11px; line-height: 1.2; color: var(--mb-text); text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(11, 42, 91, .15); }
+.mb-ts-pass small { font-size: 10px; color: var(--mb-mut); font-variant-numeric: tabular-nums; }
+.mb-ts-pass b { font-size: 12px; white-space: nowrap; }
+.mb-ts-pass span { font-size: 11px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.mb-tidsschema.mb-ts-bred .mb-ts-pass { font-size: 13px; padding: 4px 8px; }
+.mb-tidsschema.mb-ts-bred .mb-ts-pass b { font-size: 14px; }
+.mb-tidsschema.mb-ts-smal .mb-ts-pass { left: 1px; right: 1px; padding: 2px; align-items: center; border-left-width: 2px; }
+.mb-tidsschema.mb-ts-smal .mb-ts-pass b { font-size: 10px; }
+.mb-ts-nu { position: absolute; left: -1px; right: 0; border-top: 2px solid #D93025; pointer-events: none; }
+.mb-ts-nu::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #D93025; }
+.mb-rutnat { display: grid; grid-template-columns: 28px repeat(5, minmax(0, 1fr)); height: 100%; }
+.mb-rn-horn, .mb-rn-dagnamn { padding: 4px 2px; font-size: 11px; font-weight: 700; color: var(--mb-mut); text-align: center; border-bottom: 1px solid var(--mb-ram); }
+.mb-rn-vecka { display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--mb-mut); font-variant-numeric: tabular-nums; border-bottom: 1px solid #EEF1F6; overflow: hidden; }
+.mb-rn-vecka.nu { color: #fff; background: var(--mb-bla); font-weight: 700; }
+.mb-rn-ruta { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding: 2px; border-left: 1px solid #EEF1F6; border-bottom: 1px solid #EEF1F6; }
+.mb-rn-ruta.utanfor { background: #F7F8FA; }
+.mb-rn-ruta.idag { box-shadow: inset 0 0 0 2px var(--mb-bla); }
+.mb-rn-ruta.forsta { border-top: 2px solid var(--mb-marin); }
+.mb-rn-datum { font-size: 10px; line-height: 1; color: var(--mb-mut); font-variant-numeric: tabular-nums; }
+.mb-rn-pass { display: block; width: 100%; padding: 1px 3px; border: 0; border-left: 3px solid; border-radius: 4px; font: inherit; font-size: 10px; font-weight: 700; color: var(--mb-text); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.mb-rn-dagknapp { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.mb-rn-dagknapp:disabled { cursor: default; }
+.mb-rn-markar { display: flex; flex-wrap: wrap; gap: 1px; min-height: 0; overflow: hidden; }
+.mb-rn-markar i { font-style: normal; font-size: 9px; font-weight: 700; color: #fff; border-radius: 3px; }
+.mb-rutnat.mb-rn-kort .mb-rn-markar i { padding: 0 2px; line-height: 12px; }
+.mb-rutnat.mb-rn-prick .mb-rn-markar i { width: 5px; height: 5px; border-radius: 1px; }
+.mb-rutnat.mb-rn-prick .mb-rn-ruta { padding: 1px; }

@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka,
+  MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser, arLektionstid, mobilGrannpass, mobilSupport, mobilVecka, veckansMandag, plusDagar, isoVecka, SCHEMA_NIVA_NAMN, SCHEMA_STANDARDNIVA, arSchemaNiva, mobilKalender, schemaBladdra, schemaOmfang, schemaZooma, type KalenderPass, type SchemaNiva,
   type MobilGruppTrend, type MobilSupportElev, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
 import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
@@ -20,6 +20,8 @@ import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
 import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
+import { SchemaKalender } from './Kalender.js';
+import { VRIDNING_START, vrid, type Vridning } from './gester.js';
 import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'schema' | 'resultat';
@@ -502,11 +504,63 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
   const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
 
-  // ── Del 302 · Schema: veckan som visas, räknat i veckor från den här ──
-  const [veckaSteg, setVeckaSteg] = useState(0);
-  const mandag = plusDagar(veckansMandag(nu.datum), 7 * veckaSteg);
+  // ── Del 302 · Schema: veckan som visas (schemaFokus = en dag i den; null = i dag) ──
+  const [schemaFokusRa, setSchemaFokus] = useState<string | null>(null);
+  const schemaFokus = schemaFokusRa ?? nu.datum;
+  const mandag = veckansMandag(schemaFokus);
+  const denHarVeckan = veckansMandag(nu.datum);
   const vecka = useMemo(() => (flik !== 'schema' || skolarId === '' ? [] : mobilVecka(s, skolarId, mandag, nu.datum)), [s, skolarId, mandag, nu.datum, flik]);
-  const veckonr = (steg: number) => isoVecka(plusDagar(veckansMandag(nu.datum), 7 * steg));
+  const veckonr = (steg: number) => isoVecka(plusDagar(denHarVeckan, 7 * steg));
+  // ── Del 304 · Schemat som lista eller kalender (ett varv medsols/motsols), och kalenderns zoom — appen minns båda ──
+  const [schemaTyp, setSchemaTypRa] = useState<'lista' | 'kalender'>(() => (lasInstallning<string>('cp.mobil.schematyp', 'lista') === 'kalender' ? 'kalender' : 'lista'));
+  const setSchemaTyp = (t: 'lista' | 'kalender') => { if (t !== schemaTyp) vibrera([20, 40, 20]); setSchemaTypRa(t); sparaInstallning('cp.mobil.schematyp', t); };
+  const [schemaNiva, setSchemaNivaRa] = useState<SchemaNiva>(() => { const n = lasInstallning<unknown>('cp.mobil.schemaniva', SCHEMA_STANDARDNIVA); return arSchemaNiva(n) ? n : SCHEMA_STANDARDNIVA; });
+  const setSchemaNiva = (n: SchemaNiva) => { setSchemaNivaRa(n); sparaInstallning('cp.mobil.schemaniva', n); };
+  const skolarNu = s.skolar.find((la) => la.id === skolarId) ?? { start: nu.datum, slut: nu.datum };
+  const omfang = useMemo(() => schemaOmfang(schemaNiva, schemaFokus, skolarNu), [schemaNiva, schemaFokus, skolarNu.start, skolarNu.slut]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kalPass = useMemo(() => (flik !== 'schema' || schemaTyp !== 'kalender' || skolarId === '' ? new Map<string, KalenderPass[]>() : mobilKalender(s, skolarId, omfang.fran, omfang.till, nu.datum)), [s, skolarId, omfang, nu.datum, flik, schemaTyp]);
+  const zooma = (r: 1 | -1) => { const z = schemaZooma(schemaNiva, schemaFokus, r, nu.datum, skolarNu); if (z.niva !== schemaNiva) vibrera(15); setSchemaNiva(z.niva); setSchemaFokus(z.fokus === nu.datum ? null : z.fokus); };
+  // Ett pass i kalendern öppnas som lektionen i mobilvyn: dagens pass med samma tid, ämne och klass
+  const oppnaKalenderPass = (kp: KalenderPass) => {
+    if (skolarId === '') return;
+    const p = mobilDag(s, skolarId, kp.datum, nu.datum).find((x) => x.start === kp.start && x.amnesNamn === kp.amnesNamn && x.klassNamn === kp.klassNamn) ?? mobilDag(s, skolarId, kp.datum, nu.datum).find((x) => x.start === kp.start);
+    if (p !== undefined) forhandsvisa(p);
+  };
+  // Listan: ett varv medsols med fingret visar kalendern. Fingret rullar sidan samtidigt, så varvet läses ur
+  // pekhändelserna utan att stoppa rullningen
+  const listVrid = useRef<Vridning>(VRIDNING_START);
+  const listGest = {
+    onTouchStart: (e: React.TouchEvent) => { listVrid.current = VRIDNING_START; if (e.touches.length !== 1) return; },
+    onTouchMove: (e: React.TouchEvent) => {
+      if (e.touches.length !== 1) { listVrid.current = VRIDNING_START; return; }
+      const r = vrid(listVrid.current, e.touches[0].clientX, e.touches[0].clientY);
+      listVrid.current = r.v;
+      if (r.varv === 'medsols') { listVrid.current = VRIDNING_START; setSchemaTyp('kalender'); }
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons === 0) return;
+      const r = vrid(listVrid.current, e.clientX, e.clientY);
+      listVrid.current = r.v;
+      if (r.varv === 'medsols') { listVrid.current = VRIDNING_START; setSchemaTyp('kalender'); }
+    },
+    onPointerDown: () => { listVrid.current = VRIDNING_START; },
+  };
+  const dagSpann = (fran: string, till: string) => (fran === till ? datumText(fran) : `${kortDag(fran)} – ${kortDag(till)}`);
+  const MANAD_LANG = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
+  const manadNamn = (d: string) => `${MANAD_LANG[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+  const kalRubrik = (() => {
+    const o = omfang;
+    if (o.niva === 'd1') return datumText(o.dagar[0] ?? o.fran);
+    if (o.niva === 'termin') return `${o.fran.slice(5, 7) <= '06' ? 'Vårterminen' : 'Höstterminen'} ${o.fran.slice(0, 4)}`;
+    if (o.niva === 'lasar') return `Läsåret ${o.fran.slice(0, 4)}/${o.till.slice(2, 4)}`;
+    if (o.niva === 'm1') return stor(manadNamn(o.fran));
+    if (o.niva === 'm2' || o.niva === 'm3') {
+      const ettAr = o.fran.slice(0, 4) === o.till.slice(0, 4);
+      return `${stor(MANAD_LANG[Number(o.fran.slice(5, 7)) - 1].slice(0, 3))}${ettAr ? '' : ` ${o.fran.slice(0, 4)}`} – ${MANAD_LANG[Number(o.till.slice(5, 7)) - 1].slice(0, 3)} ${o.till.slice(0, 4)}`;
+    }
+    const v0 = o.veckor[0]?.nr; const v1 = o.veckor[o.veckor.length - 1]?.nr;
+    return v0 === v1 ? `Vecka ${v0}` : `Vecka ${v0}–${v1}`;
+  })();
 
   const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
   const skarm = typeof window !== 'undefined' ? `${window.innerWidth} × ${window.innerHeight}` : '';
@@ -683,12 +737,26 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
           })}
         </>)}
 
-        {flik === 'schema' && (<>
-          <header className="mb-rubrik"><small>{kortDag(mandag)} – {kortDag(plusDagar(mandag, 4))}{veckaSteg === 0 ? ' · den här veckan' : ''}</small><h1>Vecka {isoVecka(mandag)}</h1></header>
+        {flik === 'schema' && schemaTyp === 'kalender' && (<>
+          <header className="mb-rubrik"><small>{SCHEMA_NIVA_NAMN[schemaNiva]} · {dagSpann(omfang.dagar[0] ?? omfang.fran, omfang.dagar[omfang.dagar.length - 1] ?? omfang.till)}</small><h1>{kalRubrik}</h1></header>
+          <div className="mb-dagar" role="group" aria-label="Bläddra i kalendern">
+            <button type="button" className="mb-knapp sek" aria-label="Bakåt" title={`Visa föregående ${SCHEMA_NIVA_NAMN[schemaNiva].toLowerCase()}`} disabled={schemaNiva === 'lasar'}
+              onClick={() => setSchemaFokus(schemaBladdra(schemaNiva, schemaFokus, -1, skolarNu))}>←</button>
+            <button type="button" className="mb-knapp sek mb-nu-vecka" aria-label={`Den här veckan, vecka ${veckonr(0)}`} title="Tillbaka till i dag" onClick={() => setSchemaFokus(null)}>↑ v.{veckonr(0)}</button>
+            <button type="button" className="mb-knapp sek" aria-label="Framåt" title={`Visa nästa ${SCHEMA_NIVA_NAMN[schemaNiva].toLowerCase()}`} disabled={schemaNiva === 'lasar'}
+              onClick={() => setSchemaFokus(schemaBladdra(schemaNiva, schemaFokus, 1, skolarNu))}>→</button>
+          </div>
+          <SchemaKalender omfang={omfang} pass={kalPass} idag={nu.datum} nuTid={nu.tid} onPass={oppnaKalenderPass} onZooma={zooma}
+            onDag={(d) => { setSchemaNiva('d1'); setSchemaFokus(d === nu.datum ? null : d); }} onVarv={(v) => { if (v === 'motsols') setSchemaTyp('lista'); }} />
+          <p className="mb-mut mb-trend-hjalp">Dra isär två fingrar för färre dagar — en dag i taget — och nyp ihop för fler: veckor, månader, terminen och hela läsåret. Ett varv motsols med fingret visar listan igen. Tryck på en lektion för att öppna den.</p>
+        </>)}
+
+        {flik === 'schema' && schemaTyp === 'lista' && (<div className="mb-schema-lista" {...listGest}>
+          <header className="mb-rubrik"><small>{kortDag(mandag)} – {kortDag(plusDagar(mandag, 4))}</small><h1>Vecka {isoVecka(mandag)}</h1></header>
           <div className="mb-dagar" role="group" aria-label="Byt vecka">
-            <button type="button" className="mb-knapp sek" aria-label="Förra veckan" title={`Visa vecka ${isoVecka(plusDagar(mandag, -7))}`} onClick={() => setVeckaSteg((v) => v - 1)}>‹</button>
-            <button type="button" className="mb-knapp sek" disabled={veckaSteg === 0} title="Tillbaka till den här veckan" onClick={() => setVeckaSteg(0)}>Den här veckan</button>
-            <button type="button" className="mb-knapp sek" aria-label="Nästa vecka" title={`Visa vecka ${isoVecka(plusDagar(mandag, 7))}`} onClick={() => setVeckaSteg((v) => v + 1)}>›</button>
+            <button type="button" className="mb-knapp sek" aria-label="Förra veckan" title={`Visa vecka ${isoVecka(plusDagar(mandag, -7))}`} onClick={() => setSchemaFokus(plusDagar(mandag, -7))}>← v.{isoVecka(plusDagar(mandag, -7))}</button>
+            <button type="button" className="mb-knapp sek mb-nu-vecka" aria-label={`Den här veckan, vecka ${veckonr(0)}`} title="Tillbaka till den här veckan" onClick={() => setSchemaFokus(null)}>↑ v.{veckonr(0)}</button>
+            <button type="button" className="mb-knapp sek" aria-label="Nästa vecka" title={`Visa vecka ${isoVecka(plusDagar(mandag, 7))}`} onClick={() => setSchemaFokus(plusDagar(mandag, 7))}>→ v.{isoVecka(plusDagar(mandag, 7))}</button>
           </div>
           {vecka.map(({ datum, pass: dp }) => (
             <section key={datum} className={`mb-kort mb-schemadag${datum === nu.datum ? ' idag' : ''}${datum < nu.datum ? ' varit' : ''}`} aria-label={datumText(datum)}>
@@ -705,8 +773,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
                 ))}</ul>}
             </section>
           ))}
-          <p className="mb-mut mb-trend-hjalp">Håll fingret på Schema längst ned och dra framåt för nästa vecka, uppåt för den här veckan och bakåt för förra veckan.</p>
-        </>)}
+          <p className="mb-mut mb-trend-hjalp">Rita ett varv medsols med fingret för veckan som kalender. Håll fingret på Schema längst ned och dra framåt för nästa vecka, uppåt för den här veckan och bakåt för förra veckan.</p>
+        </div>)}
 
         {flik === 'resultat' && (<>
           <header className="mb-rubrik"><small>Läxförhör och exit tickets</small><h1>Resultat</h1></header>
@@ -740,7 +808,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
       <nav className="mb-nav" aria-label="Mobilmeny">
         <button type="button" aria-current={flik === 'oversikt' ? 'page' : undefined} title="Nästa lektion och larminställningarna" onClick={() => setFlik('oversikt')}><Ikon.hus storlek={22} /><span>Översikt</span></button>
         <button type="button" aria-current={flik === 'idag' ? 'page' : undefined} title="Dagens pass" onClick={() => setFlik('idag')}><Ikon.tid storlek={22} /><span>Idag</span></button>
-        <SchemaKnapp aktiv={flik === 'schema'} onTryck={() => { setVeckaSteg(0); setFlik('schema'); }} onVecka={(steg) => { setVeckaSteg(steg); setFlik('schema'); }}
+        <SchemaKnapp aktiv={flik === 'schema'} onTryck={() => { setSchemaFokus(null); setFlik('schema'); }} onVecka={(steg) => { setSchemaFokus(steg === 0 ? null : plusDagar(denHarVeckan, 7 * steg)); setFlik('schema'); }}
           veckonr={{ [-1]: veckonr(-1), 0: veckonr(0), 1: veckonr(1) }}><Ikon.kalender storlek={22} /><span>Schema</span></SchemaKnapp>
         <ResultatKnapp aktiv={flik === 'resultat'} onTryck={() => setFlik('resultat')} amnen={amnen} valt={valtAmne?.id} rubrik={valdKlass?.namn ?? 'Klassen'}
           onAmne={(id) => { if (valdKlass !== undefined) setKlassIdRa(valdKlass.id); setAmneIdRa(id); setHelaAmnet(false); setFlik('resultat'); }}><Ikon.staplar storlek={22} /><span>Resultat</span></ResultatKnapp>
