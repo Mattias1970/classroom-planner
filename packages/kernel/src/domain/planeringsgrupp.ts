@@ -146,7 +146,7 @@ export interface GruppResultat {
 export function gruppensResultatgrupper(s: Struktur, g: PlaneringsGrupp, iAmne?: string, resultatAmne?: string): GruppResultat {
   const rg = resultatgrupper(s, g.klassId, resultatAmne);
   const elever = gruppensElever(s, g, iAmne).map((elev) => ({ elev, kluster: rg.get(elev.id) ?? null }));
-  const ordning: Array<Kluster | null> = ['riskzon', 'ojamn', 'stabil', 'stigande', null];
+  const ordning: Array<Kluster | null> = ['riskzon', 'ojamn', 'stabil', 'stigande', 'utmarkt', null];
   const antal = ordning.map((kluster) => ({ kluster, namn: kluster === null ? 'utan resultat' : KLUSTER_NAMN[kluster], antal: elever.filter((x) => x.kluster === kluster).length })).filter((x) => x.antal > 0);
   return { elever, antal, text: antal.map((x) => `${x.namn} ${x.antal}`).join(' · ') };
 }

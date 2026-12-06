@@ -10,7 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { KLUSTER_NAMN, type Elev, type ElevNarvaro, type ElevUrvalVal, type Kluster, type KlusterGrupp } from '@planner/kernel';
 
 const KLUSTER_ORDNING: Kluster[] = ['stigande', 'stabil', 'riskzon', 'ojamn'];
-const KLUSTER_FARG: Record<Kluster, string> = { stigande: '#1B5E20', stabil: '#2f5aa8', riskzon: '#B71C1C', ojamn: '#E65100' };
+const KLUSTER_FARG: Record<Kluster, string> = { utmarkt: '#00838F', stigande: '#1B5E20', stabil: '#2f5aa8', riskzon: '#B71C1C', ojamn: '#E65100' };
 
 export function ElevFilter({ elever, kluster, narvaro, val, valda, etikett, onVal }: {
   /** Klassens alla elever (ofiltrerade). */

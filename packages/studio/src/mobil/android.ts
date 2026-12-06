@@ -28,6 +28,8 @@ export interface AndroidBro {
   sokUppdatering?(): void;
   /** Del 297 · Blinkar med telefonens lampa `antal` gånger (direkt, utan kameran). Falskt = telefonen har ingen lampa. */
   lampa?(antal: number): boolean;
+  /** Del 298 · Frågar efter fingeravtrycket. Svaret kommer som händelsen 'superteach-bekraftad' med { id, ok }. */
+  bekrafta?(id: string, syfte: string): void;
 }
 
 export function androidBro(): AndroidBro | null {
@@ -102,4 +104,34 @@ export function useAndroidLas(nu: () => number = Date.now): AndroidLas {
   }, [finns]); // eslint-disable-line react-hooks/exhaustive-deps
   const lasUpp = useCallback(() => { try { bro?.lasUpp?.(); } catch { /* bron svarar inte */ } }, [finns]); // eslint-disable-line react-hooks/exhaustive-deps
   return { finns, last: finns && !upplast, lasUpp, forGammal };
+}
+
+// ── Del 298 · Fingeravtrycket på begäran ────────────────────────────────────────────────────────────────
+
+/** Kan appen fråga efter fingeravtrycket? Bara i Android-appen (bron version 6 och senare). */
+export function kanBekrafta(): boolean {
+  const bro = androidBro();
+  return bro !== null && typeof bro.bekrafta === 'function';
+}
+
+let raknare = 0;
+/**
+ * Frågar efter fingeravtrycket. 'ok' = bekräftat, 'nej' = avbrutet eller fel finger, 'saknas' = det går inte att fråga
+ * här (en vanlig webbläsare eller en äldre app) — då bestämmer anroparen vad som gäller.
+ */
+export function bekraftaMedFingeravtryck(syfte: string): Promise<'ok' | 'nej' | 'saknas'> {
+  const bro = androidBro();
+  if (bro === null || typeof bro.bekrafta !== 'function') return Promise.resolve('saknas');
+  raknare += 1;
+  const id = `bekrafta-${Date.now()}-${raknare}`;
+  return new Promise((klar) => {
+    const lyssna = (e: Event) => {
+      const d = (e as CustomEvent<{ id?: string; ok?: boolean }>).detail;
+      if (d === undefined || d === null || d.id !== id) return;
+      window.removeEventListener('superteach-bekraftad', lyssna);
+      klar(d.ok === true ? 'ok' : 'nej');
+    };
+    window.addEventListener('superteach-bekraftad', lyssna);
+    try { bro.bekrafta!(id, syfte); } catch { window.removeEventListener('superteach-bekraftad', lyssna); klar('saknas'); }
+  });
 }

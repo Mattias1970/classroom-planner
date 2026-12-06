@@ -378,7 +378,7 @@ export function trendRiktning(varden: readonly number[], steg: number = MOBIL_TR
 }
 
 /** Vilken av gestmenyns grupper en Trendkluster-grupp visas i. */
-export const MOBIL_GRUPP_FOR_KLUSTER: Record<Kluster, Exclude<MobilTrendGrupp, 'nedat'>> = { stigande: 'uppgang', riskzon: 'riskzon', stabil: 'stabil', ojamn: 'stabil' };
+export const MOBIL_GRUPP_FOR_KLUSTER: Record<Kluster, Exclude<MobilTrendGrupp, 'nedat'>> = { utmarkt: 'stabil', stigande: 'uppgang', riskzon: 'riskzon', stabil: 'stabil', ojamn: 'stabil' };
 
 /**
  * Del 289/291 · Klassens elever i gestmenyns grupper, med varje elevs kurva över de senaste testen av typen (högst
@@ -452,7 +452,8 @@ export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: 
   };
 }
 
-const KLUSTERORDNING: Kluster[] = ['riskzon', 'ojamn', 'stabil', 'stigande'];
+/** Del 298 · Ordningen som i bollarna i mobilen: grön, blå, brunorange, röd, och diamanten (Utmärkt) sist. */
+const KLUSTERORDNING: Kluster[] = ['stigande', 'stabil', 'ojamn', 'riskzon', 'utmarkt'];
 
 /** Resultaten för en klass i ett ämne, i den form mobilvyn visar dem. Beskriver resultaten — drar inga slutsatser. */
 export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapitel: number | null = null): MobilResultat {

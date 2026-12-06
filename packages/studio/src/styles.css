@@ -1682,3 +1682,7 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .ek-anp-ny label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #55606e; }
 .ek-anp-ny .ek-anp-text { flex: 1 1 320px; }
 .ek-anp-ny textarea { font: inherit; padding: 4px 6px; resize: vertical; }
+
+/* Del 298 · Resultatgruppen Utmärkt */
+.st-klusterkort.utmarkt { background: #E0F7FA; }
+.rg-marke.utmarkt { background: #d4f3f7; color: #00626b; }

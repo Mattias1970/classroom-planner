@@ -178,10 +178,14 @@ describe('Del 281 · Idag och Resultat', () => {
     expect((q('select[aria-label="Klass"]') as HTMLSelectElement).value).toBe('b');     // klassen för nästa pass är förvald
     expect(q('[aria-label="Läxförhör"]')!.textContent).toBe('Läxförhör75 %snitt · 2 test');
     expect(q('[aria-label="Exit ticket"]')!.textContent).toBe('Exit ticket69 %snitt · 3 test');
-    expect([...div.querySelectorAll('.mb-klusterrad')].map((r) => r.textContent)).toEqual(['Riskzon1', 'Ojämn utveckling0', 'Stabil1', 'Stigande1']);
-    expect(q('[aria-label="Elever i Riskzon"]')!.textContent).toBe('De tre senaste resultatenOmar Ali40 % · 50 % · 20 %');
-    await tryck([...div.querySelectorAll('.mb-klusterrad')][3]);
-    expect(q('[aria-label="Elever i Stigande"]')!.textContent).toContain('Anna Berg80 % · 90 % · 100 %');
+    // Del 298: en boll per resultatgrupp — ingen lista öppnas av sig själv; Enter (eller ett långt tryck) öppnar
+    expect([...div.querySelectorAll('.mb-boll')].map((b) => b.getAttribute('aria-label'))).toEqual(['Stigande: 1 elev', 'Stabil: 1 elev', 'Ojämn utveckling: 0 elever', 'Riskzon: 1 elev', 'Utmärkt: 0 elever']);
+    expect(q('[aria-label="Elever i Riskzon"]')).toBeNull();
+    await act(async () => { q('.mb-boll-riskzon')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(q('[aria-label="Elever i Riskzon"]')!.textContent).toContain('OA40 % · 50 % · 20 %');
+    expect(q('[aria-label="Elever i Riskzon"]')!.textContent).not.toContain('Omar');
+    await act(async () => { q('.mb-boll-stigande')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(q('[aria-label="Elever i Stigande"]')!.textContent).toContain('AB80 % · 90 % · 100 %');
     expect(q('[aria-label="Senaste test"] li')!.textContent).toBe('Exit E3 · mån 30/1173 %');
     // 8A har inga resultat
     await act(async () => { const sel = q('select[aria-label="Klass"]') as HTMLSelectElement; sel.value = 'a'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -206,7 +210,10 @@ describe('Del 281 · i appen', () => {
     await tryck(q('[aria-label="Slå på anonymt läge"]'));
     await tryck(nav('Resultat'));
     const s = lasStruktur();
-    expect(q('[aria-label="Elever i Riskzon"]')!.textContent).toContain(elevPseudonym(s, 'e2')!);
+    await act(async () => { q('.mb-boll-riskzon')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(elevPseudonym(s, 'e2')).toMatch(/^Elev \d\d$/);
+    expect(q('[aria-label="Elever i Riskzon"]')!.textContent).toContain('Anonymt läge: bara beteckningar visas.');
+    expect([...q('[aria-label="Elever i Riskzon"]')!.querySelectorAll('button')].some((b) => b.textContent!.includes('Visa namn'))).toBe(false);
     expect(div.textContent).not.toContain('Omar');
     expect(s.elever.find((e) => e.id === 'e2')!.namn).toBe('Omar Ali');
     // Tillbaka till datorversionen

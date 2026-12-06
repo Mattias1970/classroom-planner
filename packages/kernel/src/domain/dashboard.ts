@@ -376,8 +376,18 @@ export function sambandsanalys(s: Struktur, f: DashboardFilter): Samband[] {
   return ut;
 }
 
-export type Kluster = 'stigande' | 'stabil' | 'riskzon' | 'ojamn';
-export const KLUSTER_NAMN: Record<Kluster, string> = { stigande: 'Stigande', stabil: 'Stabil', riskzon: 'Riskzon', ojamn: 'Ojämn utveckling' };
+export type Kluster = 'utmarkt' | 'stigande' | 'stabil' | 'riskzon' | 'ojamn';
+export const KLUSTER_NAMN: Record<Kluster, string> = { utmarkt: 'Utmärkt', stigande: 'Stigande', stabil: 'Stabil', riskzon: 'Riskzon', ojamn: 'Ojämn utveckling' };
+/** Del 298 · Alla resultatgrupper i den ordning de alltid har haft, och Utmärkt sist. */
+export const KLUSTER_ALLA: Kluster[] = ['stigande', 'stabil', 'riskzon', 'ojamn', 'utmarkt'];
+/** Del 298 · Utmärkt: av de fem senaste exit ticketsen minst tre på 100 %, och av de fem senaste läxförhören minst fyra på 100 %. */
+export const UTMARKT_KRAV = { exit: { av: 5, minst: 3 }, laxforhor: { av: 5, minst: 4 } } as const;
+
+/** Del 298 · Är eleven Utmärkt? `lax` och `exit` = elevens resultat i procent i tidsordning. */
+export function arUtmarkt(lax: readonly number[], exit: readonly number[]): boolean {
+  const fulla = (xs: readonly number[], av: number) => xs.slice(-av).filter((v) => v >= 99.5).length;
+  return fulla(exit, UTMARKT_KRAV.exit.av) >= UTMARKT_KRAV.exit.minst && fulla(lax, UTMARKT_KRAV.laxforhor.av) >= UTMARKT_KRAV.laxforhor.minst;
+}
 export interface KlusterGrupp { kluster: Kluster; elever: Elev[]; serie: number[]; }
 
 /**
@@ -385,7 +395,8 @@ export interface KlusterGrupp { kluster: Kluster; elever: Elev[]; serie: number[
  * riskzonens historik (anpassning.ts) räknar på exakt samma sätt. `k` = elevens resultat i procent i
  * tidsordning, `lax` = läxförhören, `grans` = lägsta kravet i urvalet (annars 60).
  */
-export function klusterFor(k: readonly number[], lax: readonly number[], grans: number): Kluster {
+export function klusterFor(k: readonly number[], lax: readonly number[], grans: number, exit: readonly number[] = []): Kluster {
+  if (arUtmarkt(lax, exit)) return 'utmarkt';
   const laxKrav = kravFor('socrative-laxforhor') ?? 90;
   const m = snitt([...k]) ?? 0;
   const hopp = k.slice(1).map((v, i) => Math.abs(v - k[i]));
@@ -397,7 +408,7 @@ export function klusterFor(k: readonly number[], lax: readonly number[], grans: 
 }
 
 /**
- * Delar in elever efter hur de trendar: Riskzon = snitt under lägsta krav
+ * Delar in elever efter hur de trendar (Del 298: Utmärkt först — se `arUtmarkt`): Riskzon = snitt under lägsta krav
  * i urvalet (annars < 60 %), Ojämn = stora kast mellan tillfällen,
  * Stigande = trend upp, annars Stabil. `serie` = klustrets snitt per tillfälle.
  */
@@ -405,7 +416,7 @@ export function trendKluster(s: Struktur, f: DashboardFilter): KlusterGrupp[] {
   const tillfallen = provTillfallen(s, f);
   const krav = tillfallen.map((t) => t.krav).filter((k): k is number => k !== null);
   const grans = krav.length > 0 ? Math.min(...krav) : 60;
-  const per = new Map<Kluster, Elev[]>([['stigande', []], ['stabil', []], ['riskzon', []], ['ojamn', []]]);
+  const per = new Map<Kluster, Elev[]>(KLUSTER_ALLA.map((k) => [k, []]));
   const kurvor = new Map<string, number[]>();
   // Läxförhören är aggregerande (4.1 testas av i alla senare förhör), så en elev som
   // ligger ≥ 90 % och stiger har visat att den kan allt hittills — aldrig riskzon.
@@ -414,10 +425,11 @@ export function trendKluster(s: Struktur, f: DashboardFilter): KlusterGrupp[] {
     if (k.length === 0) continue;
     kurvor.set(elev.id, k);
     const lax = elevKurva(s, elev.id, { ...f, kallor: ['socrative-laxforhor'] }).map((p) => p.procent);
-    const kluster = klusterFor(k, lax, grans);
+    const exit = elevKurva(s, elev.id, { ...f, kallor: ['socrative-exit'] }).map((p) => p.procent);
+    const kluster = klusterFor(k, lax, grans, exit);
     per.get(kluster)!.push(elev);
   }
-  return (['stigande', 'stabil', 'riskzon', 'ojamn'] as Kluster[]).map((kluster) => {
+  return KLUSTER_ALLA.map((kluster) => {
     const elever = per.get(kluster)!;
     const langd = Math.max(0, ...elever.map((e) => kurvor.get(e.id)!.length));
     const serie: number[] = [];

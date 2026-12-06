@@ -101,6 +101,7 @@ export function riskDagar(s: Struktur, klassId: string, amneId: string, elevId: 
   const kurva = elevKurva(s, elevId, f);
   if (kurva.length === 0) return { dagar: [], iRisk: [], punkter: [] };
   const lax = elevKurva(s, elevId, { ...f, kallor: ['socrative-laxforhor' as const] });
+  const exit = elevKurva(s, elevId, { ...f, kallor: ['socrative-exit' as const] });
   const tillfallen = provTillfallen(s, f).filter((t) => t.krav !== null).map((t) => ({ datum: t.datum, krav: t.krav as number }));
   const gransVid = (dag: string) => {
     const krav = tillfallen.filter((t) => t.datum <= dag).map((t) => t.krav);
@@ -111,6 +112,7 @@ export function riskDagar(s: Struktur, klassId: string, amneId: string, elevId: 
     kurva.filter((p) => p.datum <= dag).map((p) => p.procent),
     lax.filter((p) => p.datum <= dag).map((p) => p.procent),
     gransVid(dag),
+    exit.filter((p) => p.datum <= dag).map((p) => p.procent),
   ) === 'riskzon');
   return { dagar, iRisk, punkter: kurva.map((p) => ({ datum: p.datum, procent: p.procent })) };
 }

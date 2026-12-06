@@ -121,7 +121,8 @@ describe('Del 281 · resultaten', () => {
     expect(r.laxforhor).toEqual({ snitt: 75, antal: 2 });
     expect(r.exit).toEqual({ snitt: 69, antal: 3 });
     expect(r.kluster.map((k) => `${k.namn}: ${k.elever.map((e) => `${e.namn} ${e.senaste.join('/')}`).join(', ')}`)).toEqual([
-      'Riskzon: Omar Ali 40/50/20', 'Ojämn utveckling: ', 'Stabil: Pia Provlund 100/100/100', 'Stigande: Anna Berg 80/90/100',
+      // Del 298: bollarnas ordning — grön, blå, brunorange, röd och diamanten
+      'Stigande: Anna Berg 80/90/100', 'Stabil: Pia Provlund 100/100/100', 'Ojämn utveckling: ', 'Riskzon: Omar Ali 40/50/20', 'Utmärkt: ',
     ]);
     expect(r.senaste.map((t) => `${t.datum} ${t.prov} ${t.snitt} % (${t.antal})`)).toEqual([
       '2026-11-30 E3 73 % (3)', '2026-11-30 L2 80 % (3)', '2026-11-25 E2 73 % (3)', '2026-11-25 L1 70 % (3)', '2026-11-23 E1 60 % (3)',

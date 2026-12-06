@@ -101,4 +101,41 @@ final class Inloggning {
             inloggad(a);
         }
     }
+
+    /**
+     * Del 298 · Fingeravtrycket på begäran (för att öppna en elevlista eller visa namnen): visar telefonens fråga och
+     * svarar webbsidan med händelsen 'superteach-bekraftad' { id, ok }. Låset påverkas inte. Har telefonen varken
+     * fingeravtryck eller skärmlås finns inget att bekräfta med — då är svaret ja, som vid inloggningen.
+     */
+    static void bekrafta(final MainActivity a, final String id, String syfte) {
+        if (Build.VERSION.SDK_INT < 28 || a.isFinishing()) {
+            a.svaraBekraftat(id, true);
+            return;
+        }
+        try {
+            BiometricPrompt.Builder fraga = new BiometricPrompt.Builder(a)
+                    .setTitle("Bekräfta med fingeravtrycket")
+                    .setSubtitle(syfte == null || syfte.isEmpty() ? "SuperTeach" : syfte);
+            if (Build.VERSION.SDK_INT >= 30) {
+                fraga.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                fraga.setNegativeButton("Avbryt", a.getMainExecutor(), (d, vilken) -> a.svaraBekraftat(id, false));
+            }
+            fraga.build().authenticate(new CancellationSignal(), a.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult resultat) {
+                    a.svaraBekraftat(id, true);
+                }
+
+                @Override
+                public void onAuthenticationError(int kod, CharSequence text) {
+                    boolean ingetLas = kod == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS || kod == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT
+                            || kod == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL;
+                    a.svaraBekraftat(id, ingetLas);
+                }
+            });
+        } catch (Exception e) {
+            a.svaraBekraftat(id, true);
+        }
+    }
 }

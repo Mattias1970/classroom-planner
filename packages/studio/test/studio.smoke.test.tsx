@@ -1737,7 +1737,7 @@ describe('📊 SuperTeach', () => {
     expect(vecko.textContent).toContain('v.35');
     expect(vecko.textContent).toContain('v.36');
     expect(vecko.querySelectorAll('text').length).toBeGreaterThan(8);
-    expect(host.querySelectorAll('.st-klusterkort')).toHaveLength(4);
+    expect(host.querySelectorAll('.st-klusterkort')).toHaveLength(5);   // Del 298: Utmärkt
     expect(host.querySelector('.st-grupper')!.textContent).toContain('Grupp A');
     expect(host.querySelector('.st-samband, .st-widget p.muted')).not.toBeNull(); // 2 elever → 'kräver minst tre'
 

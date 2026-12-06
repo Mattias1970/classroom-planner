@@ -10,12 +10,13 @@ import {
   MOBIL_BLINK, MOBIL_MAX_MINUTER, MOBIL_MIN_MINUTER, MOBIL_VIBRATION, MOBIL_VIBRATIONER, MOBIL_VIBRATION_NAMN, TYPNAMN, riskElever, unikaInitialer, amnetGallerKlass, larmAttVisa, minuterFore, mobilDag, mobilDagar, mobilInstallningar, mobilLarm, aktivtKapitel, mobilGruppTrend, mobilLarmSchema, mobilNastaPass, mobilResultat, mobilTrend, resultatFokus, sorteraKlasser,
   type MobilGruppTrend, type MobilInstallningar, type MobilPass, type MobilTrend, type MobilTrendTyp, type Struktur,
 } from '@planner/kernel';
-import { lasInstallning, sparaInstallning } from '../store.js';
+import { lasInstallning, sparaInstallning, useAnonymt } from '../store.js';
 import { AnonymtBand, AnonymtKnapp } from '../Anonymt.js';
 import { Ikon } from '../v3/ikoner.js';
 import { blinkaLampa } from './lampa.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { TrendHall, trendTypFor } from './Trend.js';
+import { KlusterBollar } from './Kluster.js';
 import './mobil.css';
 
 type Flik = 'oversikt' | 'idag' | 'resultat';
@@ -246,6 +247,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const [inst, setInstRa] = useState<MobilInstallningar>(() => mobilInstallningar(lasInstallning<unknown>('cp.mobil.larm', null)));
   const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
   const [visning, setVisning] = useState<Visning | null>(null);
+  /** Del 298 · Anonymt läge: då visas aldrig namn, inte ens efter fingeravtrycket. */
+  const anonymt = useAnonymt();
   /** Del 290 · Bron till Android-appen — null i en vanlig webbläsare. */
   const bro = useMemo(() => androidBro(), []);
   // Del 292 · En låst app frågar efter fingeravtrycket direkt — utom när ett larm just har öppnat en lektion
@@ -407,7 +410,6 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const kapitel = helaAmnet ? null : aktivtKap;
   const resultat = useMemo(() => (valdKlass === undefined || valtAmne === undefined ? null : mobilResultat(s, valdKlass.id, valtAmne.id, kapitel)), [s, valdKlass, valtAmne, kapitel]);
   const platsText = `${valdKlass?.namn ?? ''} ${valtAmne?.namn ?? ''}${kapitel !== null ? ` kap ${kapitel}` : ''}`.trim();
-  const [oppet, setOppet] = useState<string | null>('riskzon');
 
   const larmtider = (p: MobilPass) => [inst.start ? minuterFore(p.start, inst.minStart) : null, inst.slut ? minuterFore(p.slut, inst.minSlut) : null].filter((x): x is string => x !== null);
   const skarm = typeof window !== 'undefined' ? `${window.innerWidth} × ${window.innerHeight}` : '';
@@ -595,19 +597,7 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               <TrendHall trend={resultat.trend.exit} grupper={resultat.trendGrupper.exit} initialer={inst.visaNamn} plats={platsText} className="mb-kort" etikett="Exit ticket"><small>Exit ticket</small><b>{resultat.exit.snitt === null ? '—' : `${resultat.exit.snitt} %`}</b><small>snitt · {resultat.exit.antal} test</small></TrendHall>
             </div>
             <p className="mb-mut mb-trend-hjalp">Håll fingret på Läxförhör eller Exit ticket för klassens trendkurva. Svep sedan upp (stigande), ner (trendar nedåt), fram (över målet: stabila och ojämna) eller bakåt (riskzon) — samma grupper som i Trendkluster. Rita ett varv medsols för alla elevers kurvor, motsols för snittet.</p>
-            <section className="mb-kort" aria-label="Trendkluster">
-              <h2>Trendkluster</h2>
-              {resultat.kluster.map((k) => (
-                <div key={k.kluster} className="mb-kluster">
-                  <button type="button" className="mb-klusterrad" aria-expanded={oppet === k.kluster} disabled={k.elever.length === 0} title={k.elever.length === 0 ? 'Inga elever i gruppen' : 'Visa eleverna och deras tre senaste resultat'} onClick={() => setOppet(oppet === k.kluster ? null : k.kluster)}>
-                    <span className={`mb-prick mb-prick-${k.kluster}`} /><span>{k.namn}</span><b>{k.elever.length}</b><Ikon.pil storlek={18} className={oppet === k.kluster ? 'vand' : ''} />
-                  </button>
-                  {oppet === k.kluster && k.elever.length > 0 && (
-                    <ul aria-label={`Elever i ${k.namn}`}><li className="mb-mut">De tre senaste resultaten</li>{k.elever.map((e) => <li key={e.elevId}><span>{e.namn}</span><span>{e.senaste.map((x) => `${x} %`).join(' · ')}</span></li>)}</ul>
-                  )}
-                </div>
-              ))}
-            </section>
+            <KlusterBollar kluster={resultat.kluster} anonymt={anonymt} />
             <section className="mb-kort" aria-label="Senaste test">
               <h2>Senaste test</h2>
               <ul className="mb-test">{resultat.senaste.map((t) => <li key={`${t.kalla}|${t.prov}|${t.datum}`}><span>{TYPNAMN[t.kalla]} {t.prov} · {kortDag(t.datum)}</span><b>{t.snitt} %</b></li>)}</ul>

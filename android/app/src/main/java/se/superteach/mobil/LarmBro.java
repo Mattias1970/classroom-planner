@@ -21,7 +21,16 @@ final class LarmBro {
     /** Brons version — webbappen kan se vad den här appen klarar. */
     @JavascriptInterface
     public int version() {
-        return 5;
+        return 6;
+    }
+
+    /**
+     * Del 298 · Visar telefonens fråga om fingeravtrycket, t.ex. innan en elevlista öppnas eller namnen visas. Svaret kommer
+     * som händelsen 'superteach-bekraftad' med { id, ok } — `id` är det webbsidan skickade.
+     */
+    @JavascriptInterface
+    public void bekrafta(String id, String syfte) {
+        huvud.runOnUiThread(() -> Inloggning.bekrafta(huvud, id, syfte));
     }
 
     /**

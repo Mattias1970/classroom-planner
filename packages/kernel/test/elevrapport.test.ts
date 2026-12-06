@@ -135,7 +135,7 @@ describe('Del 67: etiketter, normerad spridning, klusterkurvor, borttagning', as
     expect(n).toHaveLength(4);
     expect(n[0].band.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
     const kk = klusterKurvor(bygg(), f);
-    expect(kk.map((k) => k.kluster)).toEqual(['stigande', 'stabil', 'riskzon', 'ojamn']);
+    expect(kk.map((k) => k.kluster)).toEqual(['stigande', 'stabil', 'riskzon', 'ojamn', 'utmarkt']);   // Del 298: Utmärkt sist
     expect(kk.every((k) => k.index.length === 4 && k.band.length === 4)).toBe(true);
     const medElever = kk.filter((k) => k.antal > 0);
     expect(medElever.length).toBeGreaterThan(0);

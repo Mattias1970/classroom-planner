@@ -3955,7 +3955,7 @@ function svarStatus(s: Struktur, fp: { amneId: string; kalla: ResultatKalla; pro
 }
 
 const KORT_RUBRIK: Record<KortKalla, string> = { 'socrative-laxforhor': 'Läxförhör', 'socrative-exit': 'Exit tickets', 'socrative-ovning': 'Övning', magma: 'Magma test', digiexam: 'DigiExam prov', helhet: 'Helhet' };
-const KLUSTER_FARG = { stigande: '#1B5E20', stabil: '#2f5aa8', riskzon: '#B71C1C', ojamn: '#E65100' } as const;
+const KLUSTER_FARG = { utmarkt: '#00838F', stigande: '#1B5E20', stabil: '#2f5aa8', riskzon: '#B71C1C', ojamn: '#E65100' } as const;
 function initialer(namn: string): string {
   const d = namn.replace(',', ' ').split(/\s+/).filter(Boolean);
   return d.length >= 2 ? (namn.includes(',') ? d[1][0] + d[0][0] : d[0][0] + d[d.length - 1][0]).toUpperCase() : namn.slice(0, 2).toUpperCase();
@@ -4723,7 +4723,7 @@ function SuperTeachDashboard({ s: sIn, klassId, klassNamn, amneId, kallor, omfan
   const zNarv = useZoom();
   const zFokus = useZoom();
   const [klassLage, setKlassLage] = useState<'normerad' | 'spridning' | 'kurva'>('normerad');
-  const [klusterPa, setKlusterPa] = useState<Kluster[]>(['stigande', 'stabil', 'riskzon', 'ojamn']);
+  const [klusterPa, setKlusterPa] = useState<Kluster[]>(['utmarkt', 'stigande', 'stabil', 'riskzon', 'ojamn']);
   const period = tolkaVeckor(periodText);
   const idagP = new Date().toISOString().slice(0, 10);
   const kapVeckor = useMemo(() => (amneId !== '' ? kapitelVeckor(sIn, amneId, idagP) : []), [sIn, amneId, idagP]);

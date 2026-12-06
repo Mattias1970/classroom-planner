@@ -16,7 +16,7 @@ import { BamRedigering } from './BamRedigering.js';
 import { dagOchDatum } from './flytt.js';
 import { lasStruktur } from './store.js';
 
-const KLUSTER: Kluster[] = ['riskzon', 'ojamn', 'stabil', 'stigande'];
+const KLUSTER: Kluster[] = ['riskzon', 'ojamn', 'stabil', 'stigande', 'utmarkt'];
 const elevOrd = (n: number) => `${n} ${n === 1 ? 'elev' : 'elever'}`;
 const tillMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const radNyckel = (r: PlaneradLektion, i: number) => r.nyckel ?? `i:${i}`;

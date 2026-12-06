@@ -55,7 +55,7 @@ describe('Del 289 · de fyra grupperna', () => {
   it('grupperna är Trendklusters: Stigande, Riskzon, och Stabil med Ojämn som ”Över målet”', () => {
     const s = bygg();
     const kluster = Object.fromEntries(trendKluster(s, { klassId: 'b', amneId: 'maB' }).map((g) => [g.kluster, g.elever.map((e) => e.namn).sort((x, y) => x.localeCompare(y, 'sv'))]));
-    expect(kluster).toEqual({ stigande: ['Anna Berg'], stabil: ['Pia Provlund', 'Ted Testsson'], riskzon: ['Omar Ali', 'Örjan Övnegård'], ojamn: ['Ny Elevsson'] });
+    expect(kluster).toEqual({ stigande: ['Anna Berg'], stabil: ['Pia Provlund', 'Ted Testsson'], riskzon: ['Omar Ali', 'Örjan Övnegård'], ojamn: ['Ny Elevsson'], utmarkt: [] });
     const g = mobilGruppTrend(s, 'b', 'maB', 'socrative-laxforhor');
     const namn = (k: keyof typeof g.grupper) => g.grupper[k].elever.map((e) => e.namn);
     expect(namn('uppgang')).toEqual(kluster.stigande);

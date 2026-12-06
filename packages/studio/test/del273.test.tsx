@@ -91,7 +91,7 @@ describe('Del 273 · fliken 👥 Grupper', () => {
       'Anna Berg Stigande', 'Omar Ali Riskzon', 'Pia Provlund Stabil', 'Ted Testsson utan resultat',
     ]);
     expect([...q('[aria-label="Välj ur resultatgrupperna"]')!.querySelectorAll('button')].map((b) => `${b.textContent}${b.disabled ? ' (av)' : ''}`)).toEqual([
-      'Riskzon (1)', 'Ojämn utveckling (0) (av)', 'Stabil (1)', 'Stigande (1)', 'Rensa (av)',
+      'Riskzon (1)', 'Ojämn utveckling (0) (av)', 'Stabil (1)', 'Stigande (1)', 'Utmärkt (0) (av)', 'Rensa (av)',
     ]);
     await tryck(knapp('Riskzon (1)'));
     await tryck(q('[aria-label="Elev Ted Testsson"]'));

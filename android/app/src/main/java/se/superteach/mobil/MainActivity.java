@@ -3,6 +3,8 @@ package se.superteach.mobil;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+
+import org.json.JSONObject;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -102,6 +104,13 @@ public class MainActivity extends Activity {
     /** Är appen upplåst? (Uppdateringsfrågan ställs bara då.) */
     boolean arUpplast() {
         return Inloggning.arUpplast();
+    }
+
+    /** Del 298 · Svaret på en fråga om fingeravtrycket (Inloggning.bekrafta) till webbsidan. */
+    void svaraBekraftat(String id, boolean ok) {
+        runOnUiThread(() -> {
+            if (vy != null) vy.evaluateJavascript("window.dispatchEvent(new CustomEvent('superteach-bekraftad', { detail: { id: " + JSONObject.quote(id) + ", ok: " + ok + " } }))", null);
+        });
     }
 
     /** Säger till webbappen att låset har ändrats (den frågar själv med arUpplast). */
