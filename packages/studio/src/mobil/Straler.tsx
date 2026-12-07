@@ -59,3 +59,37 @@ export function Straler({ start, val, foljer, attribut = 'strale', testid, child
     </svg>
   );
 }
+
+/**
+ * Del 312 · Bågarna för menyer med flera val (ämnena under Resultat-knappen): spridning i grader, inre och yttre radie
+ * och vilka val som står på den yttre — framräknat så att valen (cirka 108 × 46 punkter) inte hamnar på varandra, att
+ * ingen stråle går genom ett annat val och att bågen ryms på en telefon som är 360 punkter bred.
+ */
+const BAGAR: Record<number, { S: number; rI: number; rO: number; yttre: (i: number, n: number) => boolean }> = {
+  1: { S: 0, rI: 140, rO: 140, yttre: () => false },
+  2: { S: 70, rI: 140, rO: 140, yttre: () => false },
+  3: { S: 120, rI: 140, rO: 140, yttre: () => false },
+  4: { S: 135, rI: 125, rO: 150, yttre: (i, n) => i > 0 && i < n - 1 },
+  5: { S: 130, rI: 125, rO: 210, yttre: (i) => i % 2 === 1 },
+};
+/** Fler än fem val: samma mönster som för fem, bredare. */
+const BAGE_MANGA = { S: 150, rI: 125, rO: 215, yttre: (i: number) => i % 2 === 1 };
+
+/**
+ * Del 312 · Val på en båge ovanför menyns mitt. Mitten är fingret, eller närmaste punkt där hela bågen ryms på
+ * skärmen — fingrets rörelse räknas då från mitten (som i trendkurvans meny).
+ */
+export function bagMeny(finger: { x: number; y: number }, antal: number, bredd: number, marg = 58): { mitt: { x: number; y: number }; lagen: Array<{ x: number; y: number }> } {
+  if (antal === 0) return { mitt: { ...finger }, lagen: [] };
+  const b = BAGAR[antal] ?? BAGE_MANGA;
+  const steg = antal === 1 ? 0 : b.S / (antal - 1);
+  const ut = Array.from({ length: antal }, (_, i) => {
+    const vinkel = ((-90 + (i - (antal - 1) / 2) * steg) * Math.PI) / 180;
+    const r = b.yttre(i, antal) ? b.rO : b.rI;
+    return { x: r * Math.cos(vinkel), y: r * Math.sin(vinkel) };
+  });
+  const minx = Math.min(...ut.map((p) => p.x)); const maxx = Math.max(...ut.map((p) => p.x)); const miny = Math.min(...ut.map((p) => p.y));
+  const lag = marg - minx; const hog = bredd - marg - maxx;
+  const mitt = { x: lag > hog ? bredd / 2 : Math.max(lag, Math.min(hog, finger.x)), y: Math.max(finger.y, 30 - miny) };
+  return { mitt, lagen: ut.map((p) => ({ x: mitt.x + p.x, y: mitt.y + p.y })) };
+}

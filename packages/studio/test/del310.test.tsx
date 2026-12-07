@@ -151,7 +151,7 @@ describe('Del 310 · svepmenyn och klassens linjer i mobilen', () => {
     await slapp();
     const panel = q('[role="dialog"]')!;
     expect(panel.getAttribute('aria-label')).toBe('Läxförhör: Stigande och Över målet');
-    expect(panel.querySelector('.mb-trend-rubrik-text b')!.textContent).toBe('↑ Stigande + → Över målet · 4 elever');
+    expect(panel.querySelector('header b')!.textContent).toBe('↑ Stigande + → Över målet · 4 elever');
     expect([...panel.querySelectorAll('.mb-trend-gruppforklaring span')].map((s) => s.textContent)).toEqual(['↑ Stigande 1', '→ Över målet 3']);
     // varje grupps snitt i gruppens färg
     const linjer = [...panel.querySelectorAll('[data-grupp] > path.mb-trend-linje')] as SVGPathElement[];
@@ -170,7 +170,7 @@ describe('Del 310 · svepmenyn och klassens linjer i mobilen', () => {
     await dra(-60, 60);                                                              // mellan ner och bakåt
     await slapp();
     expect(q('[role="dialog"]')!.getAttribute('aria-label')).toBe('Läxförhör: Trendar nedåt och Riskzon');
-    expect(q('.mb-trend-rubrik-text b')!.textContent).toBe('↓ Trendar nedåt + ← Riskzon · 3 elever');   // Ted, Örjan och Omar
+    expect(q('.mb-trend.fast header b')!.textContent).toBe('↓ Trendar nedåt + ← Riskzon · 3 elever');   // Ted, Örjan och Omar
   });
 
   it('dras fingret tillbaka till mitten släcks hållet, och då stängs allt när fingret släpps', async () => {

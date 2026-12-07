@@ -338,12 +338,6 @@
 /* Menyerna ritas inne i menyraden — knapparnas stil där (höga, genomskinliga, i kolumn) ska inte gälla dem */
 .mb-nav .mb-navmeny button { pointer-events: auto; height: auto; font: inherit; border: 0; cursor: pointer; }
 .mb-nav .mb-veckomeny .mb-svepval { flex-direction: row; gap: 5px; min-height: 40px; padding: 8px 11px; background: var(--mb-marin); color: #fff; font-size: 14px; font-weight: 700; }
-.mb-amnesmeny { inset: auto 12px calc(76px + env(safe-area-inset-bottom, 0px)) auto; width: min(260px, calc(100vw - 24px)); max-height: calc(100vh - 120px); overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
-  padding: 10px; border-radius: 16px; background: #fff; border: 1px solid var(--mb-ram); box-shadow: 0 10px 28px rgba(11, 42, 91, .22); }
-.mb .mb-amnesmeny small { padding: 2px 8px 4px; font-size: 12px; font-weight: 700; color: var(--mb-mut); text-transform: uppercase; letter-spacing: .04em; }
-.mb-nav .mb-amnesmeny button { flex-direction: row; justify-content: flex-start; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--mb-yta); color: var(--mb-text); font-size: 16px; font-weight: 600; text-align: left; }
-.mb-nav .mb-amnesmeny button.vald { box-shadow: inset 0 0 0 2px var(--mb-bla); }
-.mb-nav .mb-amnesmeny button.over { background: var(--mb-marin); color: #fff; }
 /* Del 302 · Veckans schema */
 .mb-schemadag h2 { display: flex; align-items: baseline; gap: 8px; }
 .mb .mb-schemadag h2 small { font-size: 14px; font-weight: 600; color: var(--mb-mut); }
@@ -467,10 +461,52 @@
 .mb-typval.liten button { min-height: 34px; padding: 0 11px; font-size: 13px; }
 .mb-kort-rubrik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .mb-kort-rubrik h2 { margin: 0; }
-.mb .mb-trend header.mb-trend-rubrik-typ { flex-direction: row; align-items: flex-start; gap: 10px; }
-.mb .mb-trend header.mb-trend-rubrik-typ > .mb-trend-rubrik-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-.mb .mb-trend header.mb-trend-rubrik-typ b { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .mb-kal-fram, .mb-kal-bak, .mb-kal-in, .mb-kal-ut, .mb-strale { animation: none; } }
 /* Del 307 · Raderna källkod längst ned i Översikt */
 .mb-kallkod { font-size: 13px; }
 .mb-kallkod-del { white-space: nowrap; }
+/* Del 312 · Trendklusters lista: testen numrerade med datum och namn, och en kolumn per test */
+.mb-dold { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mb-kluster-lista ol.mb-kluster-test { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mb-kluster-test li { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 14px; }
+.mb-kluster-test b { flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--mb-marin); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; align-self: center; }
+.mb-kluster-datum { flex: 0 0 auto; color: var(--mb-mut); font-variant-numeric: tabular-nums; }
+.mb-kluster-provnamn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mb-kluster-tabell { width: 100%; border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.mb-kluster-tabell th, .mb-kluster-tabell td { padding: 5px 4px; text-align: right; }
+.mb-kluster-tabell thead th { font-weight: 400; vertical-align: bottom; border-bottom: 1px solid var(--mb-ram); }
+.mb-kluster-tabell thead th b { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--mb-marin); color: #fff; font-size: 12px; align-items: center; justify-content: center; }
+.mb-kluster-tabell thead th small { display: block; color: var(--mb-mut); font-size: 12px; }
+.mb-kluster-tabell tbody th { text-align: left; font-weight: 600; width: 100%; }
+.mb-kluster-tabell td { white-space: nowrap; font-size: 16px; }
+.mb-kluster-tabell tbody tr + tr > * { border-top: 1px solid rgba(11, 42, 91, .06); }
+/* Del 312 · Reglagen där tummen når dem: längst ned i Resultat (precis ovanför menyraden) och ovanför knapparna i diagrammet */
+.mb-resultat-reglage { position: sticky; bottom: calc(var(--mb-nav-h, 64px) + 6px); z-index: 30; margin: 4px -4px 0; padding: 6px; border-radius: 16px;
+  background: rgba(255, 255, 255, .96); box-shadow: 0 -2px 14px rgba(11, 42, 91, .14); }
+.mb-resultat-reglage .mb-typval { width: 100%; }
+.mb-trend-typrad { margin-top: 6px; }
+.mb-trend-typrad .mb-typval { width: 100%; }
+/* Del 312 · Schemats mittknapp: veckan som visas, och under den vägen tillbaka till i dag */
+.mb-dagar .mb-knapp.mb-veckomitt { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; }
+.mb-dagar .mb-knapp.mb-veckomitt small { font-size: 12px; font-weight: 600; color: var(--mb-bla); }
+/* Del 312 · Ämnena i Resultat-knappens meny: samma val och strålar som i Schema, på en båge med klassen överst */
+.mb-nav .mb-amnesmeny .mb-svepval { flex-direction: row; gap: 5px; min-height: 44px; padding: 8px 14px; background: var(--mb-marin); color: #fff; font-size: 15px; font-weight: 700; }
+.mb-nav .mb-amnesmeny .mb-svepval.vald { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--mb-bla); }
+.mb-nav .mb-amnesmeny .mb-svepval.over { background: #fff; color: var(--mb-bla); box-shadow: 0 0 0 3px var(--mb-bla), 0 6px 16px rgba(11, 42, 91, .3); transform: translate(-50%, -50%) scale(1.1); transition: transform .1s; }
+.mb .mb-amnesmeny-klass { position: fixed; transform: translate(-50%, -50%); padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .92); font-size: 12px; font-weight: 700;
+  color: var(--mb-mut); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.mb .mb-amnesmeny-tom { position: fixed; transform: translate(-50%, -50%); margin: 0; padding: 8px 12px; border-radius: 12px; background: #fff; box-shadow: 0 4px 14px rgba(11, 42, 91, .18); white-space: nowrap; }
+.mb-svepnav { fill: #fff; stroke: var(--mb-marin); stroke-width: 2; }
+/* Del 312 · Tunnare linjer i graferna — lika tunna när diagrammet zoomas */
+.mb-trend-kurva line, .mb-trend-kurva path, .mb-trend-kurva polyline { vector-effect: non-scaling-stroke; }
+.mb-trend-linje { stroke-width: 1.5; }
+.mb-trend-punkt { stroke-width: 1.25; }
+.mb-trend-elev { stroke-width: 1; }
+.mb-trend-klasselev { stroke-width: 1; }
+.mb-trend-grupp.alla .mb-trend-elev { stroke-width: 1.25; }
+.mb-trend-grupp.alla .mb-trend-linje, .mb-trend-klass.alla .mb-trend-linje { stroke-width: 2; }
+.mb-trend-godkant { stroke-width: 1; }
+.mb-trend-vecka { stroke-width: 1; }
+/* Del 312 · Veckoraden i schemalistan: tre lika breda knappar, veckonumren på en rad */
+.mb-dagar.mb-veckodagar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mb-dagar.mb-veckodagar .mb-knapp, .mb-dagar.mb-veckodagar .mb-knapp:first-child, .mb-dagar.mb-veckodagar .mb-knapp:last-child { font-size: 17px; white-space: nowrap; }

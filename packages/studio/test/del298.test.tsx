@@ -85,7 +85,7 @@ describe('Del 298 · bollarna i Resultat', () => {
   const fram = async (ms: number) => { await act(async () => { vi.advanceTimersByTime(ms); }); };
   const hall = async (sel: string) => { await skicka(q(sel)!, 'pointerdown'); await fram(350); await skicka(q(sel)!, 'pointerup'); };
   const svara = async (ok: boolean) => { const f = fragor[fragor.length - 1]; await act(async () => { window.dispatchEvent(new CustomEvent('superteach-bekraftad', { detail: { id: f.id, ok } })); }); };
-  const visa = (anonymt = false) => { act(() => { rot!.render(<KlusterBollar kluster={mobilResultat(bygg(), 'b', 'maB').kluster} anonymt={anonymt} />); }); };
+  const visa = (anonymt = false, val: 'laxforhor' | 'exit' | 'bada' = 'bada') => { const r = mobilResultat(bygg(), 'b', 'maB'); act(() => { rot!.render(<KlusterBollar kluster={r.kluster} test={r.klusterTest} val={val} anonymt={anonymt} />); }); };
   const medBro = () => { (globalThis as Record<string, unknown>).SuperTeachAndroid = { version: () => 6, sattLarm: () => 0, hamtaLarm: () => '', bekrafta: (id: string, syfte: string) => { fragor.push({ id, syfte }); } }; };
 
   it('fem bollar till höger om rubriken — grön, blå, brunorange, röd och guldbollen (Del 310) — och ingen lista öppen', () => {
@@ -113,7 +113,12 @@ describe('Del 298 · bollarna i Resultat', () => {
     await svara(true);
     const lista = q('[aria-label="Elever i Utmärkt"]')!;
     expect(lista.querySelector('.mb-kluster-rubrik')!.textContent).toContain('Utmärkt · 1 elev');
-    expect(lista.querySelector('li')!.textContent).toBe('AB90 % · 100 % · 100 %');
+    // Del 312 · Testen står numrerade med datum och namn, och eleven har en kolumn per test
+    expect([...lista.querySelectorAll('ol.mb-kluster-test li')].map((li) => li.textContent)).toEqual(['125/11Exit · E4', '230/11Läxa · L5', '32/12Exit · E5']);
+    expect([...lista.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['Elev', '125/11', '230/11', '32/12']);
+    const rad = lista.querySelector('tbody tr')!;
+    expect(rad.querySelector('th')!.textContent).toBe('AB');
+    expect([...rad.querySelectorAll('td')].map((td) => td.textContent)).toEqual(['90 %', '100 %', '100 %']);
     expect(lista.textContent).not.toContain('Anna');
   });
 
@@ -135,10 +140,10 @@ describe('Del 298 · bollarna i Resultat', () => {
     expect(fragor[fragor.length - 1].syfte).toBe('Visa elevernas namn');
     expect(div.textContent).not.toContain('Omar');
     await svara(true);
-    expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).toContain('Omar');   // Del 306 · bara förnamnet
-    expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).not.toContain('Ali');
+    expect(q('[aria-label="Elever i Riskzon"] tbody tr')!.textContent).toContain('Omar');   // Del 306 · bara förnamnet
+    expect(q('[aria-label="Elever i Riskzon"] tbody tr')!.textContent).not.toContain('Ali');
     await act(async () => { ([...div.querySelectorAll('button')].find((b) => b.textContent === 'Dölj namnen') as HTMLElement).click(); });
-    expect(q('[aria-label="Elever i Riskzon"] li')!.textContent).toContain('OA');
+    expect(q('[aria-label="Elever i Riskzon"] tbody tr')!.textContent).toContain('OA');
     expect(div.textContent).not.toContain('Omar');
   });
 

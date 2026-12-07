@@ -136,7 +136,7 @@ describe('Del 306 · mobilvyn', () => {
     expect(rubrik()).toBe('Vecka 48');
     expect(q('.mb-kal-sida')!.classList.contains('mb-kal-bak')).toBe(true);
     // ett svep som börjar på ett pass öppnar inte lektionen
-    await tryck(q('button[aria-label="Den här veckan, vecka 49"]'));
+    await tryck(q('.mb-veckomitt'));
     const pass = alla('.mb-ts-pass')[0];
     await skicka(pass, 'pointerdown', { pointerId: 4, clientX: 260, clientY: 300, isPrimary: true });
     for (let i = 1; i <= 6; i++) await skicka(pass, 'pointermove', { pointerId: 4, clientX: 260 - i * 20, clientY: 300 });
@@ -218,7 +218,8 @@ describe('Del 306 · mobilvyn', () => {
     expect(panel().getAttribute('aria-label')).toBe('Läxförhör: Riskzon');
     const reglage = () => panel().querySelector('[role="radiogroup"][aria-label="Visa i diagrammet"]')!;
     expect([...reglage().querySelectorAll('button')].map((b) => [b.textContent, b.getAttribute('aria-checked')])).toEqual([['Läxa', 'true'], ['Exit', 'false']]);
-    expect(panel().querySelector('.mb-trend-rubrik-text small')!.textContent).toBe('8B Matematik · Trendkluster: Riskzon');
+    expect(panel().querySelector('header small')!.textContent).toBe('Läxförhör 8B Matematik · Trendkluster: Riskzon');
+    expect(reglage().closest('.mb-trend-typrad')).not.toBeNull();                 // Del 312 · längst ned, ovanför knapparna
     await tryck(panel().querySelector('[role="radio"][aria-label="Exit ticket"]'));
     expect(panel().getAttribute('aria-label')).toBe('Exit ticket: Riskzon');
     expect(panel().querySelector('.mb-trend-godkant')!.getAttribute('class')).toBe('mb-trend-godkant exit');
@@ -226,7 +227,7 @@ describe('Del 306 · mobilvyn', () => {
     // till klassens snitt och tillbaka till läxförhör med fingret på reglaget
     await tryck([...panel().querySelectorAll('button')].find((b) => b.textContent === 'Klass')!);
     expect(panel().getAttribute('aria-label')).toBe('Exit ticket: klassens snitt');
-    expect(panel().querySelector('.mb-trend-rubrik-text b')!.textContent).toBe('Klassens snitt');
+    expect(panel().querySelector('header b')!.textContent).toBe('Exit ticket · klassens snitt');
     await skicka(reglage(), 'pointerdown', { clientX: 300 }); await skicka(reglage(), 'pointerup', { clientX: 240 });
     expect(panel().getAttribute('aria-label')).toBe('Läxförhör: klassens snitt');
     await tryck(panel().querySelector('[role="radio"][aria-label="Exit ticket"]'));

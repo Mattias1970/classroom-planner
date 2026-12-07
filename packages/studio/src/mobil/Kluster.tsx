@@ -2,18 +2,34 @@
  * Del 298 · Trendkluster i mobilens Resultat: en boll per resultatgrupp till höger om rubriken — grön (Stigande), blå
  * (Stabil), brunorange (Ojämn utveckling), röd (Riskzon) och guld (Utmärkt, Del 310 — diamanten var för ljus) — med antalet elever.
  *
+ * Del 312 · Listan visar vilka test resultaten kommer från: testen står numrerade med datum och namn, och varje elev
+ * har en kolumn per test (– = inget resultat på det testet). Valet Läxa/Exit/Båda görs med reglaget längst ned i
+ * Resultat (nära tummen) och gäller också Senaste test.
+ *
  * Ingen lista öppnas av sig själv. Håll fingret på en boll: telefonen vibrerar och frågar efter fingeravtrycket, och
  * sedan visas gruppens elever med initialer och sina tre senaste resultat. Namnen visas först efter ett nytt
  * fingeravtryck (knappen Visa namn) — och aldrig i anonymt läge, där finns bara beteckningarna.
  * I en vanlig webbläsare finns inget fingeravtryck att fråga efter; där öppnas listan när fingret har legat kvar.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { fornamn, unikaInitialer, type Kluster, type MobilResultat } from '@planner/kernel';
+import { fornamn, unikaInitialer, type Kluster, type KlusterTestVal, type MobilKlusterTest, type MobilResultat } from '@planner/kernel';
 import { bekraftaMedFingeravtryck } from './android.js';
 import { vibrera } from './vibration.js';
+import { RESULTAT_TYP_NAMN } from './Typval.js';
 
 /** Tiden fingret ska ligga kvar på en boll — samma som för initialerna och trendkurvan. */
 export const BOLL_HALLTID_MS = 300;
+
+
+/** Del 312 · Kort datum till listans kolumner: 24/11. */
+export const kortDatum = (datum: string): string => `${Number(datum.slice(8, 10))}/${Number(datum.slice(5, 7))}`;
+
+/** Del 312 · Testets namn i listan — med typen först när båda typerna visas och namnet inte redan säger vilken. */
+export function klusterTestNamn(t: MobilKlusterTest, val: KlusterTestVal): string {
+  if (val !== 'bada') return t.prov;
+  const sager = t.kalla === 'socrative-exit' ? /exit/i.test(t.prov) : /läx/i.test(t.prov);
+  return sager ? t.prov : `${t.kalla === 'socrative-exit' ? 'Exit' : 'Läxa'} · ${t.prov}`;
+}
 
 function Boll({ kluster, namn, antal, vald, onHall }: { kluster: Kluster; namn: string; antal: number; vald: boolean; onHall: () => void }) {
   const timer = useRef<number | undefined>(undefined);
@@ -31,8 +47,14 @@ function Boll({ kluster, namn, antal, vald, onHall }: { kluster: Kluster; namn: 
   );
 }
 
-export function KlusterBollar({ kluster, anonymt }: { kluster: MobilResultat['kluster']; anonymt: boolean }) {
+export function KlusterBollar({ kluster, test, val, anonymt }: {
+  kluster: MobilResultat['kluster']; test: MobilResultat['klusterTest'];
+  /** Del 312 · Läxa, exit eller båda — reglaget längst ned i Resultat. */
+  val: KlusterTestVal;
+  anonymt: boolean;
+}) {
   const [oppet, setOppet] = useState<Kluster | null>(null);
+  const tester = test[val];
   const [namnSynliga, setNamnSynliga] = useState(false);
   const [besked, setBesked] = useState('');
   // Initialerna är olika för alla klassens elever i grupperna
@@ -72,13 +94,23 @@ export function KlusterBollar({ kluster, anonymt }: { kluster: MobilResultat['kl
             <b>{grupp.namn} · {grupp.elever.length} {grupp.elever.length === 1 ? 'elev' : 'elever'}</b>
             <button type="button" className="mb-kluster-stang" aria-label="Stäng listan" title="Stäng" onClick={() => { setOppet(null); setNamnSynliga(false); }}>✕</button>
           </div>
-          <small className="mb-mut">De tre senaste resultaten</small>
-          <ul>{grupp.elever.map((e) => (
-            <li key={e.elevId}>
-              <span className={namnSynliga ? 'mb-kluster-namn' : 'mb-initial mb-kluster-initial'}>{namnSynliga ? fornamn(e.namn) : korta.get(e.elevId)}</span>
-              <span>{e.senaste.map((x) => `${x} %`).join(' · ')}</span>
-            </li>
-          ))}</ul>
+          {tester.length === 0
+            ? <p className="mb-mut">Inga {val === 'exit' ? 'exit tickets' : val === 'laxforhor' ? 'läxförhör' : 'läxförhör eller exit tickets'} ännu.</p>
+            : (<>
+              <small className="mb-mut">{tester.length === 1 ? 'Det senaste' : `De ${tester.length === 2 ? 'två' : 'tre'} senaste`} {val === 'bada' ? (tester.length === 1 ? 'testet' : 'testen') : RESULTAT_TYP_NAMN[val].toLowerCase()}</small>
+              <ol className="mb-kluster-test" aria-label="Testen i listan">{tester.map((t, i) => (
+                <li key={t.nyckel} title={`${klusterTestNamn(t, 'bada')} · ${t.datum}`}><b>{i + 1}</b><span className="mb-kluster-datum">{kortDatum(t.datum)}</span><span className="mb-kluster-provnamn">{klusterTestNamn(t, val)}</span></li>
+              ))}</ol>
+              <table className="mb-kluster-tabell">
+                <thead><tr><th scope="col"><span className="mb-dold">Elev</span></th>{tester.map((t, i) => <th key={t.nyckel} scope="col" title={`${klusterTestNamn(t, 'bada')} · ${t.datum}`}><b>{i + 1}</b><small>{kortDatum(t.datum)}</small></th>)}</tr></thead>
+                <tbody>{grupp.elever.map((e) => (
+                  <tr key={e.elevId}>
+                    <th scope="row"><span className={namnSynliga ? 'mb-kluster-namn' : 'mb-initial mb-kluster-initial'}>{namnSynliga ? fornamn(e.namn) : korta.get(e.elevId)}</span></th>
+                    {tester.map((t) => { const v = e.varden[t.nyckel]; return <td key={t.nyckel}>{v === undefined ? <span className="mb-mut" aria-label="inget resultat">–</span> : `${v} %`}</td>; })}
+                  </tr>
+                ))}</tbody>
+              </table>
+            </>)}
           {!anonymt && (namnSynliga
             ? <button type="button" className="mb-knapp sek" title="Visa bara initialerna igen" onClick={() => setNamnSynliga(false)}>Dölj namnen</button>
             : <button type="button" className="mb-knapp sek" title="Visar elevernas namn efter att fingeravtrycket har bekräftats" onClick={() => { void visaNamn(); }}>🔒 Visa namn</button>)}

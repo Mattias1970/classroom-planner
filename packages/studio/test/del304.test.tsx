@@ -202,7 +202,8 @@ describe('Del 304 · schemat som kalender', () => {
     await tryck(q('button[aria-label="Bakåt"]'));
     await tryck(q('button[aria-label="Bakåt"]'));
     expect(rubrik()).toBe('Vecka 48');
-    await tryck(q('button[aria-label="Den här veckan, vecka 49"]'));
+    expect(q('.mb-veckomitt')!.getAttribute('aria-label')).toBe('Vecka 48 — tillbaka till den här veckan, vecka 49');   // Del 312
+    await tryck(q('.mb-veckomitt'));
     expect(rubrik()).toBe('Vecka 49');
     // ett drag som slutar på ett pass räknas inte som ett tryck
     const pass = alla('.mb-ts-pass')[0];

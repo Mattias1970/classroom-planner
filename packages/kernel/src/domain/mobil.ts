@@ -556,8 +556,13 @@ export function mobilGruppTrend(s: Struktur, klassId: string, amneId: string, ka
 export interface MobilResultat {
   laxforhor: { snitt: number | null; antal: number };
   exit: { snitt: number | null; antal: number };
-  /** Resultatgrupperna (Trendkluster) med eleverna och deras tre senaste resultat i procent, äldst först. */
-  kluster: Array<{ kluster: Kluster; namn: string; elever: Array<{ elevId: string; namn: string; senaste: number[] }> }>;
+  /**
+   * Resultatgrupperna (Trendkluster) med eleverna och deras tre senaste resultat i procent, äldst först.
+   * Del 312 · `varden`: elevens resultat i procent per test (`MobilKlusterTest.nyckel`) — läxförhör och exit tickets.
+   */
+  kluster: Array<{ kluster: Kluster; namn: string; elever: Array<{ elevId: string; namn: string; senaste: number[]; varden: Record<string, number> }> }>;
+  /** Del 312 · Testen som Trendklusters lista visar: klassens tre senaste läxförhör, exit tickets eller båda, äldst först. */
+  klusterTest: Record<KlusterTestVal, MobilKlusterTest[]>;
   /** De senaste testen med klassens snitt i procent, nyast först. */
   senaste: Array<{ prov: string; kalla: ResultatKalla; datum: string; snitt: number; antal: number }>;
   /** Del 305 · De senaste läxförhören respektive exit ticketsen (högst fem var), nyast först — till rullreglaget. */
@@ -598,6 +603,13 @@ export function mobilTrend(s: Struktur, klassId: string, amneId: string, kalla: 
   };
 }
 
+/** Del 312 · Vilka test Trendklusters lista visar. */
+export type KlusterTestVal = 'laxforhor' | 'exit' | 'bada';
+/** Del 312 · Ett test i Trendklusters lista. `nyckel` = typ, namn och datum. */
+export interface MobilKlusterTest { nyckel: string; prov: string; kalla: ResultatKalla; datum: string }
+/** Del 312 · Så många test listan visar. */
+export const KLUSTER_TEST_ANTAL = 3;
+
 /** Del 298 · Ordningen som i bollarna i mobilen: grön, blå, brunorange, röd, och guldbollen (Utmärkt, Del 310) sist. */
 const KLUSTERORDNING: Kluster[] = ['stigande', 'stabil', 'ojamn', 'riskzon', 'utmarkt'];
 
@@ -614,12 +626,21 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapi
     const urval = rader.filter((r) => typ(r) === k);
     return { snitt: snitt(urval.map(procent)), antal: new Set(urval.map((r) => `${r.prov}|${r.datum}`)).size };
   };
-  const test = new Map<string, { prov: string; kalla: ResultatKalla; datum: string; varden: number[] }>();
+  const nyckel = (r: (typeof rader)[number]) => `${typ(r)}|${r.prov}|${r.datum}`;
+  const test = new Map<string, { nyckel: string; prov: string; kalla: ResultatKalla; datum: string; tid: string; varden: number[] }>();
   for (const r of rader) {
-    const k = `${typ(r)}|${r.prov}|${r.datum}`;
-    const t = test.get(k) ?? { prov: r.prov, kalla: typ(r), datum: r.datum, varden: [] };
+    const k = nyckel(r);
+    const t = test.get(k) ?? { nyckel: k, prov: r.prov, kalla: typ(r), datum: r.datum, tid: r.tid ?? '', varden: [] };
+    if ((r.tid ?? '') !== '' && (t.tid === '' || (r.tid ?? '') < t.tid)) t.tid = r.tid ?? '';
     t.varden.push(procent(r)); test.set(k, t);
   }
+  // Del 312 · Klassens tre senaste läxförhör, exit tickets eller båda — kolumnerna i Trendklusters lista. Samma dag och
+  // utan klockslag kommer läxförhöret (lektionens början) före exit ticketen (lektionens slut)
+  const typOrdning = (k: ResultatKalla) => (k === 'socrative-laxforhor' ? 0 : 1);
+  const iTidsordning = [...test.values()].filter((t) => t.kalla === 'socrative-laxforhor' || t.kalla === 'socrative-exit')
+    .sort((a, b) => a.datum.localeCompare(b.datum) || a.tid.localeCompare(b.tid) || typOrdning(a.kalla) - typOrdning(b.kalla) || a.prov.localeCompare(b.prov, 'sv', { numeric: true }));
+  const sista = (f: (t: (typeof iTidsordning)[number]) => boolean): MobilKlusterTest[] =>
+    iTidsordning.filter(f).slice(-KLUSTER_TEST_ANTAL).map((t) => ({ nyckel: t.nyckel, prov: t.prov, kalla: t.kalla, datum: t.datum }));
   const grupper = trendKluster(s, { klassId, amneId, ...(kapitel !== null ? { kapitel } : {}) });
   const allaTest = [...test.values()].sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv'))
     .map((t) => ({ prov: t.prov, kalla: t.kalla, datum: t.datum, snitt: Math.round(t.varden.reduce((a, b) => a + b, 0) / t.varden.length), antal: t.varden.length }));
@@ -630,8 +651,14 @@ export function mobilResultat(s: Struktur, klassId: string, amneId: string, kapi
       elever: (grupper.find((g) => g.kluster === k)?.elever ?? []).map((e) => ({
         elevId: e.id, namn: e.namn,
         senaste: rader.filter((r) => r.elevId === e.id).sort((a, b) => a.datum.localeCompare(b.datum) || (a.tid ?? '').localeCompare(b.tid ?? '')).slice(-3).map((r) => Math.round(procent(r))),
+        varden: Object.fromEntries(rader.filter((r) => r.elevId === e.id && (typ(r) === 'socrative-laxforhor' || typ(r) === 'socrative-exit')).map((r) => [nyckel(r), Math.round(procent(r))])),
       })).sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true })),
     })),
+    klusterTest: {
+      laxforhor: sista((t) => t.kalla === 'socrative-laxforhor'),
+      exit: sista((t) => t.kalla === 'socrative-exit'),
+      bada: sista(() => true),
+    },
     senaste: allaTest.slice(0, 5),
     senastePerTyp: { laxforhor: allaTest.filter((t) => t.kalla === 'socrative-laxforhor').slice(0, 5), exit: allaTest.filter((t) => t.kalla === 'socrative-exit').slice(0, 5) },
     trend: { laxforhor: mobilTrend(s, klassId, amneId, 'socrative-laxforhor', MOBIL_TREND_ANTAL, kapitel), exit: mobilTrend(s, klassId, amneId, 'socrative-exit', MOBIL_TREND_ANTAL, kapitel) },

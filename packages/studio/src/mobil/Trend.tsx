@@ -435,12 +435,11 @@ export function Trendpanel({ trend, plats, grupper, valda = [], lage = 'snitt', 
   const t = TYP[trend.kalla];
   const p = trend.punkter;
   const sist = p[p.length - 1];
-  // Del 306 · Rubriken med reglaget läxa/exit till höger — då står typen i reglaget och behövs inte i texten
-  const rubrik = (titel: React.ReactNode, under: React.ReactNode) => (onTyp === undefined
-    ? <header><b>{titel}</b><small>{under}</small></header>
-    : <header className="mb-trend-rubrik-typ"><div className="mb-trend-rubrik-text"><b>{titel}</b><small>{under}</small></div>
-      <Rullreglage varde={trend.kalla} val={TREND_TYPVAL} onByte={(k) => { vibrera(20); onTyp(k); }} etikett="Visa i diagrammet" liten /></header>);
-  const typText = onTyp === undefined ? `${t.rubrik} ` : '';
+  const rubrik = (titel: React.ReactNode, under: React.ReactNode) => <header><b>{titel}</b><small>{under}</small></header>;
+  // Del 306 · Reglaget läxa/exit i panelen. Del 312 · Längst ned, ovanför knapparna — där tummen når det
+  const typRad = onTyp === undefined ? null : (
+    <div className="mb-trend-typrad"><Rullreglage varde={trend.kalla} val={TREND_TYPVAL} onByte={(k) => { vibrera(20); onTyp(k); }} etikett="Visa i diagrammet" liten /></div>
+  );
   // Knapparna i den fasta panelen: klassens snitt, de fyra grupperna, alla kurvor/snittet, stäng
   const knappar = (g: { elever: unknown[] } | null) => grupper === undefined ? null : (
     <div className="mb-trend-val" role="group" aria-label="Grupp och visning">
@@ -463,11 +462,12 @@ export function Trendpanel({ trend, plats, grupper, valda = [], lage = 'snitt', 
     return (
       <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: klassens snitt`} style={stil}>
         {handtag}
-        {rubrik(onTyp === undefined ? `${t.rubrik} · klassens snitt` : 'Klassens snitt', `${plats}${p.length > 0 ? ` · ${p.length === 1 ? `1 ${t.en}` : `de ${p.length} senaste`}` : ''} · godkänt ${trend.krav} %`)}
+        {rubrik(`${t.rubrik} · klassens snitt`, `${plats}${p.length > 0 ? ` · ${p.length === 1 ? `1 ${t.en}` : `de ${p.length} senaste`}` : ''} · godkänt ${trend.krav} %`)}
         {p.length === 0
           ? <p className="mb-mut mb-trend-tom">Inga {t.inga} är inlästa för {plats}.</p>
           : <Kurva trend={trend} B={diagramBredd(liggande, H, fonster, 132)} hojd={hojdFor(H)} lage={lage} visaElever />}
         <small className="mb-trend-sist">{p.length > 0 ? `Senaste: ${sist.prov} · ${dagKort(sist.datum)} · ${sist.snitt} % · ` : ''}{varvText}nyp för att zooma</small>
+        {typRad}
         {knappar({ elever })}
       </div>
     );
@@ -480,7 +480,7 @@ export function Trendpanel({ trend, plats, grupper, valda = [], lage = 'snitt', 
     return (
       <div className={`mb-trend fast${ligg}`} role="dialog" aria-label={`${t.rubrik}: ${valda.map((v) => MOBIL_TRENDGRUPP_NAMN[v]).join(' och ')}`} style={stil}>
         {handtag}
-        {rubrik(`${gruppNamn(valda)} · ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}`, `${typText}${plats} · ${regel}`)}
+        {rubrik(`${gruppNamn(valda)} · ${g.elever.length} ${g.elever.length === 1 ? 'elev' : 'elever'}`, `${t.rubrik} ${plats} · ${regel}`)}
         {flera && g.elever.length > 0 && (
           <div className="mb-trend-forklaring mb-trend-gruppforklaring">{valda.map((v) => (
             <span key={v}><i className="snitt" style={{ borderTopColor: GRUPP_FARG[v] }} />{PIL[SVEP_FOR_GRUPP[v]]} {MOBIL_TRENDGRUPP_NAMN[v]} {grupper.grupper[v].elever.length}</span>
@@ -490,6 +490,7 @@ export function Trendpanel({ trend, plats, grupper, valda = [], lage = 'snitt', 
           ? <p className="mb-mut mb-trend-tom">{flera ? 'Inga elever i grupperna.' : 'Inga elever i gruppen.'}</p>
           : <Gruppkurva data={grupper} valda={valda} lage={lage} initialer={initialer} B={diagramBredd(liggande, GH, fonster, 132)} hojd={hojdFor(GH)} />}
         <small className="mb-trend-sist">{lage === 'alla' ? 'Alla kurvor · ett varv motsols ger snittet' : `${flera ? 'Gruppernas snitt' : 'Gruppens snitt'} · ett varv medsols ger alla kurvor`} · nyp för att zooma</small>
+        {typRad}
         {knappar(g)}
       </div>
     );

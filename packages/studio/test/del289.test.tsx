@@ -181,9 +181,10 @@ describe('Del 289 · gestmenyn i mobilvyn', () => {
     expect(q('[role="dialog"]')).toBeNull();
     await skicka(kortet(), 'pointerup', { pointerId: 1 });
     const panel = q('[role="dialog"][aria-label="Läxförhör: Stigande"]')!;
-    // Del 306 · Typen står i reglaget läxa/exit till höger i rubriken
-    expect(panel.querySelector('.mb-trend-rubrik-text')!.textContent).toBe('↑ Stigande · 1 elev8B Matematik · Trendkluster: Stigande');
-    expect(panel.querySelector('header [role="radio"][aria-checked="true"]')!.getAttribute('aria-label')).toBe('Läxförhör');
+    expect(panel.querySelector('header')!.textContent).toBe('↑ Stigande · 1 elevLäxförhör 8B Matematik · Trendkluster: Stigande');
+    // Del 312 · Reglaget läxa/exit längst ned i panelen, ovanför knapparna — där tummen når det
+    expect(panel.querySelector('.mb-trend-typrad [role="radio"][aria-checked="true"]')!.getAttribute('aria-label')).toBe('Läxförhör');
+    expect(panel.querySelector('.mb-trend-typrad')!.nextElementSibling!.classList.contains('mb-trend-val')).toBe(true);
     expect(q('.mb-svepmeny')).toBeNull();
     expect(vibrationer).toEqual([30, 10, 20]);                                   // håll, hållet lyser, valet
     expect(panel.querySelector('svg')!.getAttribute('data-lage')).toBe('snitt');

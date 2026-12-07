@@ -188,10 +188,13 @@ describe('Del 281 · Idag och Resultat', () => {
     expect([...div.querySelectorAll('.mb-boll')].map((b) => b.getAttribute('aria-label'))).toEqual(['Stigande: 1 elev', 'Stabil: 1 elev', 'Ojämn utveckling: 0 elever', 'Riskzon: 1 elev', 'Utmärkt: 0 elever']);
     expect(q('[aria-label="Elever i Riskzon"]')).toBeNull();
     await act(async () => { q('.mb-boll-riskzon')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-    expect(q('[aria-label="Elever i Riskzon"]')!.textContent).toContain('OA40 % · 50 % · 20 %');
+    // Del 312 · En kolumn per test: de tre senaste testen (läxförhör och exit tickets), samma dag läxförhöret först
+    const celler = (grupp: string) => [...q(`[aria-label="Elever i ${grupp}"] tbody tr`)!.children].map((c) => c.textContent);
+    expect(celler('Riskzon')).toEqual(['OA', '40 %', '50 %', '20 %']);
+    expect([...q('[aria-label="Elever i Riskzon"] ol')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['125/11Exit · E2', '230/11Läxa · L2', '330/11Exit · E3']);
     expect(q('[aria-label="Elever i Riskzon"]')!.textContent).not.toContain('Omar');
     await act(async () => { q('.mb-boll-stigande')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-    expect(q('[aria-label="Elever i Stigande"]')!.textContent).toContain('AB80 % · 90 % · 100 %');
+    expect(celler('Stigande')).toEqual(['AB', '80 %', '90 %', '100 %']);
     expect(q('[aria-label="Senaste test"] li')!.textContent).toBe('Exit E3 · mån 30/1173 %');
     // 8A har inga resultat
     await act(async () => { const sel = q('select[aria-label="Klass"]') as HTMLSelectElement; sel.value = 'a'; sel.dispatchEvent(new Event('change', { bubbles: true })); });

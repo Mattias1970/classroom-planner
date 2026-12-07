@@ -92,7 +92,12 @@ describe('Del 302 · knapparna längst ned', () => {
     await tryck(q('button[aria-label="Förra veckan"]'));
     await tryck(q('button[aria-label="Förra veckan"]'));
     expect(rubrik()).toBe('Vecka 48');
-    await tryck([...div.querySelectorAll('button')].find((b) => b.textContent === '↑ v.49')!);       // Del 304: veckonummer med pil
+    // Del 312 · Mittknappen visar veckan som visas, och under den vägen tillbaka
+    expect(q('.mb-veckomitt')!.textContent).toBe('v.48↑ v.49');
+    expect(q('.mb-veckomitt')!.classList.contains('mb-nu-vecka')).toBe(false);
+    await tryck(q('.mb-veckomitt'));
+    expect(q('.mb-veckomitt')!.textContent).toBe('v.49');
+    expect(q('.mb-veckomitt')!.classList.contains('mb-nu-vecka')).toBe(true);
     expect(rubrik()).toBe('Vecka 49');
     await tryck(alla('.mb-schemadag')[2].querySelector('.mb-schema-pass button'));
     expect(q('[role="dialog"] h1')!.textContent).toBe('8B Matematik');
@@ -207,18 +212,26 @@ describe('Del 302 · knapparna längst ned', () => {
     expect(rubrik()).toBe('Vecka 48');
   });
 
-  it('håll Resultat: klassens ämnen ovanför knappen — dra till ett ämne och släpp', async () => {
+  it('håll Resultat: klassens ämnen på en båge med strålar dit — ämnet lyser halvvägs och väljs när fingret släpps', async () => {
+    // Del 312 · Samma strålar som i Schema. Fingret i (180, 660): Biologi i (100, 545), Matematik i (260, 545)
     visa();
     const knapp = nav('Resultat');
     await hall(knapp);
     const meny = q('[role="menu"][aria-label="Ämnen i 8B"]')!;
     expect([...meny.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Biologi', 'Matematik']);
     expect(meny.querySelector('.vald')!.textContent).toBe('Matematik');
+    expect(meny.querySelector('.mb-amnesmeny-klass')!.textContent).toBe('8B');
+    expect([...meny.querySelectorAll('polygon.mb-strale')].map((p) => p.getAttribute('data-val'))).toEqual(['biB', 'maB']);
     const bio = meny.querySelector('[data-amne="biB"]') as HTMLElement;
-    (document as { elementFromPoint?: unknown }).elementFromPoint = () => bio;
-    await skicka(knapp, 'pointermove', { clientX: 300, clientY: 560, pointerId: 1 });
+    expect([Math.round(parseFloat(bio.style.left)), Math.round(parseFloat(bio.style.top))]).toEqual([100, 545]);
+    // en bit på väg: strålen fylls men ämnet lyser inte ännu
+    await skicka(knapp, 'pointermove', { clientX: 160, clientY: 632, pointerId: 1 });
+    expect(q('.mb-strale-fyll')).not.toBeNull();
+    expect(bio.classList.contains('over')).toBe(false);
+    // halvvägs: ämnet lyser
+    await skicka(knapp, 'pointermove', { clientX: 130, clientY: 590, pointerId: 1 });
     expect(bio.classList.contains('over')).toBe(true);
-    await skicka(knapp, 'pointerup', { clientX: 300, clientY: 560, pointerId: 1 }); await skicka(knapp, 'click');
+    await skicka(knapp, 'pointerup', { clientX: 130, clientY: 590, pointerId: 1 }); await skicka(knapp, 'click');
     expect(q('[role="menu"]')).toBeNull();
     expect(nav('Resultat').getAttribute('aria-current')).toBe('page');
     expect((q('select[aria-label="Ämne"]') as HTMLSelectElement).value).toBe('biB');
@@ -228,8 +241,7 @@ describe('Del 302 · knapparna längst ned', () => {
     visa();
     const knapp = nav('Resultat');
     await hall(knapp);
-    (document as { elementFromPoint?: unknown }).elementFromPoint = () => document.body;
-    await skicka(knapp, 'pointermove', { clientX: 60, clientY: 300, pointerId: 1 });
+    await skicka(knapp, 'pointermove', { clientX: 60, clientY: 300, pointerId: 1 });   // Del 312 · vid sidan av strålarna
     await skicka(knapp, 'pointerup', { pointerId: 1 }); await skicka(knapp, 'click');
     const meny = q('.mb-amnesmeny')!;
     expect(meny.classList.contains('fast')).toBe(true);

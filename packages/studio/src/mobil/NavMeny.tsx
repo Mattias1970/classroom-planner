@@ -3,13 +3,13 @@
  *
  * Schema: ett tryck visar veckans schema. Håll fingret kvar (telefonen vibrerar) och följ strålen till förra, den här
  * eller nästa vecka (Del 306). Del 304: valen står som veckonummer med pil, den här veckan blå.
- * Resultat: ett tryck visar resultaten. Håll fingret kvar så visas klassens ämnen ovanför knappen — dra fingret till
- * ett ämne och släpp.
+ * Resultat: ett tryck visar resultaten. Håll fingret kvar så visas klassens ämnen på en båge — följ strålen till ett
+ * ämne (Del 312: samma strålar som i Schema).
  * Släpps fingret utan att något valts står menyn kvar, så att valen går att trycka på; ett tryck utanför stänger.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { STRALE_LYS, STRALE_VALJ, straleTraff } from './gester.js';
-import { Straler, stralmal } from './Straler.js';
+import { Straler, bagMeny, stralmal } from './Straler.js';
 import { vibrera } from './vibration.js';
 
 /** Tiden fingret ska ligga kvar innan menyn visas — samma som för trendkurvan och namnen. */
@@ -152,7 +152,13 @@ export function SchemaKnapp({ aktiv, onTryck, onVecka, veckonr, children }: {
   );
 }
 
-/** Resultat-knappen: tryck = resultaten; håll = klassens ämnen ovanför knappen — dra fingret till ett ämne och släpp. */
+/**
+ * Resultat-knappen: tryck = resultaten; håll = klassens ämnen.
+ * Del 312 · Samma strålar som i Schema och trendkurvans meny: ämnena står på en båge med klassen överst, och från
+ * menyns mitt växer en stråle mot varje ämne. Ämnet lyser när fingret har kommit halvvägs längs strålen och väljs när
+ * fingret når fram eller släpps. Vid skärmens kant ligger menyns mitt en bit från fingret (en liten ring visar var) —
+ * fingrets rörelse räknas därifrån. Släpps fingret innan dess står menyn kvar och ämnena går att trycka på.
+ */
 export function ResultatKnapp({ aktiv, onTryck, amnen, valt, rubrik, onAmne, children }: {
   aktiv: boolean; onTryck: () => void;
   amnen: ReadonlyArray<{ id: string; namn: string }>;
@@ -163,37 +169,57 @@ export function ResultatKnapp({ aktiv, onTryck, amnen, valt, rubrik, onAmne, chi
   onAmne: (id: string) => void;
   children: React.ReactNode;
 }) {
-  const [over, setOver] = useState<string | null>(null);
-  const overRef = useRef<string | null>(null);
-  /** Ämnet under fingret (null = inget). */
-  const under = (x: number, y: number): string | null => {
-    const el = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null;
-    return (el?.closest('[data-amne]') as HTMLElement | null)?.dataset.amne ?? null;
-  };
-  const valj = (id: string) => { onAmne(id); vibrera(20); overRef.current = null; setOver(null); };
-  const { meny, stang, handelser } = useHall(onTryck, (x, y) => {
-    const id = under(x, y);
-    if (id !== overRef.current) { overRef.current = id; setOver(id); if (id !== null) vibrera(8); }
+  const bredd = typeof window === 'undefined' ? 360 : window.innerWidth;
+  const [foljer, setFoljerRa] = useState<{ i: number; andel: number } | null>(null);
+  const foljerRef = useRef(foljer);
+  const setFoljer = (f: { i: number; andel: number } | null) => { foljerRef.current = f; setFoljerRa(f); };
+  const valRef = useRef<Array<HTMLButtonElement | null>>([]);
+  const [storlek, setStorlek] = useState<Array<{ w: number; h: number } | undefined>>([]);
+  const malen = (b: ReturnType<typeof bagMeny>) => b.lagen.map((p, i) => stralmal(b.mitt, p, storlek[i] ?? { w: 104, h: 44 }));
+  const valj = (id: string) => { onAmne(id); vibrera(20); setFoljer(null); };
+  const { meny, stang, handelser } = useHall(onTryck, (x, y, m) => {
+    const b = bagMeny(m, amnen.length, bredd);
+    const t = straleTraff(b.mitt, malen(b), { x: b.mitt.x + x - m.x, y: b.mitt.y + y - m.y });
+    if (t !== null && t.andel >= STRALE_VALJ && amnen[t.i] !== undefined) { valj(amnen[t.i].id); return true; }
+    const forra = foljerRef.current;
+    if (t !== null && t.andel >= STRALE_LYS && (forra === null || forra.i !== t.i || forra.andel < STRALE_LYS)) vibrera(8);
+    setFoljer(t);
     return false;
   }, () => {
-    const id = overRef.current;
-    if (id === null) return false;
-    valj(id);
-    return true;
+    const f = foljerRef.current;
+    if (f !== null && f.andel >= STRALE_LYS && amnen[f.i] !== undefined) { valj(amnen[f.i].id); return true; }
+    setFoljer(null);
+    return false;
   });
-  const stangHelt = () => { overRef.current = null; setOver(null); stang(); };
+  // Valen mäts när menyn har öppnats, så att strålarna blir exakt lika breda som valen
+  const oppen = meny !== null;
+  useLayoutEffect(() => {
+    if (!oppen) { setFoljer(null); return; }
+    setStorlek(valRef.current.map((el) => { const r = el?.getBoundingClientRect(); return r !== undefined && r.width > 0 ? { w: r.width, h: r.height } : undefined; }));
+  }, [oppen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stangHelt = () => { setFoljer(null); stang(); };
+  const bage = meny === null ? null : bagMeny(meny, amnen.length, bredd);
+  const pos = bage?.lagen ?? [];
+  const topp = pos.length === 0 ? null : { x: pos.reduce((a, p) => a + p.x, 0) / pos.length, y: Math.max(14, Math.min(...pos.map((p) => p.y)) - 40) };
+  const lyser = (i: number) => foljer?.i === i && foljer.andel >= STRALE_LYS;
   return (
     <>
       <button type="button" className="mb-hallbar" aria-current={aktiv ? 'page' : undefined} aria-haspopup="menu" aria-expanded={meny !== null}
-        title="Resultat per klass och ämne. Håll fingret kvar för klassens ämnen — dra till ett ämne och släpp." {...handelser}>{children}</button>
-      {meny !== null && (<>
+        title="Resultat per klass och ämne. Håll fingret kvar och följ strålen till ett ämne." {...handelser}>{children}</button>
+      {meny !== null && bage !== null && (<>
         {meny.fast && <div className="mb-navmeny-fang" data-testid="navfang" onPointerDown={stangHelt} />}
         <div className={`mb-navmeny mb-amnesmeny${meny.fast ? ' fast' : ''}`} role="menu" aria-label={`Ämnen i ${rubrik}`}>
-          <small>{rubrik}</small>
-          {amnen.length === 0 && <p className="mb-mut">Klassen har inga ämnen.</p>}
-          {amnen.map((a) => (
-            <button key={a.id} type="button" role="menuitem" data-amne={a.id} tabIndex={meny.fast ? 0 : -1}
-              className={`${a.id === over ? 'over' : ''}${a.id === valt ? ' vald' : ''}`.trim() || undefined} aria-current={a.id === valt ? 'true' : undefined}
+          {!meny.fast && amnen.length > 0 && (
+            <Straler start={bage.mitt} val={malen(bage).map((mm, i) => ({ nyckel: amnen[i].id, mal: mm }))} attribut="val" testid="straler"
+              foljer={foljer === null || amnen[foljer.i] === undefined ? [] : [{ nyckel: amnen[foljer.i].id, andel: foljer.andel }]}>
+              {Math.hypot(bage.mitt.x - meny.x, bage.mitt.y - meny.y) > 12 && <circle className="mb-svepnav" cx={bage.mitt.x} cy={bage.mitt.y} r={6} />}
+            </Straler>
+          )}
+          {topp !== null && <small className="mb-amnesmeny-klass" style={{ left: topp.x, top: topp.y }}>{rubrik}</small>}
+          {amnen.length === 0 && <p className="mb-mut mb-amnesmeny-tom" style={{ left: Math.max(90, Math.min(bredd - 90, meny.x)), top: Math.max(30, meny.y - 90) }}>Klassen har inga ämnen.</p>}
+          {amnen.map((a, i) => (
+            <button key={a.id} ref={(el) => { valRef.current[i] = el; }} type="button" role="menuitem" data-amne={a.id} tabIndex={meny.fast ? 0 : -1} style={{ left: pos[i].x, top: pos[i].y }}
+              className={`mb-svepval${lyser(i) ? ' over' : ''}${a.id === valt ? ' vald' : ''}`} aria-current={a.id === valt ? 'true' : undefined}
               onClick={() => { valj(a.id); stangHelt(); }}>{a.namn}</button>
           ))}
         </div>

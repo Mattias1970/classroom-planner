@@ -154,7 +154,7 @@ describe('Del 305 · mobilvyn', () => {
     visa();
     await tryck(nav('Resultat'));
     const val = () => alla('[role="radiogroup"][aria-label="Visa resultat för"] button');
-    expect(q('[aria-label="Senaste test"] .mb-kort-rubrik [role="radiogroup"]')).not.toBeNull();
+    expect(q('.mb-resultat-reglage [role="radiogroup"]')).not.toBeNull();       // Del 312 · längst ned, ovanför menyraden
     expect(val().map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-checked')])).toEqual([['Läxa', 'Läxförhör', 'false'], ['Exit', 'Exit tickets', 'false'], ['Båda', 'Båda', 'true']]);
     const kort = () => alla('.mb-nyckeltal > button').map((b) => b.getAttribute('aria-label'));
     const test = () => alla('[aria-label="Senaste test"] li').map((li) => li.textContent!.split(' ')[0]);
