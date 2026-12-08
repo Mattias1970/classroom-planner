@@ -510,3 +510,22 @@
 /* Del 312 · Veckoraden i schemalistan: tre lika breda knappar, veckonumren på en rad */
 .mb-dagar.mb-veckodagar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .mb-dagar.mb-veckodagar .mb-knapp, .mb-dagar.mb-veckodagar .mb-knapp:first-child, .mb-dagar.mb-veckodagar .mb-knapp:last-child { font-size: 17px; white-space: nowrap; }
+
+/* Del 313 · Förbered i veckan, gruppens film och material, egna planer */
+.mb-forbered-dag { margin-top: 12px; }
+.mb-forbered-dag h3 { margin: 0 0 4px; font-size: 15px; }
+.mb-forbered-dag h3 small { display: inline; font-weight: 400; opacity: .7; }
+.mb-forbered-typ.typ-studio { background: #dff1ea; color: #14553d; }
+.mb-forbered-typ.typ-elev { background: #fde9cf; color: #6d4208; }
+.mb-forbered-dag.idag h3::after { content: ' · i dag'; font-weight: 400; font-size: 13px; }
+.mb-forbered-pass { padding: 8px 0; border-top: 1px solid rgba(11, 42, 91, .12); }
+.mb-forbered-pass > b { display: block; }
+.mb-forbered-pass > small { display: block; opacity: .75; }
+.mb-forbered-pass ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mb-forbered-pass li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; }
+.mb-forbered-pass li.kryssad { opacity: .55; text-decoration: line-through; }
+.mb-forbered-pass li em { display: block; font-style: normal; overflow-wrap: anywhere; }
+.mb-forbered-typ { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px; background: var(--mb-bla-ljus); color: var(--mb-marin); }
+.mb-forbered-ini { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.mb-forbered-ini i { font-style: normal; font-weight: 700; font-size: 13px; border: 1px solid var(--mb-marin); border-radius: 999px; padding: 1px 8px; }
+.mb-grupp-film, .mb-grupp-material { font-weight: 600; }

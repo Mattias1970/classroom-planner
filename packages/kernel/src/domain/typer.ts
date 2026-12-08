@@ -537,10 +537,22 @@ export interface PlaneringsGrupp {
   perAmne?: Record<string, { med?: string[]; utan?: string[] }>;
   /** Gruppens BAM-mall per ämne och lektionstyp, från och med ett datum. */
   bamVal?: GruppBamVal[];
+  /** Del 313 · Gruppens nivå: stöd (enklare uppgifter, E-nivå — förvalt), ordinarie (klassens uppgifter) eller högre nivå. */
+  niva?: GruppNiva;
 }
+/** Del 313 · Gruppens nivå. */
+export type GruppNiva = 'stod' | 'ordinarie' | 'hogre';
 export interface GruppBamVal { amneId: string; typ: BamTyp; mallId: string; fran: string }
 /** Del 273 · Gruppens egna delar och eget arbete på en lektion (lektionens nyckel i planeringen). */
-export interface GruppLektion { gruppId: string; amneId: string; nyckel: string; bam?: BamDel[]; arbete?: string }
+export interface GruppLektion {
+  gruppId: string; amneId: string; nyckel: string; bam?: BamDel[]; arbete?: string;
+  /** Del 313 · Material att förbereda till gruppen (utskrifter, laborationsmaterial …). */
+  material?: string;
+  /** Del 313 · Filmen gruppen ser i stället för genomgången (Binogi-filmens titel). */
+  film?: string;
+}
+/** Del 313 · En elevs egen plan på en lektion: eget arbete och material att förbereda. Bär elevens id, aldrig namnet. */
+export interface ElevLektion { elevId: string; amneId: string; nyckel: string; arbete?: string; material?: string }
 
 export interface Struktur {
   /** Del 272 · Vikarieplaneringen: lärarens egna texter per dag och pass ('datum|ämne|start|grupp'), 'datum|obs' och 'intro'. */
@@ -555,6 +567,8 @@ export interface Struktur {
   studioStod?: import('./studiostod.js').StudioStod[];
   planeringsGrupper?: PlaneringsGrupp[];
   gruppLektioner?: GruppLektion[];
+  /** Del 313 · Enskilda elevers egna planer per lektion. */
+  elevLektioner?: ElevLektion[];
   /** Del 265 · BAM-mallar per ämnesgrupp, och vilken som gäller från vilket datum. */
   bamMallar?: BamMall[];
   bamVal?: BamVal[];

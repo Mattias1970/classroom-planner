@@ -42,7 +42,11 @@ export function gruppDokument(p: GruppPlanering): Document {
     cell(bredder[0], [new Paragraph({ children: [t(dagText(l.datum), { bold: true })] }), ...(l.start !== null ? [new Paragraph({ children: [t(`${l.start}–${l.slut}`, { size: 20, color: '404040' })] })] : [])], 'F2F2F2'),
     cell(bredder[1], [new Paragraph({ children: [t(l.namn)] })]),
     cell(bredder[2], [
+      // Del 313 · notisen om anpassad nivå, filmen i stället för genomgången och materialet
+      ...(l.notis !== undefined && l.notis !== null ? [new Paragraph({ spacing: { after: 40 }, children: [t(l.notis, { italics: true, color: '595959' })] })] : []),
+      ...(l.film !== undefined && l.film !== null ? [new Paragraph({ spacing: { after: 40 }, children: [t('Film i stället för genomgång: ', { bold: true }), t(l.film)] })] : []),
       new Paragraph({ spacing: { after: 40 }, children: [t('Arbete: ', { bold: true }), t(l.arbete !== '' ? l.arbete : '—')] }),
+      ...(l.material !== undefined && l.material !== null ? [new Paragraph({ spacing: { after: 40 }, children: [t('Material: ', { bold: true }), t(l.material)] })] : []),
       ...(l.extra !== null ? [new Paragraph({ spacing: { after: 40 }, children: [t('Extra: ', { bold: true, color: '595959' }), t(l.extra, { color: '595959' })] })] : []),
       ...(l.tider.length > 0 ? [new Paragraph({ children: [t('Tider: ', { bold: true, size: 20 }), t(l.tider.join(' · '), { size: 20 })] })] : []),
     ]),

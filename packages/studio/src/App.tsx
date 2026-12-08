@@ -2337,7 +2337,7 @@ function DetaljFlik({ s, amneId, plan, bok, amnesNamn, kor, idx, setIdx, meddela
             <BamRedigering bam={lp?.bam} standard={bamStandard} onSpara={sattBam} passMinuter={passMinuter}
               mallar={bamGrupp !== null ? bamMallarFor(s, bamGrupp).filter((m) => mallensTyp(m) === lb.typ) : undefined}
               foljer={bamFoljerText(lb)} />
-            {(() => { const am = s.amnen.find((x) => x.id === amneId); return am === undefined ? null : <GrupperPaLektion s={s} amne={am} bok={bok} rad={rad} index={i} klassens={lb} />; })()}
+            {(() => { const am = s.amnen.find((x) => x.id === amneId); return am === undefined ? null : <GrupperPaLektion s={s} amne={am} bok={bok} rad={rad} index={i} klassens={lb} kor={kor} />; })()}
           </div>
         )}
         <SocrativeRumPanel s={s} rum={rum} kor={kor} />

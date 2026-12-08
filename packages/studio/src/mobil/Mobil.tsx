@@ -23,6 +23,7 @@ import { KlusterBollar } from './Kluster.js';
 import { KunskapsKort } from './Kunskap.js';
 import { ResultatKnapp, SchemaKnapp } from './NavMeny.js';
 import { SchemaKalender } from './Kalender.js';
+import { Forbered } from './Forbered.js';
 import { RESULTAT_TYP_NAMN, Typval, arResultatTyp, type ResultatTyp } from './Typval.js';
 import { VRIDNING_START, sidsvep, vrid, type Vridning } from './gester.js';
 import { KALLKOD, tal } from '../kallkod.js';
@@ -277,13 +278,30 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             {pass.arbete !== '' && <div className="mb-grupp"><b>Klassen</b><p>{pass.arbete}</p></div>}
             {pass.grupper.map((g) => (
               <div className="mb-grupp" key={g.namn}>
-                <b>{g.namn} · {g.antal} {g.antal === 1 ? 'elev' : 'elever'}</b>{g.tider !== null && <span className="mb-marke">egen BAM</span>}
+                <b>{g.namn} · {g.antal} {g.antal === 1 ? 'elev' : 'elever'}</b>{g.film !== null ? <span className="mb-marke">film</span> : g.tider !== null && <span className="mb-marke">egen BAM</span>}
+                {g.film !== null && <p className="mb-grupp-film">🎬 Film i stället för genomgång: {g.film}</p>}
                 <p>{g.arbete !== '' ? g.arbete : '—'}</p>
+                {g.material !== null && <p className="mb-grupp-material">Material: {g.material}</p>}
                 {g.extra !== null && <p className="mb-mut">Extra: {g.extra}</p>}
                 {inst.visaNamn && g.elever.length > 0 && <ul className="mb-initialer" aria-label={`Elever i ${g.namn}`}>{g.elever.map((e) => <StartstodElev key={e.elevId} namn={e.namn} kort={e.initialer} />)}</ul>}
                 {g.tider !== null && <small>{g.tider.join(' · ')}</small>}
               </div>
             ))}
+          </section>
+        )}
+        {typ !== 'slut' && pass.individer.length > 0 && (
+          <section className="mb-kort mb-individer" aria-label="Egna planer">
+            <h2>Egna planer</h2>
+            {inst.visaNamn
+              ? (
+                <ul className="mb-anp-lista">{pass.individer.map((e) => (
+                  <li key={e.elevId}>
+                    <ul className="mb-initialer"><StartstodElev namn={e.namn} kort={e.initialer} /></ul>
+                    <span>{[e.arbete, e.material !== null ? `Material: ${e.material}` : null].filter((x) => x !== null).join(' · ')}</span>
+                  </li>
+                ))}</ul>
+              )
+              : <p>{pass.individer.length} {pass.individer.length === 1 ? 'elev har' : 'elever har'} egen plan · initialerna är dolda</p>}
           </section>
         )}
         {typ !== 'slut' && !lektionstid && pass.startstod.length > 0 && (
@@ -704,6 +722,9 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
           ) : (
             <section className="mb-kort" aria-label="Nästa lektion"><h2>{pass.length === 0 ? 'Inga lektioner i dag' : 'Dagens lektioner är slut'}</h2><p className="mb-mut">{pass.length === 0 ? 'Schemat har inga pass den här dagen.' : `${pass.length} pass i dag.`}</p></section>
           )}
+
+          {/* Del 313 · det som ska ordnas inför veckans lektioner */}
+          <Forbered s={s} skolarId={skolarId} idag={nu.datum} visaNamn={inst.visaNamn} />
 
           {riskLista.length > 0 && (() => {
             const ovanliga = riskLista.filter((e) => e.ovanlig && !anpKryss.includes(kryssNyckel(e))).length;

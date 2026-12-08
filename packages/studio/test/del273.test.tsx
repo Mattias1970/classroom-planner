@@ -231,6 +231,8 @@ describe('Del 273 · i appen', () => {
     // Lektionssidan för nästa lektion (ons 2/12 08:25–09:15, 3.2)
     await tryck(flik('Detaljplanering'));
     expect(q('.ls-tavla-bar')!.textContent).toContain('08:25 – 09:15');
+    // Del 313 · lektionen expanderas till grupperna
+    await tryck(q('.ls-grupper-vaxla'));
     const grupp = q('[aria-label="Grupp 1 på lektionen"]')!;
     expect(grupp.textContent).toContain('Omar Ali, Ted Testsson');
     expect(grupp.textContent).toContain('Arbete: Uppgift 1–6 med stödmall · Extra (klassens): ETT 1–12 · TVÅ 13–24 · TRE 25–30');

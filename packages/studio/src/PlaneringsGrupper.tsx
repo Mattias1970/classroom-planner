@@ -7,10 +7,10 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  BAM_TYPER, BAM_TYPNAMN_FLERA, KLUSTER_NAMN, amnesPlanFor, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
-  gruppensElever, gruppensPlanering, gruppensResultatgrupper, hamtaGruppLektion, provlappForGrupp, hamtaLektionsplan, klassensElever, klassensGrupper, ledigtGruppnamn, lektionensBam, lektionsNamn, mallensTyp, resultatgrupper,
-  sattGruppBam, sattGruppElevIAmne, sattGruppLektion, sparaGrupp, standardBamDelar, taBortGrupp, tavelTidslinje,
-  type Amne, type BamDel, type BamTyp, type Bok, type Kluster, type LektionensBam, type PlaneradLektion, type PlaneringsGrupp, type Struktur,
+  ANPASSAD_NOTIS, BAM_TYPER, BAM_TYPNAMN_FLERA, GRUPP_NIVAER, GRUPP_NIVA_NAMN, KLUSTER_NAMN, amnesPlanFor, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
+  eleverMedEgenPlan, elevensGrupper, elevensLektion, elevensPlanering, gruppensElever, gruppensNiva, gruppensPlanering, gruppensTidslinje, gruppensResultatgrupper, hamtaGruppLektion, provlappForGrupp, hamtaLektionsplan, klassensElever, klassensGrupper, ledigtGruppnamn, lektionensBam, lektionsNamn, mallensTyp, resultatgrupper,
+  lektionensFilmTitlar, sattElevLektion, sattGruppBam, sattGruppElevIAmne, sattGruppLektion, sattGruppNiva, sparaGrupp, standardBamDelar, taBortGrupp, tavelTidslinje,
+  type Amne, type BamDel, type BamTyp, type Bok, type GruppNiva, type Kluster, type LektionensBam, type PlaneradLektion, type PlaneringsGrupp, type Struktur,
 } from '@planner/kernel';
 import { BamRedigering } from './BamRedigering.js';
 import { dagOchDatum } from './flytt.js';
@@ -93,11 +93,26 @@ export function GruppRedigering({ s, klassId, amneId, grupp, kor, onKlar }: {
 }
 
 /** Ett fält som sparar när man lämnar det — en ändring blir ett steg att ångra. */
-function ArbeteFalt({ etikett, varde, platshallare, onSpara }: { etikett: string; varde: string; platshallare: string; onSpara: (v: string) => void }) {
+export function ArbeteFalt({ etikett, varde, platshallare, onSpara, tips }: { etikett: string; varde: string; platshallare: string; onSpara: (v: string) => void; tips?: string }) {
   const [utkast, setUtkast] = useState(varde);
   useEffect(() => { setUtkast(varde); }, [varde]);
-  return <input aria-label={etikett} title="Gruppens eget arbete på lektionen. Lämna tomt för uppgifterna på E-nivå. Sparas när du lämnar fältet" value={utkast} placeholder={platshallare}
+  return <input aria-label={etikett} title={tips ?? 'Gruppens eget arbete på lektionen. Lämna tomt för gruppens nivå av klassens uppgifter. Sparas när du lämnar fältet'} value={utkast} placeholder={platshallare}
     onChange={(e) => setUtkast(e.target.value)} onBlur={() => { if (utkast.trim() !== varde.trim()) onSpara(utkast); }} />;
+}
+
+const NIVA_KORT: Record<GruppNiva, string> = { stod: 'E-nivå', ordinarie: 'klassens uppgifter', hogre: 'högre nivå' };
+
+/** Del 313 · Filmen gruppen ser i stället för genomgången: lektionens filmer att välja bland. */
+export function FilmVal({ etikett, film, titlar, onValj }: { etikett: string; film: string | null; titlar: string[]; onValj: (film: string | null) => void }) {
+  const alla = film !== null && !titlar.includes(film) ? [film, ...titlar] : titlar;
+  // Lektionen har inga filmer att välja bland: skriv filmens titel
+  if (alla.length === 0) return <ArbeteFalt etikett={etikett} varde="" platshallare="Film i stället för genomgång (titel)" tips="Lektionen har inga filmer att välja bland — skriv titeln på filmen gruppen ser i stället för genomgången (t.ex. en Binogi-film). Sparas när du lämnar fältet" onSpara={(v) => onValj(v.trim() === '' ? null : v.trim())} />;
+  return (
+    <select aria-label={etikett} title="Byt genomgången mot en film för gruppen: delen Genomgång blir Film, med samma tid. Klassen har sin genomgång som vanligt" value={film ?? ''} onChange={(e) => onValj(e.target.value === '' ? null : e.target.value)}>
+      <option value="">genomgång som klassen</option>
+      {alla.map((t) => <option key={t} value={t}>🎬 {t}</option>)}
+    </select>
+  );
 }
 
 /** Klassens BAM på en rad i planen — det gruppen följer när den inte har något eget. */
@@ -139,7 +154,7 @@ function GruppensLektioner({ s, amne, bok, grupp, idag, kor, meddela }: { s: Str
           void import('./provlappWord.js').then(({ laddaNerProvlapp }) => laddaNerProvlapp(pl, farg)).then(() => meddela(`Provlappen för ${grupp.namn} (kapitel ${valt}, fokus E-nivå) är nedladdad som Word.`));
         }}>📝 Gruppens provlapp → Word</button>
       <table className="tbl small grupp-tabell">
-        <thead><tr><th>Lektion</th><th title="Klassens uppgifter på lektionen">Klassen</th><th title="Gruppens arbete: egen text, annars uppgifterna på E-nivå. Klassens övriga innehåll står som extra">{grupp.namn}: arbete</th><th title="Gruppens BAM: egna delar, gruppens mall eller klassens BAM">BAM</th></tr></thead>
+        <thead><tr><th>Lektion</th><th title="Klassens uppgifter på lektionen">Klassen</th><th title="Gruppens arbete: egen text, annars gruppens nivå av klassens uppgifter. Under står materialet som ska förberedas">{grupp.namn}: arbete och material</th><th title="Film i stället för genomgången, och gruppens BAM: egna delar, gruppens mall eller klassens BAM">Film och BAM</th></tr></thead>
         <tbody>
           {plan.map((r, i) => ({ r, i })).filter(({ r }) => r.kapitel === valt).map(({ r, i }) => {
             const nyckel = radNyckel(r, i);
@@ -147,8 +162,9 @@ function GruppensLektioner({ s, amne, bok, grupp, idag, kor, meddela }: { s: Str
             const namn = lektionsNamn(r.lektion, lp);
             const eff = effektivaNivaer(r.lektion, lp);
             const gl = hamtaGruppLektion(s, grupp.id, amne.id, nyckel);
-            const arb = gruppensArbete(gl?.arbete, eff, bok.nivaer);
-            const forslag = gruppensArbete(undefined, eff, bok.nivaer);
+            const niva = gruppensNiva(grupp);
+            const arb = gruppensArbete(gl?.arbete, eff, bok.nivaer, niva);
+            const forslag = gruppensArbete(undefined, eff, bok.nivaer, niva);
             const klassens = klassensBamFor(s, amne, r, i);
             const gb = gruppensBam(s, grupp, amne, { datum: r.datum, nyckel, typ: r.lektion.typ }, klassens);
             const standard = gb.delar ?? (r.start !== null && r.slutTid !== null ? standardBamDelar(r.lektion, r.start, r.slutTid) : []);
@@ -158,12 +174,17 @@ function GruppensLektioner({ s, amne, bok, grupp, idag, kor, meddela }: { s: Str
                 <td><b>{namn}</b>{r.lektion.del > 1 ? ` · del ${r.lektion.del}` : ''}<br /><span className="muted">{dagOchDatum(r.datum)}{r.start !== null ? ` ${r.start}–${r.slutTid}` : ''}</span></td>
                 <td className="muted">{gruppensArbete('x', eff, bok.nivaer).extra ?? '—'}</td>
                 <td>
-                  <ArbeteFalt etikett={`Arbete för ${grupp.namn}: ${lektionText}`} varde={gl?.arbete ?? ''} platshallare={forslag.arbete !== '' ? `${forslag.arbete} (E-nivå)` : 'Gruppens arbete'}
-                    onSpara={(v) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: grupp.id, amneId: amne.id, nyckel, arbete: v }), v.trim() === '' ? `${grupp.namn} arbetar med E-nivåns uppgifter på ${lektionText} igen.` : `Arbetet för ${grupp.namn} på ${lektionText} är sparat.`)} />
+                  <ArbeteFalt etikett={`Arbete för ${grupp.namn}: ${lektionText}`} varde={gl?.arbete ?? ''} platshallare={forslag.arbete !== '' ? `${forslag.arbete} (${NIVA_KORT[niva]})` : 'Gruppens arbete'}
+                    onSpara={(v) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: grupp.id, amneId: amne.id, nyckel, arbete: v }), v.trim() === '' ? `${grupp.namn} arbetar med sin nivå av klassens uppgifter på ${lektionText} igen.` : `Arbetet för ${grupp.namn} på ${lektionText} är sparat.`)} />
                   {arb.extra !== null && <div className="muted grupp-extra">Extra (klassens): {arb.extra}</div>}
+                  <ArbeteFalt etikett={`Material för ${grupp.namn}: ${lektionText}`} varde={gl?.material ?? ''} platshallare="Material att förbereda (stenciler, laborativt material …)" tips="Det som ska förberedas till gruppen inför lektionen. Syns i veckans förberedelser. Sparas när du lämnar fältet"
+                    onSpara={(v) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: grupp.id, amneId: amne.id, nyckel, material: v }), v.trim() === '' ? `Materialet för ${grupp.namn} på ${lektionText} är borttaget.` : `Materialet för ${grupp.namn} på ${lektionText} är sparat.`)} />
                 </td>
                 <td>
-                  <span className="grupp-bam-text" aria-label={`BAM för ${grupp.namn}: ${lektionText}`}>{gb.kalla === 'egen' ? 'egna delar' : gb.kalla === 'gruppmall' ? `gruppens mall ”${gb.mall!.namn}”` : 'som klassen'}</span>{' '}
+                  <FilmVal etikett={`Film i stället för genomgång för ${grupp.namn}: ${lektionText}`} film={gb.film} titlar={lektionensFilmTitlar(bok, r, lp)}
+                    onValj={(film) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: grupp.id, amneId: amne.id, nyckel, film }), film === null ? `${grupp.namn} har genomgången med klassen på ${lektionText}.` : `${grupp.namn} ser filmen ”${film}” i stället för genomgången på ${lektionText}.`)} />
+                  <br />
+                  <span className="grupp-bam-text" aria-label={`BAM för ${grupp.namn}: ${lektionText}`}>{gb.film !== null && gl?.bam === undefined && gb.kalla !== 'gruppmall' ? 'film i stället för genomgång' : gb.kalla === 'egen' ? 'egna delar' : gb.kalla === 'gruppmall' ? `gruppens mall ”${gb.mall!.namn}”` : 'som klassen'}</span>{' '}
                   {r.start !== null && r.slutTid !== null && (bamRad === nyckel
                     ? <button className="linkbtn" title="Stäng BAM-redigeringen" onClick={() => setBamRad(null)}>stäng</button>
                     : <button className="linkbtn" aria-label={`Ändra BAM för ${grupp.namn}: ${lektionText}`} title="Ge gruppen egna delar och tider på just den här lektionen" onClick={() => setBamRad(nyckel)}>✏</button>)}
@@ -238,6 +259,11 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
             <div className="rad" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <b className="grupp-namn">{g.namn}</b>
               <span className="small muted">{elevOrd(rg.elever.length)} i {amne.namn}{rg.elever.length !== g.elevIds.length || !g.elevIds.every((id) => iAmnet.has(id)) ? ` · ${elevOrd(g.elevIds.length)} i gruppen i övrigt` : ''}</span>
+              <label className="small">Nivå{' '}
+                <select aria-label={`Nivå för ${g.namn}`} title="Gruppens nivå av klassens uppgifter när inget eget arbete är skrivet: stöd = uppgifterna på E-nivå, ordinarie = klassens uppgifter, högre = uppgifterna över E-nivå" value={gruppensNiva(g)}
+                  onChange={(e) => { const niva = e.target.value as GruppNiva; kor(() => sattGruppNiva(lasStruktur(), g.id, niva), `${g.namn}: ${GRUPP_NIVA_NAMN[niva]}.`); }}>
+                  {GRUPP_NIVAER.map((n) => <option key={n} value={n}>{GRUPP_NIVA_NAMN[n]}</option>)}
+                </select></label>
               <span className="spacer" />
               <button className="btn sec sm" aria-expanded={lektioner === g.id} title="Visa gruppens lektioner i ämnet: skriv gruppens eget arbete, ge gruppen egna delar på enskilda lektioner, och ladda ner gruppens planering och provlapp som Word" disabled={bok === undefined}
                 onClick={() => setLektioner(lektioner === g.id ? null : g.id)}>📋 Lektioner, planering och provlapp</button>
@@ -292,32 +318,175 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
           </section>
         );
       })}
+      {bok !== undefined && <IndividPlaner s={s} amne={amne} bok={bok} idag={idag} kor={kor} meddela={(m) => meddela?.(m)} />}
     </div>
   );
 }
 
-/** Lektionssidan: varje grupps arbete och BAM på lektionen, under klassens tider. */
-export function GrupperPaLektion({ s, amne, bok, rad, index, klassens }: { s: Struktur; amne: Amne; bok: Bok; rad: PlaneradLektion; index: number; klassens: LektionensBam }) {
+/** Varifrån elevens plan på en lektion kommer, i klartext. */
+function kallaText(e: { kalla: 'elev' | 'grupp' | 'klassen'; grupp: string | null; notis: string | null }): string {
+  return e.kalla === 'elev' ? 'egen plan' : e.kalla === 'grupp' ? `följer ${e.grupp ?? 'gruppen'}` : 'följer klassen';
+}
+
+/**
+ * Del 313 · Individuella planeringar: en elev kan ha egen text på en lektion. Annars gäller elevens grupp, annars
+ * klassens plan — då med notisen om anpassad nivå inom samma område som klassen.
+ */
+export function IndividPlaner({ s, amne, bok, idag, kor, meddela }: { s: Struktur; amne: Amne; bok: Bok; idag: string; kor: (fn: () => Struktur, m: string) => void; meddela: (m: string) => void }) {
+  const elever = useMemo(() => klassensElever(s, amne.klassId), [s, amne.klassId]);
+  const medPlan = eleverMedEgenPlan(s, amne.id);
+  const plan = useMemo(() => amnesPlanFor(s, amne.id, idag, false)?.a ?? [], [s, amne.id, idag]);
+  const kapitel = [...new Set(plan.map((r) => r.kapitel))];
+  const aktuellt = plan.find((r) => r.datum !== null && r.datum >= idag)?.kapitel ?? kapitel[0];
+  const [elevId, setElevId] = useState('');
+  const [kap, setKap] = useState<number | null>(null);
+  const valt = kap ?? aktuellt;
+  const elev = elever.find((e) => e.id === elevId);
+  return (
+    <section className="grupp-kort individ-planer" aria-label="Individuella planeringar">
+      <h3 style={{ margin: '0 0 4px' }}>🧑 Individuella planeringar</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        En elev kan ha <b>egen plan</b> på en lektion: eget arbete och eget material. Annars gäller elevens grupp, och annars klassens plan — i elevens planering står då ”{ANPASSAD_NOTIS}”
+      </p>
+      <div className="rad" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <label className="small">Elev<br />
+          <select aria-label="Elev för individuell planering" title="Välj eleven vars planering du vill se eller skriva. ★ = eleven har egen plan på någon lektion i ämnet" value={elevId} onChange={(e) => setElevId(e.target.value)}>
+            <option value="">— välj elev —</option>
+            {elever.map((e) => <option key={e.id} value={e.id}>{medPlan.includes(e.id) ? '★ ' : ''}{e.namn}</option>)}
+          </select></label>
+        {elev !== undefined && plan.length > 0 && (<>
+          <label className="small">Kapitel<br />
+            <select aria-label="Kapitel för individuell planering" title="Vilket kapitels lektioner som visas" value={valt} onChange={(e) => setKap(Number(e.target.value))}>
+              {kapitel.map((k) => <option key={k} value={k}>Kapitel {k} · {bok.kapitel.find((x) => x.nr === k)?.namn ?? ''}</option>)}
+            </select></label>
+          <button className="btn sec sm" aria-label={`Planering för ${elev.namn} som Word`}
+            title="Ladda ner elevens planering av kapitlet som Word: samma mål och begrepp som klassen, elevens arbete per lektion, och notisen om anpassad nivå på lektioner utan egen plan"
+            onClick={() => {
+              const pl = elevensPlanering(s, elev.id, amne.id, valt, idag);
+              if (pl === null) { meddela('✗ Kapitlet har inga lektioner i planeringen.'); return; }
+              void import('./gruppWord.js').then(({ laddaNerGruppPlanering }) => laddaNerGruppPlanering(pl)).then(() => meddela(`Planeringen för ${elev.namn} (kapitel ${valt}) är nedladdad som Word.`));
+            }}>📄 Elevens planering → Word</button>
+        </>)}
+      </div>
+      {medPlan.length > 0 && <p className="small" aria-label="Elever med egen plan"><b>Egen plan i {amne.namn}:</b> {elever.filter((e) => medPlan.includes(e.id)).map((e) => e.namn).join(', ')}</p>}
+      {elev !== undefined && plan.length === 0 && <p className="small muted">Ämnet har ingen planering än.</p>}
+      {elev !== undefined && plan.length > 0 && (
+        <table className="tbl small grupp-tabell" aria-label={`Lektioner för ${elev.namn}`}>
+          <thead><tr><th>Lektion</th><th title="Det eleven gör när ingen egen plan är skriven: gruppens arbete, annars klassens">Utan egen plan</th><th title="Elevens eget arbete och material på lektionen. Lämna tomt för gruppens eller klassens plan">{elev.namn}: eget arbete och material</th></tr></thead>
+          <tbody>
+            {plan.map((r, i) => ({ r, i })).filter(({ r }) => r.kapitel === valt).map(({ r, i }) => {
+              const nyckel = radNyckel(r, i);
+              const namn = lektionsNamn(r.lektion, hamtaLektionsplan(s, amne.id, i));
+              const lektionText = `${namn}${r.lektion.del > 1 ? ` · del ${r.lektion.del}` : ''} (${dagOchDatum(r.datum)})`;
+              const egen = (s.elevLektioner ?? []).find((x) => x.elevId === elev.id && x.amneId === amne.id && x.nyckel === nyckel);
+              // Det som gäller utan elevens egen text
+              const utan = elevensLektion({ ...s, elevLektioner: (s.elevLektioner ?? []).filter((x) => x !== egen) }, elev.id, amne.id, i, idag);
+              return (
+                <tr key={nyckel} className={r.datum !== null && r.datum < idag ? 'varit' : undefined}>
+                  <td><b>{namn}</b>{r.lektion.del > 1 ? ` · del ${r.lektion.del}` : ''}<br /><span className="muted">{dagOchDatum(r.datum)}{r.start !== null ? ` ${r.start}–${r.slutTid}` : ''}</span></td>
+                  <td className="muted">{utan === null ? '—' : <>{utan.arbete !== '' ? utan.arbete : '—'}<br /><span className="individ-kalla">{kallaText(utan)}{utan.notis !== null ? ' · anpassad nivå' : ''}</span></>}</td>
+                  <td>
+                    <ArbeteFalt etikett={`Eget arbete för ${elev.namn}: ${lektionText}`} varde={egen?.arbete ?? ''} platshallare="Elevens eget arbete" tips="Elevens eget arbete på lektionen. Lämna tomt för gruppens eller klassens plan. Sparas när du lämnar fältet"
+                      onSpara={(v) => kor(() => sattElevLektion(lasStruktur(), { elevId: elev.id, amneId: amne.id, nyckel, arbete: v }), v.trim() === '' ? `${elev.namn} följer ${elevensGrupper(s, elev.id, amne.id)[0]?.namn ?? 'klassen'} på ${lektionText} igen.` : `Det egna arbetet för ${elev.namn} på ${lektionText} är sparat.`)} />
+                    <ArbeteFalt etikett={`Eget material för ${elev.namn}: ${lektionText}`} varde={egen?.material ?? ''} platshallare="Material att förbereda" tips="Det som ska förberedas till eleven inför lektionen. Syns i veckans förberedelser. Sparas när du lämnar fältet"
+                      onSpara={(v) => kor(() => sattElevLektion(lasStruktur(), { elevId: elev.id, amneId: amne.id, nyckel, material: v }), v.trim() === '' ? `Materialet för ${elev.namn} på ${lektionText} är borttaget.` : `Materialet för ${elev.namn} på ${lektionText} är sparat.`)} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+const LAS_OPPEN = (): boolean => { try { return localStorage.getItem('cp.lektion.grupper') === '1'; } catch { return false; } };
+
+/**
+ * Lektionssidan: lektionens plan expanderad till grupperna och till elever med egen plan (Del 313). Varje grupp
+ * visar sitt arbete, sin film och sin BAM, och kan ändras här: arbete, material och film i stället för genomgång.
+ */
+export function GrupperPaLektion({ s, amne, bok, rad, index, klassens, kor }: {
+  s: Struktur; amne: Amne; bok: Bok; rad: PlaneradLektion; index: number; klassens: LektionensBam;
+  /** Utan `kor` visas grupperna utan fält att ändra. */
+  kor?: (fn: () => Struktur, m: string) => void;
+}) {
+  const [oppen, setOppenRa] = useState(LAS_OPPEN);
+  const setOppen = (v: boolean) => { setOppenRa(v); try { localStorage.setItem('cp.lektion.grupper', v ? '1' : '0'); } catch { /* utan lagring gäller valet tills sidan laddas om */ } };
+  const [nyElev, setNyElev] = useState('');
   const grupper = klassensGrupper(s, amne.klassId).filter((g) => gruppensElever(s, g, amne.id).length > 0);
-  if (grupper.length === 0) return null;
   const nyckel = radNyckel(rad, index);
-  const eff = effektivaNivaer(rad.lektion, hamtaLektionsplan(s, amne.id, index));
+  const elever = klassensElever(s, amne.klassId);
+  const egna = (s.elevLektioner ?? []).filter((x) => x.amneId === amne.id && x.nyckel === nyckel).map((x) => ({ x, elev: elever.find((e) => e.id === x.elevId) })).filter((y): y is { x: typeof y.x; elev: NonNullable<typeof y.elev> } => y.elev !== undefined)
+    .sort((a, b) => a.elev.namn.localeCompare(b.elev.namn, 'sv', { numeric: true }));
+  const visade = [...egna.map((y) => y.elev), ...(nyElev !== '' && !egna.some((y) => y.elev.id === nyElev) ? elever.filter((e) => e.id === nyElev) : [])];
+  if (grupper.length === 0 && kor === undefined && egna.length === 0) return null;
+  const lp = hamtaLektionsplan(s, amne.id, index);
+  const eff = effektivaNivaer(rad.lektion, lp);
+  const filmer = lektionensFilmTitlar(bok, rad, lp);
+  const lektionText = `${lektionsNamn(rad.lektion, lp)}${rad.lektion.del > 1 ? ` · del ${rad.lektion.del}` : ''} (${dagOchDatum(rad.datum)})`;
+  const antal = [grupper.length > 0 ? `${grupper.length} ${grupper.length === 1 ? 'grupp' : 'grupper'}` : null, egna.length > 0 ? `${egna.length} ${egna.length === 1 ? 'elev' : 'elever'} med egen plan` : null].filter((x) => x !== null).join(' · ');
   return (
     <div className="ls-grupper" role="region" aria-label="Grupper på lektionen">
-      {grupper.map((g) => {
-        const arb = gruppensArbete(hamtaGruppLektion(s, g.id, amne.id, nyckel)?.arbete, eff, bok.nivaer);
+      <button type="button" className="btn sec sm ls-grupper-vaxla" aria-expanded={oppen} title={oppen ? 'Dölj gruppernas och elevernas planer på lektionen' : 'Visa lektionens plan för varje grupp och för elever med egen plan — och ändra arbete, material och film'}
+        onClick={() => setOppen(!oppen)}>{oppen ? '▾' : '▸'} 👥 Grupper och egna planer{antal !== '' ? ` · ${antal}` : ''}</button>
+      {oppen && grupper.length === 0 && <p className="small muted">Klassen har inga grupper i ämnet — skapa dem under fliken 👥 Grupper.</p>}
+      {oppen && grupper.map((g) => {
+        const gl = hamtaGruppLektion(s, g.id, amne.id, nyckel);
+        const niva = gruppensNiva(g);
+        const arb = gruppensArbete(gl?.arbete, eff, bok.nivaer, niva);
+        const forslag = gruppensArbete(undefined, eff, bok.nivaer, niva);
         const gb = gruppensBam(s, g, amne, { datum: rad.datum, nyckel, typ: rad.lektion.typ }, klassens);
-        const tider = gb.kalla !== 'klassen' && gb.delar !== undefined && rad.start !== null && rad.slutTid !== null ? tavelTidslinje(rad.lektion, rad.start, rad.slutTid, gb.delar) : [];
+        const egnaTider = gb.kalla !== 'klassen' || gb.film !== null;
+        const tider = egnaTider && rad.start !== null && rad.slutTid !== null ? gruppensTidslinje(rad.lektion, rad.start, rad.slutTid, gb) : [];
         const avvik = gb.kalla !== 'klassen' && gb.delar !== undefined && rad.start !== null && rad.slutTid !== null ? bamAvvikelse(rad.start, rad.slutTid, gb.delar) : 0;
         return (
           <div key={g.id} className="ls-grupp" role="group" aria-label={`${g.namn} på lektionen`}>
-            <b>👥 {g.namn}</b> <span className="muted small">{gruppensElever(s, g, amne.id).map((e) => e.namn).join(', ')}</span>
-            <div className="small"><b>Arbete:</b> {arb.arbete !== '' ? arb.arbete : '—'}{!arb.egen && arb.arbete !== '' ? ' (E-nivå)' : ''}{arb.extra !== null && <span className="muted"> · Extra (klassens): {arb.extra}</span>}</div>
-            <div className="small"><b>BAM:</b> {gb.kalla === 'klassen' ? 'som klassen' : `${gb.kalla === 'egen' ? 'egna delar' : `gruppens mall ”${gb.mall!.namn}”`}: ${tider.map((x) => `${x.start}–${x.slut} ${x.namn}`).join(' · ')}`}
+            <b>👥 {g.namn}</b> <span className="ls-grupp-niva">{GRUPP_NIVA_NAMN[niva]}</span> <span className="muted small">{gruppensElever(s, g, amne.id).map((e) => e.namn).join(', ')}</span>
+            <div className="small"><b>Arbete:</b> {arb.arbete !== '' ? arb.arbete : '—'}{!arb.egen && arb.arbete !== '' ? ` (${NIVA_KORT[niva]})` : ''}{arb.extra !== null && <span className="muted"> · Extra (klassens): {arb.extra}</span>}</div>
+            {gb.film !== null && <div className="small"><b>Film i stället för genomgång:</b> 🎬 {gb.film}</div>}
+            {gl?.material !== undefined && <div className="small"><b>Material:</b> {gl.material}</div>}
+            <div className="small"><b>BAM:</b> {!egnaTider ? 'som klassen' : `${gb.film !== null && gl?.bam === undefined && gb.kalla !== 'gruppmall' ? 'film i stället för genomgång' : gb.kalla === 'egen' ? 'egna delar' : `gruppens mall ”${gb.mall!.namn}”`}: ${tider.map((x) => `${x.start}–${x.slut} ${x.namn}`).join(' · ')}`}
               {avvik > 0 && <span className="status warn"> ⚠ {avvik} min längre än passet</span>}</div>
+            {kor !== undefined && (
+              <div className="ls-grupp-falt">
+                <ArbeteFalt etikett={`Arbete för ${g.namn} på lektionen`} varde={gl?.arbete ?? ''} platshallare={forslag.arbete !== '' ? `${forslag.arbete} (${NIVA_KORT[niva]})` : 'Gruppens arbete'}
+                  onSpara={(v) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: g.id, amneId: amne.id, nyckel, arbete: v }), v.trim() === '' ? `${g.namn} arbetar med sin nivå av klassens uppgifter på ${lektionText} igen.` : `Arbetet för ${g.namn} på ${lektionText} är sparat.`)} />
+                <ArbeteFalt etikett={`Material för ${g.namn} på lektionen`} varde={gl?.material ?? ''} platshallare="Material att förbereda" tips="Det som ska förberedas till gruppen inför lektionen. Syns i veckans förberedelser. Sparas när du lämnar fältet"
+                  onSpara={(v) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: g.id, amneId: amne.id, nyckel, material: v }), v.trim() === '' ? `Materialet för ${g.namn} på ${lektionText} är borttaget.` : `Materialet för ${g.namn} på ${lektionText} är sparat.`)} />
+                <FilmVal etikett={`Film i stället för genomgång för ${g.namn} på lektionen`} film={gb.film} titlar={filmer}
+                  onValj={(film) => kor(() => sattGruppLektion(lasStruktur(), { gruppId: g.id, amneId: amne.id, nyckel, film }), film === null ? `${g.namn} har genomgången med klassen på ${lektionText}.` : `${g.namn} ser filmen ”${film}” i stället för genomgången på ${lektionText}.`)} />
+              </div>
+            )}
           </div>
         );
       })}
+      {oppen && visade.map((elev) => {
+        const egen = egna.find((y) => y.elev.id === elev.id)?.x;
+        return (
+          <div key={elev.id} className="ls-grupp ls-individ" role="group" aria-label={`${elev.namn} på lektionen`}>
+            <b>🧑 {elev.namn}</b> <span className="ls-grupp-niva">egen plan</span>
+            {kor === undefined
+              ? <div className="small">{egen?.arbete !== undefined && <><b>Arbete:</b> {egen.arbete} </>}{egen?.material !== undefined && <><b>Material:</b> {egen.material}</>}</div>
+              : (
+                <div className="ls-grupp-falt">
+                  <ArbeteFalt etikett={`Eget arbete för ${elev.namn} på lektionen`} varde={egen?.arbete ?? ''} platshallare="Elevens eget arbete" tips="Elevens eget arbete på lektionen. Lämna tomt för gruppens eller klassens plan. Sparas när du lämnar fältet"
+                    onSpara={(v) => kor(() => sattElevLektion(lasStruktur(), { elevId: elev.id, amneId: amne.id, nyckel, arbete: v }), v.trim() === '' ? `Det egna arbetet för ${elev.namn} på ${lektionText} är borttaget.` : `Det egna arbetet för ${elev.namn} på ${lektionText} är sparat.`)} />
+                  <ArbeteFalt etikett={`Eget material för ${elev.namn} på lektionen`} varde={egen?.material ?? ''} platshallare="Material att förbereda" tips="Det som ska förberedas till eleven inför lektionen. Syns i veckans förberedelser. Sparas när du lämnar fältet"
+                    onSpara={(v) => kor(() => sattElevLektion(lasStruktur(), { elevId: elev.id, amneId: amne.id, nyckel, material: v }), v.trim() === '' ? `Materialet för ${elev.namn} på ${lektionText} är borttaget.` : `Materialet för ${elev.namn} på ${lektionText} är sparat.`)} />
+                </div>
+              )}
+          </div>
+        );
+      })}
+      {oppen && kor !== undefined && (
+        <label className="small">Egen plan för en elev på lektionen{' '}
+          <select aria-label="Lägg till egen plan för en elev på lektionen" title="Välj en elev och skriv elevens eget arbete eller material på just den här lektionen. Övriga elever följer sin grupp eller klassen" value="" onChange={(e) => setNyElev(e.target.value)}>
+            <option value="">— välj elev —</option>
+            {elever.filter((e) => !visade.some((v) => v.id === e.id)).map((e) => <option key={e.id} value={e.id}>{e.namn}</option>)}
+          </select></label>
+      )}
     </div>
   );
 }

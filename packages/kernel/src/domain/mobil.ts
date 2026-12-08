@@ -13,14 +13,15 @@ import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
 import { kapitelMatcharFor } from './planeratkapitel.js';
 import { kalenderHandelser, type KalenderHandelse } from './kalender.js';
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
-import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, hamtaGruppLektion } from './planeringsgrupp.js';
+import { hamtaElevLektion } from './individplan.js';
+import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, gruppensNiva, gruppensTidslinje, hamtaGruppLektion } from './planeringsgrupp.js';
 import { kravFor, type ResultatKalla } from './resultat.js';
 import { studioStodForPass } from './studiostod.js';
 import { amnesPlanFor, elevIKlassen, hamtaLektionsplan, kortetPassarRaden, lektionsNamn } from './struktur.js';
 import { quizText, tavelInnehall } from './tavelinnehall.js';
 import { lektionensFilmTitlar } from './vikarieplanering.js';
 import { delkapitelKod } from './bok.js';
-import type { Struktur } from './typer.js';
+import type { GruppNiva, Struktur } from './typer.js';
 
 // ── Inställningar ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -100,7 +101,17 @@ export interface MobilGrupp {
   tider: string[] | null;
   /** Del 284 · Eleverna i gruppen som har passet, med initialerna som visas först. */
   elever: Array<{ elevId: string; namn: string; initialer: string }>;
+  /** Del 313 · Gruppens nivå, material att förbereda och filmen i stället för genomgången. */
+  niva: GruppNiva;
+  material: string | null;
+  film: string | null;
+  /** Sant när något är skrivet eller valt för gruppen på just den här lektionen (arbete, material, film eller egna delar). */
+  egetPaLektionen: boolean;
+  /** Sant när gruppens arbete är skrivet för just den här lektionen. */
+  egetArbete: boolean;
 }
+/** Del 313 · En elev med egen plan på passet. */
+export interface MobilIndivid { elevId: string; namn: string; initialer: string; arbete: string | null; material: string | null }
 export interface MobilPass {
   /** 'datum|ämne|start|grupp' — larmens och visningens nyckel. */
   nyckel: string;
@@ -136,6 +147,8 @@ export interface MobilPass {
   arbete: string;
   laxa: string | null;
   grupper: MobilGrupp[];
+  /** Del 313 · Elever med egen plan på passet (eget arbete eller eget material). */
+  individer: MobilIndivid[];
   /** Eleverna i Riskzon i ämnet (Trendkluster) som har passet — de som ska få extra startstöd. `initialer` är det som visas först (Del 283). */
   startstod: Array<{ elevId: string; namn: string; initialer: string }>;
   /** Del 285 · Stöd i studion under passet: mellan vilka klockslag och vilka elever. */
@@ -183,7 +196,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
     nyckel: `${h.datum}|${h.amneId ?? h.amnesNamn}|${h.start}|${h.grupp ?? ''}`, datum: h.datum, start: h.start, slut: h.slut,
     klassId: h.klassId, klassNamn: h.klassNamn, amneId: h.amneId ?? null, amnesNamn: h.amnesNamn,
     marke: h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null, lektion: h.amneId === undefined ? 'Stödtid' : 'Ingen planering', typ: 'Lektion',
-    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], begrepp: [], arbete: '', laxa: null, grupper: [], startstod: [], studio: [], anpassningar: [], oplanerad: h.amneId !== undefined,
+    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], begrepp: [], arbete: '', laxa: null, grupper: [], individer: [], startstod: [], studio: [], anpassningar: [], oplanerad: h.amneId !== undefined,
   };
   const amne = s.amnen.find((a) => a.id === h.amneId);
   if (amne === undefined) return grund;
@@ -241,10 +254,19 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   for (const { g, elever } of gruppElever) {
     const antal = elever.length;
     if (antal === 0) continue;
-    const arb = gruppensArbete(hamtaGruppLektion(s, g.id, amne.id, radNyckel)?.arbete, nivaer, bok.nivaer);
+    const gl = hamtaGruppLektion(s, g.id, amne.id, radNyckel);
+    const arb = gruppensArbete(gl?.arbete, nivaer, bok.nivaer, gruppensNiva(g));
     const gb = gruppensBam(s, g, amne, { datum: h.datum, nyckel: radNyckel, typ: r.lektion.typ }, klassens);
-    grupper.push({ namn: g.namn, antal, arbete: arb.arbete, extra: arb.extra, tider: gb.kalla === 'klassen' ? null : tider(gb.delar), elever: medInitialer(elever) });
+    grupper.push({
+      namn: g.namn, antal, arbete: arb.arbete, extra: arb.extra, tider: gb.kalla !== 'klassen' || gb.film !== null ? gruppensTidslinje(r.lektion, h.start, h.slut, gb).map((x) => `${x.start}–${x.slut} ${x.namn}`) : null, elever: medInitialer(elever),
+      niva: gruppensNiva(g), material: gl?.material ?? null, film: gb.film, egetPaLektionen: gl !== null, egetArbete: arb.egen,
+    });
   }
+  // Del 313 · Elever med egen plan på lektionen — bland dem som har passet
+  const passElever = new Map(s.elever.filter((e) => klasser.has(e.klassId) && harPasset(e)).map((e) => [e.id, { elevId: e.id, namn: e.namn }]));
+  const individer: MobilIndivid[] = medInitialer((s.elevLektioner ?? []).filter((x) => x.amneId === amne.id && x.nyckel === radNyckel && passElever.has(x.elevId)).map((x) => passElever.get(x.elevId)!)
+    .sort((a, b) => a.namn.localeCompare(b.namn, 'sv', { numeric: true })))
+    .map((e) => { const x = hamtaElevLektion(s, e.elevId, amne.id, radNyckel)!; return { ...e, arbete: x.arbete ?? null, material: x.material ?? null }; });
   // Del 287 · Vad delarna innehåller: lärarens egen text på delen går först, annars uppgifterna vid Arbete och genomgången vid Genomgång
   const tavelText = tavelTidslinje(r.lektion, h.start, h.slut, klassens.delar).map((x) => {
     if (har(x.text)) return x.text.trim();
@@ -258,7 +280,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   });
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), tavelText, genomgang, exempel, mal, begrepp: innehall.begrepp, arbete,
-    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, startstod, studio, anpassningar, oplanerad: false,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, individer, startstod, studio, anpassningar, oplanerad: false,
   };
 }
 

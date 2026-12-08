@@ -17,6 +17,7 @@ import {
 import { Ikon, amnesIkon } from './ikoner.js';
 import { DataSaknas, Kort, Kpi, type Filter, type V3Vy } from './Skal.js';
 import { ProvLarmOversikt } from '../ProvLarm.js';
+import { Forberedelser } from './Forberedelser.js';
 
 export function Oversikt({ s, filter, setVy, struktur, lasaret, vikarie }: {
   s: Struktur; filter: Filter; setVy: (v: V3Vy) => void;
@@ -83,6 +84,9 @@ export function Oversikt({ s, filter, setVy, struktur, lasaret, vikarie }: {
         <Kpi ikon={Ikon.kalender} rubrik="Kommande" varde={kommande.length} under="aktiviteter de närmaste 14 dagarna" ton="lila" onKlick={() => setVy({ typ: 'kalender' })} />
         <Kpi ikon={Ikon.varning} rubrik="Riskindikatorer" varde={risk.length} under="elever att titta närmare på" ton={risk.length > 0 ? 'orange' : 'gron'} onKlick={() => setVy({ typ: 'elever' })} />
       </div>
+
+      {/* Del 313 · det som ska ordnas inför veckans lektioner */}
+      {(s.skolar.find((x) => x.id === filter.skolarId) ?? s.skolar[0]) !== undefined && <Forberedelser s={s} skolarId={(s.skolar.find((x) => x.id === filter.skolarId) ?? s.skolar[0]).id} klassIds={filter.klassId === '' ? [] : [filter.klassId]} idag={idag} />}
 
       <div className="v3-rutnat tva">
         <Kort rubrik="Resultat per ämne" under="snitt i perioden · läxförhör och exit tickets">

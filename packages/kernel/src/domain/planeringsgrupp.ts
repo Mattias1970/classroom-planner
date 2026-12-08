@@ -17,7 +17,7 @@ import { BAM_TYPNAMN_FLERA, bamGruppFor, bamTypFor, lektionensBam, mallensTyp, t
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
 import { delkapitelKod } from './bok.js';
 import { nivaKarta, provlapp, provlappForOmfang, type Provlapp } from './provlapp.js';
-import type { Amne, BamDel, BamMall, BamTyp, Elev, GruppLektion, LektionsTyp, NivaEtiketter, PlaneringsGrupp, Struktur } from './typer.js';
+import type { Amne, BamDel, BamMall, BamTyp, Elev, GruppLektion, GruppNiva, LektionsTyp, NivaEtiketter, PlaneringsGrupp, Struktur } from './typer.js';
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 const har = (x: string | undefined | null): x is string => x !== undefined && x !== null && x.trim() !== '' && x.trim() !== '—';
@@ -63,6 +63,19 @@ export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn:
   }
   const id = nyttId('grupp');
   return { s: { ...s, planeringsGrupper: [...alla, { id, klassId: g.klassId, namn, elevIds }] }, id };
+}
+
+/** Del 313 · Gruppens nivåer i ord. Stöd är förvalt — så har grupperna fungerat sedan Del 273. */
+export const GRUPP_NIVAER: GruppNiva[] = ['stod', 'ordinarie', 'hogre'];
+export const GRUPP_NIVA_NAMN: Record<GruppNiva, string> = { stod: 'Stöd – enklare uppgifter', ordinarie: 'Ordinarie nivå', hogre: 'Högre nivå' };
+export const gruppensNiva = (g: Pick<PlaneringsGrupp, 'niva'>): GruppNiva => g.niva ?? 'stod';
+
+/** Del 313 · Väljer gruppens nivå: styr vilka av klassens uppgifter som är gruppens arbete när läraren inte har skrivit något eget. */
+export function sattGruppNiva(s: Struktur, gruppId: string, niva: GruppNiva): Struktur {
+  const g = hitta(s, gruppId);
+  const ny: PlaneringsGrupp = { ...g, niva };
+  if (niva === 'stod') delete ny.niva;
+  return { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).map((x) => (x.id === g.id ? ny : x)) };
 }
 
 /** Tar bort gruppen och dess egna delar och arbete på lektionerna. */
@@ -184,17 +197,27 @@ export function hamtaGruppLektion(s: Struktur, gruppId: string, amneId: string, 
  * Sätter gruppens egna delar och/eller eget arbete på en lektion. `undefined` lämnar fältet som det är,
  * `null` (eller tom text) tar bort det — gruppen följer då sin mall respektive E-nivåns uppgifter igen.
  */
-export function sattGruppLektion(s: Struktur, v: { gruppId: string; amneId: string; nyckel: string; bam?: BamDel[] | null; arbete?: string | null }): Struktur {
+export function sattGruppLektion(s: Struktur, v: { gruppId: string; amneId: string; nyckel: string; bam?: BamDel[] | null; arbete?: string | null; material?: string | null; film?: string | null }): Struktur {
   hitta(s, v.gruppId);
   const gammal = hamtaGruppLektion(s, v.gruppId, v.amneId, v.nyckel);
+  // Del 313 · material att förbereda, och filmen i stället för genomgången
+  const material = v.material === undefined ? gammal?.material : har(v.material) ? v.material.trim() : undefined;
+  const film = v.film === undefined ? gammal?.film : har(v.film) ? v.film.trim() : undefined;
   const bam = v.bam === undefined ? gammal?.bam : v.bam === null || v.bam.length === 0 ? undefined : v.bam.map((d) => ({ ...d, namn: d.namn.trim(), minuter: Math.max(0, Math.round(d.minuter)) }));
   const arbete = v.arbete === undefined ? gammal?.arbete : har(v.arbete) ? v.arbete.trim() : undefined;
   const ovriga = (s.gruppLektioner ?? []).filter((x) => x !== gammal);
-  if (bam === undefined && arbete === undefined) return { ...s, gruppLektioner: ovriga };
-  return { ...s, gruppLektioner: [...ovriga, { gruppId: v.gruppId, amneId: v.amneId, nyckel: v.nyckel, ...(bam !== undefined ? { bam } : {}), ...(arbete !== undefined ? { arbete } : {}) }] };
+  if (bam === undefined && arbete === undefined && material === undefined && film === undefined) return { ...s, gruppLektioner: ovriga };
+  return { ...s, gruppLektioner: [...ovriga, { gruppId: v.gruppId, amneId: v.amneId, nyckel: v.nyckel, ...(bam !== undefined ? { bam } : {}), ...(arbete !== undefined ? { arbete } : {}), ...(material !== undefined ? { material } : {}), ...(film !== undefined ? { film } : {}) }] };
+}
+
+/** Del 313 · Genomgången byts mot en film: delen som heter Genomgång blir Film, med samma tid. Finns ingen genomgång ändras ingenting. */
+export function bytGenomgangMotFilm(delar: readonly BamDel[]): BamDel[] {
+  return delar.map((d) => (/genomgång/i.test(d.namn) ? { ...d, namn: 'Film' } : { ...d }));
 }
 
 export interface GruppensBam {
+  /** Del 313 · Filmen gruppen ser i stället för genomgången, eller null. */
+  film: string | null;
   /** Delarna som gäller för gruppen — undefined = appens standard ur passets längd (som klassen). */
   delar: BamDel[] | undefined;
   /** Varifrån: gruppens egna delar på lektionen, gruppens mall, eller klassens BAM. */
@@ -208,16 +231,29 @@ export interface GruppensBam {
  * datum) → klassens BAM. Gruppens mall används bara på sin lektionstyp och bara i ämnen som delar mallistan.
  */
 export function gruppensBam(s: Struktur, g: PlaneringsGrupp, amne: Pick<Amne, 'id' | 'namn'>, lektion: { datum: string | null; nyckel: string; typ: LektionsTyp }, klassens: LektionensBam): GruppensBam {
-  const egen = hamtaGruppLektion(s, g.id, amne.id, lektion.nyckel)?.bam;
-  if (egen !== undefined) return { delar: egen, kalla: 'egen', mall: null, mallFran: null };
+  const gl = hamtaGruppLektion(s, g.id, amne.id, lektion.nyckel);
+  const film = gl?.film ?? null;
+  const egen = gl?.bam;
+  if (egen !== undefined) return { film, delar: egen, kalla: 'egen', mall: null, mallFran: null };
   const typ = bamTypFor(lektion.typ);
   const val = (g.bamVal ?? []).find((v) => v.amneId === amne.id && v.typ === typ && lektion.datum !== null && v.fran <= lektion.datum);
   const m = val === undefined ? undefined : (s.bamMallar ?? []).find((x) => x.id === val.mallId);
-  if (m !== undefined && m.grupp === bamGruppFor(amne.namn) && mallensTyp(m) === typ) return { delar: m.delar, kalla: 'gruppmall', mall: m, mallFran: val!.fran };
-  return { delar: klassens.delar, kalla: 'klassen', mall: klassens.mall, mallFran: klassens.mallFran };
+  // Del 313 · Med en film i stället för genomgången får gruppen egna delar: mallens (eller klassens) med Genomgång utbytt mot Film
+  if (m !== undefined && m.grupp === bamGruppFor(amne.namn) && mallensTyp(m) === typ) return { film, delar: film !== null ? bytGenomgangMotFilm(m.delar) : m.delar, kalla: 'gruppmall', mall: m, mallFran: val!.fran };
+  if (film !== null && klassens.delar !== undefined) return { film, delar: bytGenomgangMotFilm(klassens.delar), kalla: 'egen', mall: null, mallFran: null };
+  return { film, delar: klassens.delar, kalla: 'klassen', mall: klassens.mall, mallFran: klassens.mallFran };
 }
 
 // ── Gruppens arbete ───────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Del 313 · Gruppens tider på passet. Följer klassen appens standard (inga sparade delar) och gruppen ser en film,
+ * heter delen Genomgång i stället Film — med samma tid.
+ */
+export function gruppensTidslinje(lektion: Parameters<typeof tavelTidslinje>[0], start: string, slut: string, gb: Pick<GruppensBam, 'delar' | 'film'>): ReturnType<typeof tavelTidslinje> {
+  const t = tavelTidslinje(lektion, start, slut, gb.delar);
+  return gb.film !== null && gb.delar === undefined ? t.map((x) => (/genomgång/i.test(x.namn) ? { ...x, namn: 'Film' } : x)) : t;
+}
 
 export interface GruppensArbete {
   /** Det gruppen arbetar med: lärarens egen text, annars uppgifterna på E-nivå. */
@@ -232,13 +268,21 @@ export interface GruppensArbete {
  * Gruppens arbete på en lektion. Utan egen text arbetar gruppen med uppgifterna på E-nivå (bokens nivåer lästa
  * som E/C/A), och klassens övriga uppgifter står som extra. Med egen text står klassens alla uppgifter som extra.
  */
-export function gruppensArbete(egen: string | undefined, klassens: { niva1: string; niva2: string; niva3: string }, etiketter: NivaEtiketter): GruppensArbete {
+export function gruppensArbete(egen: string | undefined, klassens: { niva1: string; niva2: string; niva3: string }, etiketter: NivaEtiketter, niva: GruppNiva = 'stod'): GruppensArbete {
   const { karta } = nivaKarta(etiketter);
   const namn = (i: 1 | 2 | 3) => (i === 1 ? etiketter.niva1 : i === 2 ? etiketter.niva2 : etiketter.niva3);
   const uppg = (i: 1 | 2 | 3) => (i === 1 ? klassens.niva1 : i === 2 ? klassens.niva2 : klassens.niva3);
   const text = (nivaer: Array<1 | 2 | 3>) => nivaer.filter((i) => har(uppg(i))).map((i) => `${namn(i)} ${uppg(i).trim()}`).join(' · ');
   const alla: Array<1 | 2 | 3> = [1, 2, 3];
   if (har(egen)) { const extra = text(alla); return { arbete: egen.trim(), egen: true, extra: extra === '' ? null : extra }; }
+  // Del 313 · Ordinarie nivå: klassens alla uppgifter. Högre nivå: uppgifterna över E-nivå, med E-nivån som grund vid behov
+  if (niva === 'ordinarie') return { arbete: text(alla), egen: false, extra: null };
+  if (niva === 'hogre') {
+    const hogre = text(alla.filter((i) => !karta.E.includes(i)));
+    if (hogre === '') return { arbete: text(alla), egen: false, extra: null };
+    const grund = text(karta.E);
+    return { arbete: hogre, egen: false, extra: grund === '' ? null : grund };
+  }
   const e = text(karta.E);
   const extra = text(alla.filter((i) => !karta.E.includes(i)));
   return { arbete: e, egen: false, extra: extra === '' ? null : extra };
@@ -265,7 +309,7 @@ export function kopieraGruppLektioner(s: Struktur, kallAmneId: string, malAmneId
     let n = 0;
     for (const gl of (s.gruppLektioner ?? []).filter((x) => x.gruppId === kg.id && x.amneId === kallAmneId && kallNycklar.has(x.nyckel) && malNycklar.has(x.nyckel))) {
       if (hamtaGruppLektion(ut, mg.id, malAmneId, gl.nyckel) !== null) continue;
-      ut = sattGruppLektion(ut, { gruppId: mg.id, amneId: malAmneId, nyckel: gl.nyckel, ...(gl.bam !== undefined ? { bam: gl.bam } : {}), ...(gl.arbete !== undefined ? { arbete: gl.arbete } : {}) });
+      ut = sattGruppLektion(ut, { gruppId: mg.id, amneId: malAmneId, nyckel: gl.nyckel, ...(gl.bam !== undefined ? { bam: gl.bam } : {}), ...(gl.arbete !== undefined ? { arbete: gl.arbete } : {}), ...(gl.material !== undefined ? { material: gl.material } : {}), ...(gl.film !== undefined ? { film: gl.film } : {}) });
       n += 1;
     }
     if (n > 0) { antal += n; grupper.push(mg.namn); }
@@ -288,6 +332,10 @@ export interface GruppPlanLektion {
   bamKalla: 'egen' | 'gruppmall' | 'klassen';
   /** Klassens tider när gruppens BAM är en annan än klassens (annars null). */
   klassensTider: string[] | null;
+  /** Del 313 · Material att förbereda, filmen i stället för genomgången, och en notis (individuella planeringar). */
+  material?: string | null;
+  film?: string | null;
+  notis?: string | null;
 }
 
 export interface GruppPlanering {
@@ -320,10 +368,12 @@ export function gruppensPlanering(s: Struktur, gruppId: string, amneId: string, 
     const nyckel = r.nyckel ?? `i:${i}`;
     const klassens = lektionensBam(s, amne.namn, r.datum, r.lektion.typ, lp?.bam, { bokId: bok.id, kapitel: r.kapitel, avsnitt: r.lektion.avsnitt });
     const gb = gruppensBam(s, g, amne, { datum: r.datum, nyckel, typ: r.lektion.typ }, klassens);
-    const arb = gruppensArbete(hamtaGruppLektion(s, g.id, amneId, nyckel)?.arbete, effektivaNivaer(r.lektion, lp), bok.nivaer);
+    const gl = hamtaGruppLektion(s, g.id, amneId, nyckel);
+    const arb = gruppensArbete(gl?.arbete, effektivaNivaer(r.lektion, lp), bok.nivaer, gruppensNiva(g));
     lektioner.push({
+      material: gl?.material ?? null, film: gb.film,
       datum: r.datum, start: r.start, slut: r.slutTid, namn: `${lektionsNamn(r.lektion, lp).replace(/^🧪\s*/u, '')}${r.lektion.del > 1 ? ` · del ${r.lektion.del}` : ''}`,
-      arbete: arb.arbete, egen: arb.egen, extra: arb.extra, tider: tider(r, gb.delar), bamKalla: gb.kalla,
+      arbete: arb.arbete, egen: arb.egen, extra: arb.extra, tider: r.start === null || r.slutTid === null ? [] : gruppensTidslinje(r.lektion, r.start, r.slutTid, gb).map((x) => `${x.start}–${x.slut} ${x.namn}`), bamKalla: gb.kalla,
       klassensTider: gb.kalla === 'klassen' ? null : tider(r, klassens.delar),
     });
   });
@@ -342,8 +392,11 @@ export function gruppPlaneringText(p: GruppPlanering): string {
   r.push('', 'LEKTIONER');
   for (const l of p.lektioner) {
     r.push(`${l.datum ?? '—'}${l.start !== null ? ` ${l.start}–${l.slut}` : ''} · ${l.namn}`);
+    if (har(l.notis)) r.push(`  ${l.notis}`);
+    if (har(l.film)) r.push(`  Film i stället för genomgång: ${l.film}`);
     if (l.arbete !== '') r.push(`  Arbete: ${l.arbete}`);
     if (l.extra !== null) r.push(`  Extra: ${l.extra}`);
+    if (har(l.material)) r.push(`  Material: ${l.material}`);
     if (l.tider.length > 0) r.push(`  Tider: ${l.tider.join(' · ')}`);
   }
   return r.join('\n');

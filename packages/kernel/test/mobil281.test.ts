@@ -72,7 +72,8 @@ describe('Del 281 · dagens pass', () => {
     const g = sparaGrupp(s, { klassId: 'b', namn: 'Grupp 1', elevIds: ['e2', 'e4'] }); s = g.s;
     // Del 284: gruppens elever står med — Omar har samma initialer i startstödet och i gruppen
     expect(mobilDag(s, 'la', ONS)[0].grupper).toEqual([{ namn: 'Grupp 1', antal: 2, arbete: 'ETT 1–12', extra: 'TVÅ 13–24 · TRE 25–30', tider: null,
-      elever: [{ elevId: 'e2', namn: 'Omar Ali', initialer: 'OA' }, { elevId: 'e4', namn: 'Ted Testsson', initialer: 'TT' }] }]);
+      elever: [{ elevId: 'e2', namn: 'Omar Ali', initialer: 'OA' }, { elevId: 'e4', namn: 'Ted Testsson', initialer: 'TT' }],
+      niva: 'stod', material: null, film: null, egetPaLektionen: false, egetArbete: false }]);          // Del 313
     const nyckel = amnesPlanFor(s, 'maB', ONS, false)!.a[1].nyckel!;
     s = sattGruppLektion(s, { gruppId: g.id, amneId: 'maB', nyckel, arbete: 'Uppgift 1–6 med stödmall' });
     s = sattGruppBam(s, g.id, { amneId: 'maB', typ: 'teori', mallId: bamMallarFor(s, 'matematik').find((m) => m.namn === 'Matematik – räknelektion')!.id, fran: '2026-12-01' });
