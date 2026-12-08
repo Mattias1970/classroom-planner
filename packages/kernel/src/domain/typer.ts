@@ -575,6 +575,11 @@ export interface Struktur {
   planeringsGrupper?: PlaneringsGrupp[];
   /** Del 315 · Klasser där läraren har tagit bort (eller stängt av) stödgruppen med Riskzon — den skapas inte igen automatiskt. */
   riskzonGruppAv?: string[];
+  /**
+   * Del 316 · Lärarens val av startuppgift per lektion ('ämnesId|radnyckel' → 'Kap 2 - Start Lektion 4' eller 'ingen').
+   * Utan val gäller planeringens lektionsnummer inom kapitlet.
+   */
+  startuppgiftVal?: Record<string, string>;
   gruppLektioner?: GruppLektion[];
   /** Del 313 · Enskilda elevers egna planer per lektion. */
   elevLektioner?: ElevLektion[];

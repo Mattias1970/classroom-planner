@@ -330,8 +330,8 @@ export async function sparaFilTillGitHub(cfg: GitHubConfig, sokvag: string, inne
   if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 120)}`);
 }
 
-/** Del 203 · Laddar upp en binär fil (xlsx, pdf …) till datarepot. */
-export async function sparaBinarFilTillGitHub(cfg: GitHubConfig, sokvag: string, bytes: ArrayBuffer): Promise<void> {
+/** Del 203 · Laddar upp en binär fil (xlsx, pdf …) till datarepot. Del 316: `meddelande` = commitens text (annars ”Resultatfil: …”). */
+export async function sparaBinarFilTillGitHub(cfg: GitHubConfig, sokvag: string, bytes: ArrayBuffer, meddelande?: string): Promise<void> {
   if (!konfigKomplett(cfg)) throw new Error('GitHub-konfigurationen är ofullständig.');
   const url = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${sokvag.split('/').map(encodeURIComponent).join('/')}`;
   const info = await fetch(`${url}?ref=${encodeURIComponent(cfg.branch)}`, { headers: headers(cfg) });
@@ -339,7 +339,7 @@ export async function sparaBinarFilTillGitHub(cfg: GitHubConfig, sokvag: string,
   const u8 = new Uint8Array(bytes);
   let bin = '';
   for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-  const body = { message: `Resultatfil: ${sokvag} (${new Date().toISOString()})`, content: btoa(bin), branch: cfg.branch, ...(sha !== null ? { sha } : {}) };
+  const body = { message: `${meddelande ?? 'Resultatfil'}: ${sokvag} (${new Date().toISOString()})`, content: btoa(bin), branch: cfg.branch, ...(sha !== null ? { sha } : {}) };
   const r = await fetch(url, { method: 'PUT', headers: headers(cfg), body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 120)}`);
 }

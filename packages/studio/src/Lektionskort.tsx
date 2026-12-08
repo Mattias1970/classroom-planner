@@ -13,11 +13,13 @@ import {
   GRUPP_NIVA_FARG, GRUPP_NIVA_NAMN, SIDOBLOCK, SIDOBLOCK_FALT, SIDOBLOCK_NAMN,
   arMatematik, arbetsNivaer, bamAvvikelse, begreppForLektion, bokHarNivaer, delkapitelUrAvsnitt, effektivaNivaer, foreslagnaRum,
   hamtaLektionsplan, kortetsFilmer, laggTillMoment, lektionensBam, lektionensFilmTitlar, lektionensGrupper, lektionensLaxa, lektionensMal,
-  lektionensMoment, lektionsNamn, momentAttLaggaTill, momentTyp, sattLektionsplan, sattMomentText, sidoblocken, standardBamDelar, startuppgiftNamn,
+  lektionensMoment, lektionensStartuppgift, lektionsNamn, momentAttLaggaTill, momentTyp, sattLektionsplan, sattMomentText, sidoblocken, standardBamDelar, startuppgiftNamn,
+  startuppgiftensFiler, START_NIVAER, START_NIVA_NAMN, type StartNiva,
   studioStodForPass, taBortMoment, tavelrubrik, tillMin, MINSTA_ARBETE,
   type BamDel, type Bok, type KortMoment, type LektionsPlan, type MomentTyp, type PlaneradLektion, type SidoBlock, type Struktur,
 } from '@planner/kernel';
 import { lasStruktur } from './store.js';
+import { oppnaStartuppgift, useStartuppgiftsFiler } from './materialarkiv.js';
 
 type Kor = (fn: () => Struktur, m: string) => void;
 
@@ -27,7 +29,7 @@ export const MOMENT_FARG: Record<MomentTyp, string> = {
   avslutning: '#5B6B80', laboration: '#A16207', magma: '#7E22CE', instruktion: '#5B6B80', prov: '#B91C1C', annat: '#475569',
 };
 const NIVA_TEXT = ['introduktion', 'E-nivå', 'C/A-nivå'] as const;
-const STARTFARGER: ReadonlyArray<{ namn: string; farg: string }> = [{ namn: 'Grön', farg: '#15803D' }, { namn: 'Blå', farg: '#1D4ED8' }, { namn: 'Röd', farg: '#B91C1C' }];
+const STARTFARGER: Record<StartNiva, string> = { gron: '#15803D', bla: '#1D4ED8', rod: '#B91C1C' };
 const har = (v: string | undefined | null): v is string => typeof v === 'string' && v.trim() !== '' && v.trim() !== '—';
 const rader = (t: string) => t.split('\n').map((x) => x.replace(/^\s*[-•*–·]\s*/u, '').trim()).filter((x) => x !== '');
 
@@ -112,6 +114,11 @@ export function Lektionskort(props: {
   const studio = s !== undefined && amneId !== undefined && rad.datum !== null && rad.start !== null ? studioStodForPass(s, amneId, rad.datum, rad.start, grupp) : [];
   const nyaMoment = momentAttLaggaTill(moment, matte);
 
+  // Del 316 · Startuppgiftens filer i datarepot: lärarens val på lektionssidan går före lektionsnumret
+  const material = useStartuppgiftsFiler();
+  const [suFel, setSuFel] = useState<string | null>(null);
+  const suVal = s !== undefined && amneId !== undefined && lektionsIndex !== undefined && grupp !== 'B' ? lektionensStartuppgift(s, amneId, lektionsIndex) : null;
+
   // Block som läraren öppnat utan innehåll, och block som visar sina fält
   const [oppna, setOppna] = useState<SidoBlock[]>([]);
   const [andrar, setAndrar] = useState<string[]>([]);
@@ -152,11 +159,26 @@ export function Lektionskort(props: {
 
   const innehall = (m: KortMoment): ReactNode => {
     switch (m.typ) {
-      case 'startuppgift':
+      case 'startuppgift': {
+        const dokument = suVal?.kalla === 'larare' && suVal.namn !== null ? suVal.namn
+          : suVal?.kalla === 'ingen' ? null
+            : lektionIKapitel !== undefined && lektionIKapitel > 0 ? startuppgiftNamn(rad.kapitel, lektionIKapitel) : null;
+        // Del 316 · Versionerna öppnas ur datarepot (pdf i en ny flik, Word laddas ner); utan fil står bara färgen
+        const filer = dokument !== null ? startuppgiftensFiler(dokument, bok.id, material.filer) : null;
+        const gemensam = filer?.gemensamma.find((f) => !f.facit) ?? null;
         return (<>
-          <p>{m.text ?? (lektionIKapitel !== undefined && lektionIKapitel > 0 ? startuppgiftNamn(rad.kapitel, lektionIKapitel) : 'Startuppgift')}{matte ? ' · miniräknarfri' : ''}</p>
-          {matte && <div className="lk-piller">{STARTFARGER.map((f) => <span key={f.namn} className="lk-pille"><span className="lk-prick-liten" style={{ background: f.farg }} />{f.namn}</span>)}</div>}
+          <p>{m.text ?? dokument ?? 'Startuppgift'}{matte ? ' · miniräknarfri' : ''}</p>
+          {(matte || filer?.finns === true) && <div className="lk-piller">{START_NIVAER.map((n) => {
+            const fil = filer?.uppgift[n] ?? gemensam;
+            const prick = <span className="lk-prick-liten" style={{ background: STARTFARGER[n] }} />;
+            return fil === null
+              ? <span key={n} className="lk-pille" title={dokument !== null ? `${dokument} - ${START_NIVA_NAMN[n].toLowerCase()} finns inte i datarepot ännu` : undefined}>{prick}{START_NIVA_NAMN[n]}</span>
+              : <button key={n} type="button" className="lk-pille lk-pille-fil" aria-label={`Öppna startuppgiften ${START_NIVA_NAMN[n]}`} title={`${fil.typ === 'pdf' ? 'Öppna' : 'Ladda ner'} ${fil.filnamn} ur datarepot`}
+                onClick={() => { setSuFel(null); oppnaStartuppgift(fil, 'oppna').catch((e: unknown) => setSuFel(`✗ ${fil.filnamn}: ${e instanceof Error ? e.message : String(e)}`)); }}>{prick}{START_NIVA_NAMN[n]} {fil.typ === 'pdf' ? '📄' : '⬇'}</button>;
+          })}</div>}
+          {suFel !== null && <p className="status warn small" role="alert">{suFel}</p>}
         </>);
+      }
       case 'laxforhor':
         if (l.typ === 'laboration') return <p className="muted">Inget läxförhör på laborationer.</p>;
         return (<>

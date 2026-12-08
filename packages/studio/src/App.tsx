@@ -75,6 +75,7 @@ import { DiagnosVerktyg } from './DiagnosVerktyg.js';
 import { VikarieKnapp } from './VikariePlanering.js';
 import { BamMeny } from './BamMeny.js';
 import { ElevgruppMeny } from './ElevgruppMeny.js';
+import { StartuppgiftPaLektion } from './Startuppgift.js';
 import { korMedKort } from './kortfolj.js';
 import { GrupperPaLektion, PlaneringsGrupper } from './PlaneringsGrupper.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
@@ -2331,6 +2332,9 @@ function DetaljFlik({ s, amneId, plan, bok, amnesNamn, kor, idx, setIdx, meddela
         <div className="ls-dolj-rad no-print">{dolj('provlapp')}</div>
         <ProvlappPanel key={`${amneId}-${i}`} s={s} amneId={amneId} lektionsIndex={i} farg={kapFarg} notis={lp?.provlappNotis ?? ''} sattNotis={(v) => satt('provlappNotis', v)} omfang={lp?.provlappOmfang ?? ''} sattOmfang={(v) => satt('provlappOmfang', v)} meddela={meddela} />
       </>)}
+
+      {/* ── STARTUPPGIFT (Del 316) — versionerna i datarepot, att öppna, ladda ner och skriva ut ── */}
+      <StartuppgiftPaLektion key={`su-${amneId}-${i}`} s={s} amneId={amneId} index={i} idag={nuSvensk().datum} kor={kor} meddela={(m) => meddela?.(m)} />
 
       {/* ── TAVLAN ── */}
       {syns('tavlan') && <section className="ls-sektion ls-tavlan">
