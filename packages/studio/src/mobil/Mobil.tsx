@@ -19,6 +19,7 @@ import { vibrera } from './vibration.js';
 import { spelaLjud } from './ljud.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
 import { StartuppgiftLarm, UtskriftKort } from './Utskrift.js';
+import { DiffVy, useLektionsVarv } from './Grupper.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
 import { KunskapsKort } from './Kunskap.js';
@@ -210,6 +211,18 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
 }) {
   const support = useMemo(() => mobilSupport(pass), [pass]);
   const svep = useRef<{ x: number; y: number; t: number } | null>(null);
+  // Del 318 · Tavlan eller grupperna. Varje lektion öppnas på tavlan (Larmvy får lektionens nyckel som key)
+  const [vy, setVy] = useState<'tavla' | 'grupper'>('tavla');
+  const vyNu = useRef(vy);
+  vyNu.current = vy;
+  const varv = useLektionsVarv((r) => {
+    svep.current = null;
+    const ny = r === 'medsols' ? 'grupper' : 'tavla';
+    if (vyNu.current === ny) return;
+    vyNu.current = ny;
+    vibrera([25]);
+    setVy(ny);
+  });
   const svepStart = (e: React.PointerEvent) => {
     // Svep som börjar på något man håller fingret på (trendkurvan, initialerna) är inte ett byte
     svep.current = onByt === undefined || (e.target as HTMLElement).closest('.mb-tavla-trend, .mb-initial') !== null ? null : { x: e.clientX, y: e.clientY, t: Date.now() };
@@ -227,13 +240,22 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
   const besked = `${test ? 'Testlarm · ' : forhand ? `Förhandsvisning${annanDag !== null ? ` · ${annanDag}` : ''} · ` : ''}${typ === 'start' ? `${forbokstav ? 'b' : 'B'}örjar om ${kvar(pass.start)} min` : `${forbokstav ? 's' : 'S'}lutar om ${kvar(pass.slut)} min`}`;
   return (
     <div className={`mb-larm mb-larm-${typ}`} role="dialog" aria-modal="true" aria-label={typ === 'slut' ? 'Lektionen slutar snart' : 'Lektionen börjar snart'}
-      onPointerDown={svepStart} onPointerUp={svepSlut} onPointerCancel={() => { svep.current = null; }}>
+      {...varv.hanterare}
+      onPointerDown={(e) => { svepStart(e); varv.hanterare.onPointerDown?.(e); }}
+      onPointerUp={(e) => { varv.hanterare.onPointerUp?.(e); if (varv.harVarvat()) { svep.current = null; return; } svepSlut(e); }}
+      onPointerCancel={() => { svep.current = null; }}>
       <header>
         <span className="mb-larm-besked"><Ikon.klocka storlek={18} /> {besked}</span>
         <h1>{pass.klassNamn} {pass.amnesNamn}</h1>
         <p>{typ === 'slut' ? `Slutar ${pass.slut}` : `${pass.start}–${pass.slut}`} · {pass.lektion}{pass.typ !== 'Lektion' ? ` · ${pass.typ.toLowerCase()}` : ''}{pass.marke !== null ? ` · ${pass.marke}` : ''}</p>
       </header>
+      {/* Del 318 · Tavlan eller de differentierade grupperna — också med ett varv medsols (grupperna) eller motsols (tavlan) */}
+      <div className="mb-segment mb-larm-vyval" role="radiogroup" aria-label="Visa i lektionen" title="Rita ett varv medsols med fingret för grupperna, motsols för tavlan">
+        <button type="button" role="radio" aria-checked={vy === 'tavla'} onClick={() => setVy('tavla')}>Tavlan</button>
+        <button type="button" role="radio" aria-checked={vy === 'grupper'} onClick={() => setVy('grupper')}>Grupperna ↻</button>
+      </div>
       <div className="mb-larm-innehall">
+        {vy === 'grupper' ? <DiffVy pass={pass} visaNamn={inst.visaNamn} elev={(e) => <StartstodElev namn={e.namn} kort={e.initialer} />} /> : <>
         {typ === 'slut'
           ? <Tavla pass={pass} rubrik="Kvar på tavlan" fran={nu} trend={trend} />
           : inst.visaTavla && <Tavla pass={pass} rubrik="Skriv på tavlan" trend={trend} />}
@@ -324,6 +346,7 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
             {inst.start && <small>Larm {minuterFore(nasta.start, inst.minStart)}</small>}
           </section>
         )}
+        </>}
         <div className="mb-knapprad">
           {onSlut !== undefined && <button type="button" className="mb-knapp sek" title="Visa det som visas när lektionen snart slutar" onClick={onSlut}>Visa slutlarmet</button>}
           {onByt !== undefined && <>

@@ -52,6 +52,15 @@ många ex av varje version: grön till stödgruppen och Riskzon, blå till klass
 meddelandet för att se alla rader. Ett tryck öppnar Översikt med kortet **Skriv ut före lektionerna**, där filerna
 öppnas på GitHub. Klockslaget ändras, eller påminnelsen stängs av, under **Larm i mobilen → Påminn om utskrifter**.
 
+## Grupperna i lektionen (Del 318)
+
+När en lektion är öppen (larmet har gått, eller ett pass är öppnat från schemat) visar **ett varv medsols med fingret**
+de differentierade grupperna: först det gemensamma ur klassens planering (lektionen, målen, genomgången, materialet,
+tavlans tider), sedan Grön 🟢 (stöd), klassen 🔵 och Röd 🔴 (högre nivå) med arbete, material, antal elever och startuppgiftens version.
+**Ett varv motsols** går tillbaka till tavlan. Samma byte finns som knapparna Tavlan / Grupperna under rubriken, och
+telefonen vibrerar kort vid bytet. Varvet kan ritas var som helst i lektionen, utom på initialerna (där håller man
+fingret för att se namnet). Det här ligger i webbappen — appen behöver inte byggas om för det.
+
 ## Bra att veta
 
 - Under **Larm i mobilen** i Översikt står det om telefonen saknar någon rättighet som larmen behöver.

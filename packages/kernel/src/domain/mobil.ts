@@ -168,6 +168,8 @@ export interface MobilPass {
   anpassningar: Array<{ elevId: string; namn: string; initialer: string; texter: string[] }>;
   /** Del 317 · Startuppgiften att skriva ut och dela ut — null när lektionen inte har någon. */
   startuppgift: MobilStartuppgift | null;
+  /** Del 318 · Antalet elever som har passet (för klassens del när grupperna visas). Saknas på pass utan ämne. */
+  antalElever?: number;
   /** Passet har ingen planering. */
   oplanerad: boolean;
 }
@@ -316,7 +318,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   }
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), tavelText, genomgang, exempel, mal, begrepp: innehall.begrepp, arbete,
-    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, material: har(lp?.material) ? lp.material.trim() : null, grupper, individer, startstod, studio, anpassningar, startuppgift, oplanerad: false,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, material: har(lp?.material) ? lp.material.trim() : null, grupper, individer, startstod, studio, anpassningar, startuppgift, antalElever: passElever.size, oplanerad: false,
   };
 }
 

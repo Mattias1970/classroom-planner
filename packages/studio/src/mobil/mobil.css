@@ -544,3 +544,15 @@
 .mb-niva.bla { color: #0D47A1; background: #E3F2FD; }
 .mb-niva.rod { color: #B71C1C; background: #FFEBEE; }
 .mb-tid { min-height: 44px; font-size: 16px; border-radius: 10px; border: 1px solid rgba(11, 42, 91, .25); padding: 0 8px; }
+
+/* Del 318 · Grupperna i lektionen: ett varv medsols med fingret (eller knappen Grupperna), motsols tillbaka till tavlan */
+.mb-larm-vyval { display: flex; width: calc(100% - 32px); max-width: 488px; margin: 12px auto 0; }
+.mb-larm-vyval button { flex: 1; }
+.mb-diff { display: flex; flex-direction: column; gap: 12px; }
+.mb-diff-gemensamt { border-left: 6px solid var(--mb-marin); }
+.mb-diff-niva { border-left: 6px solid #1565C0; }
+.mb-diff-niva.gron { border-left-color: #2E7D32; }
+.mb-diff-niva.rod { border-left-color: #C62828; }
+.mb-diff-niva h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mb-diff-niva h2 small { font-size: 13px; font-weight: 400; color: var(--mb-mut); }
+.mb-diff-tider { display: block; font-size: 12px; color: var(--mb-mut); }
