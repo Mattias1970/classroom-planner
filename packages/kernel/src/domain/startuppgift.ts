@@ -114,11 +114,15 @@ export interface LektionensStartuppgift {
   nyckel: string;
 }
 
-/** Startuppgiften på en lektion i planeringen (index i grupp A:s följd). null när raden inte finns eller ämnet saknar bok. */
-export function lektionensStartuppgift(s: Struktur, amneId: string, index: number, idag?: string): LektionensStartuppgift | null {
+/**
+ * Startuppgiften på en lektion i planeringen (index i grupp A:s följd — eller B:s, för halvklassens grupp B).
+ * null när raden inte finns eller ämnet saknar bok.
+ */
+export function lektionensStartuppgift(s: Struktur, amneId: string, index: number, idag?: string, grupp?: 'A' | 'B'): LektionensStartuppgift | null {
   const amne = s.amnen.find((a) => a.id === amneId);
   const bok = s.bocker.find((b) => b.id === amne?.bokId);
-  const plan = amnesPlanFor(s, amneId, idag, false)?.a;
+  const ap = amnesPlanFor(s, amneId, idag, false);
+  const plan = grupp === 'B' ? ap?.b : ap?.a;
   const r = plan?.[index];
   if (amne === undefined || bok === undefined || plan === undefined || r === undefined) return null;
   const nr = lektionsnummerIKapitel(plan, index) ?? 1;

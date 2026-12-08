@@ -35,9 +35,13 @@ function bygg(): Struktur {
 }
 const ONS = '2026-12-02';
 
+/** Del 317: lektionslarmen prövas här utan morgonens påminnelse om utskrifter (den prövas i del317). */
+const UTAN_UTSKRIFT = { ...MOBIL_STANDARD, utskrift: false };
+
 describe('Del 290 · larmen som lämnas till telefonen', () => {
   it('i dag och sju dagar framåt: ett larm före start och ett före slut per pass, med rubrik utan elevnamn', () => {
-    const larm = mobilLarmSchema(bygg(), 'la', ONS, MOBIL_STANDARD);
+    expect(mobilLarmSchema(bygg(), 'la', ONS, MOBIL_STANDARD).filter((l) => l.typ === 'utskrift')).toHaveLength(2);   // Del 317
+    const larm = mobilLarmSchema(bygg(), 'la', ONS, UTAN_UTSKRIFT);
     expect(larm.map((l) => [l.datum, l.tid, l.typ, l.rubrik, l.text])).toEqual([
       [ONS, '08:20', 'start', '8B Matematik börjar 08:25', '3.1 Omkrets och area'],
       [ONS, '09:10', 'slut', '8B Matematik slutar 09:15', '3.1 Omkrets och area'],
@@ -46,13 +50,13 @@ describe('Del 290 · larmen som lämnas till telefonen', () => {
     ]);
     expect(new Set(larm.map((l) => l.nyckel)).size).toBe(4);                    // nycklarna är unika också över dagar
     expect(JSON.stringify(larm)).not.toContain('Omar');
-    expect(mobilLarmSchema(bygg(), 'la', ONS, { ...MOBIL_STANDARD, slut: false }).map((l) => l.typ)).toEqual(['start', 'start']);
-    expect(mobilLarmSchema(bygg(), 'la', ONS, { ...MOBIL_STANDARD, start: false, slut: false })).toEqual([]);
-    expect(mobilLarmSchema(bygg(), 'la', ONS, MOBIL_STANDARD, 0)).toHaveLength(2);
+    expect(mobilLarmSchema(bygg(), 'la', ONS, { ...UTAN_UTSKRIFT, slut: false }).map((l) => l.typ)).toEqual(['start', 'start']);
+    expect(mobilLarmSchema(bygg(), 'la', ONS, { ...UTAN_UTSKRIFT, start: false, slut: false })).toEqual([]);
+    expect(mobilLarmSchema(bygg(), 'la', ONS, UTAN_UTSKRIFT, 0)).toHaveLength(2);
   });
 
   it('listan till telefonen bär klockslaget i millisekunder (telefonens lokala tid) och om lampan ska blinka', () => {
-    const json = JSON.parse(larmTillAndroid(mobilLarmSchema(bygg(), 'la', ONS, MOBIL_STANDARD, 0), true)) as Array<Record<string, unknown>>;
+    const json = JSON.parse(larmTillAndroid(mobilLarmSchema(bygg(), 'la', ONS, UTAN_UTSKRIFT, 0), true)) as Array<Record<string, unknown>>;
     expect(json.map((x) => [x.typ, x.tid, x.rubrik, x.blink])).toEqual([
       ['start', new Date(`${ONS}T08:20:00`).getTime(), '8B Matematik börjar 08:25', true],
       ['slut', new Date(`${ONS}T09:10:00`).getTime(), '8B Matematik slutar 09:15', true],
@@ -89,11 +93,13 @@ describe('Del 290 · webbappen i Android-appen', () => {
   it('larmen för de närmaste dagarna ställs i telefonen, och ställs om när inställningarna ändras', async () => {
     visa('07:30');
     expect(stallda).toHaveLength(1);
-    expect((JSON.parse(stallda[0]) as Array<{ rubrik: string }>).map((x) => x.rubrik)).toEqual(['8B Matematik börjar 08:25', '8B Matematik slutar 09:15', '8B Matematik börjar 08:25', '8B Matematik slutar 09:15']);
+    // Del 317: påminnelserna om utskrifter ställs också — här gäller lektionslarmen
+    const lektionslarm = (j: string) => (JSON.parse(j) as Array<{ typ: string; rubrik: string }>).filter((x) => x.typ !== 'utskrift');
+    expect(lektionslarm(stallda[0]).map((x) => x.rubrik)).toEqual(['8B Matematik börjar 08:25', '8B Matematik slutar 09:15', '8B Matematik börjar 08:25', '8B Matematik slutar 09:15']);
     expect(q('[aria-label="Android-larm"]')!.textContent).toContain('De går också när telefonen är låst');
     await act(async () => { (q('button[aria-label="Larm före lektionens slut"]') as HTMLElement).click(); });
     expect(stallda).toHaveLength(2);
-    expect((JSON.parse(stallda[1]) as Array<{ typ: string }>).map((x) => x.typ)).toEqual(['start', 'start']);
+    expect(lektionslarm(stallda[1]).map((x) => x.typ)).toEqual(['start', 'start']);
   });
 
   it('när telefonens alarm har gått och appen öppnas visas lektionen — utan att webbappen vibrerar en gång till', async () => {

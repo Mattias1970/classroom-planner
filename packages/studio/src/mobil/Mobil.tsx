@@ -18,6 +18,7 @@ import { blinkaLampa } from './lampa.js';
 import { vibrera } from './vibration.js';
 import { spelaLjud } from './ljud.js';
 import { androidBro, androidSaknas, larmTillAndroid } from './android.js';
+import { StartuppgiftLarm, UtskriftKort } from './Utskrift.js';
 import { TrendHall, trendTypFor } from './Trend.js';
 import { KlusterBollar } from './Kluster.js';
 import { KunskapsKort } from './Kunskap.js';
@@ -266,6 +267,8 @@ function Larmvy({ pass, typ, nu, forhand, annanDag, inst, nasta, trend, onKlar, 
               : <p>{pass.anpassningar.length} {pass.anpassningar.length === 1 ? 'elev har' : 'elever har'} anpassningar · initialerna är dolda</p>}
           </section>
         )}
+        {/* Del 317 · startuppgiften: vilken version som delas ut till vilka (studion och anpassningarna står före, Del 294) */}
+        {typ !== 'slut' && pass.startuppgift !== null && <StartuppgiftLarm su={pass.startuppgift} visaNamn={inst.visaNamn} lektionstid={lektionstid} />}
         {typ !== 'slut' && pass.mal.length > 0 && (
           <section className="mb-kort" aria-label="Kunskapsmål">
             <h2>Kunskapsmål</h2>
@@ -364,6 +367,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
   const [inst, setInstRa] = useState<MobilInstallningar>(() => mobilInstallningar(lasInstallning<unknown>('cp.mobil.larm', null)));
   const setInst = (andring: Partial<MobilInstallningar>) => setInstRa((f) => { const ny = mobilInstallningar({ ...f, ...andring }); sparaInstallning('cp.mobil.larm', ny); return ny; });
   const [visning, setVisning] = useState<Visning | null>(null);
+  /** Del 317 · Morgonens påminnelse om utskrifter har öppnat appen: kortet Skriv ut fälls ut (ett nytt nummer per gång). */
+  const [utskriftOppna, setUtskriftOppna] = useState(0);
   /** Del 298 · Anonymt läge: då visas aldrig namn, inte ens efter fingeravtrycket. */
   const anonymt = useAnonymt();
   /** Del 290 · Bron till Android-appen — null i en vanlig webbläsare. */
@@ -484,6 +489,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
       let nyckel = '';
       try { nyckel = bro.hamtaLarm(); } catch { return; }
       if (nyckel === '') return;
+      // Del 317 · Morgonens påminnelse om utskrifter: Översikt med kortet Skriv ut utfällt
+      if (nyckel.endsWith('|utskrift')) { setVisning(null); setFlik('oversikt'); setUtskriftOppna((n) => n + 1); return; }
       const l = larmRef.current.find((x) => x.nyckel === nyckel);
       const p = l === undefined ? undefined : passRef.current.find((x) => x.nyckel === l.passNyckel);
       if (l === undefined || p === undefined) return;
@@ -723,6 +730,8 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
             <section className="mb-kort" aria-label="Nästa lektion"><h2>{pass.length === 0 ? 'Inga lektioner i dag' : 'Dagens lektioner är slut'}</h2><p className="mb-mut">{pass.length === 0 ? 'Schemat har inga pass den här dagen.' : `${pass.length} pass i dag.`}</p></section>
           )}
 
+          {/* Del 317 · det som ska skrivas ut före dagens och nästa lektionsdags lektioner */}
+          <UtskriftKort s={s} skolarId={skolarId} idag={nu.datum} tid={nu.tid} nastaDag={dagar.find((d) => d > nu.datum) ?? null} oppna={utskriftOppna} />
           {/* Del 313 · det som ska ordnas inför veckans lektioner */}
           <Forbered s={s} skolarId={skolarId} idag={nu.datum} visaNamn={inst.visaNamn} />
 
@@ -768,6 +777,9 @@ export function Mobil({ s, moln, msg, onDator, efterAnonymtByte, klocka, last }:
               )}
             <div className="mb-rad"><span>Före start</span><Minuter varde={inst.minStart} etikett="minuter före start" onByte={(v) => setInst({ minStart: v })} /><Brytare pa={inst.start} etikett="Larm före lektionens start" hjalp="Vibrera och visa lektionen före passets start" onByte={(v) => setInst({ start: v })} /></div>
             <div className="mb-rad"><span>Före slut</span><Minuter varde={inst.minSlut} etikett="minuter före slut" onByte={(v) => setInst({ minSlut: v })} /><Brytare pa={inst.slut} etikett="Larm före lektionens slut" hjalp="Vibrera och visa det som är kvar före passets slut" onByte={(v) => setInst({ slut: v })} /></div>
+            <div className="mb-rad"><span>Påminn om utskrifter</span>
+              <input type="time" className="mb-tid" aria-label="Klockslag för påminnelsen om utskrifter" title="När telefonen påminner om dagens utskrifter (startuppgifterna och gruppernas material) — senast en halvtimme före första lektionen" value={inst.utskriftTid} disabled={!inst.utskrift} onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) setInst({ utskriftTid: e.target.value }); }} />
+              <Brytare pa={inst.utskrift} etikett="Påminnelse om utskrifter" hjalp={bro !== null ? 'Telefonen påminner på morgonen de dagar som har lektioner med startuppgift eller material att förbereda — med vad som ska skrivas ut och hur många ex' : 'Påminnelsen ställs som alarm i Android-appen. Här i webbläsaren står utskrifterna i kortet Skriv ut överst i Översikt'} onByte={(v) => setInst({ utskrift: v })} /></div>
             <div className="mb-rad mb-rad-val"><span>Vibration vid larm</span>
               <span className="mb-segment" role="radiogroup" aria-label="Vibration vid larm">
                 {MOBIL_VIBRATIONER.map((v) => (

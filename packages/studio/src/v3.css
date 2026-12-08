@@ -283,3 +283,4 @@ body[data-layout="v3"] .studio { max-width: none; padding: 0; }
 .v3-forbered-typ.typ-studio { background: #dff1ea; color: #14553d; }
 .v3-forbered-typ.typ-elev { background: #fde9cf; color: #6d4208; }
 .v3-forbered-typ.typ-anpassning { background: #dde9fb; color: #173f7a; }
+.v3-forbered-typ.typ-utskrift { background: #0b2a5b; color: #fff; }   /* Del 317 · utskriften måste göras före lektionen */

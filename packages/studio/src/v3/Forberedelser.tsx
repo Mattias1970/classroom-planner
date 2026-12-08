@@ -51,8 +51,9 @@ export function Forberedelser({ s, skolarId, klassIds, idag }: { s: Struktur; sk
                       {p.punkter.map((x) => (
                         <li key={x.nyckel} className={kryss.includes(x.nyckel) ? 'klar' : undefined}>
                           <label title="Kryssa när det är ordnat — krysset sparas i den här webbläsaren">
-                            <input type="checkbox" aria-label={`Ordnat: ${FORBERED_TYP_NAMN[x.typ]} ${forberedVem(x)} · ${p.start} ${p.amnesNamn}`} checked={kryss.includes(x.nyckel)} onChange={() => vaxla(x.nyckel)} />
-                            <span className={`v3-forbered-typ typ-${x.typ}`}>{FORBERED_TYP_NAMN[x.typ]}</span> <b>{forberedVem(x)}</b>{x.text !== '' ? ` · ${x.text}` : ''}
+                            <input type="checkbox" aria-label={`Ordnat: ${FORBERED_TYP_NAMN[x.typ]}${x.typ === 'utskrift' ? '' : ` ${forberedVem(x)}`} · ${p.start} ${p.amnesNamn}`} checked={kryss.includes(x.nyckel)} onChange={() => vaxla(x.nyckel)} />
+                            {/* Del 317 · utskriften gäller ingen elev — där står bara vad som ska skrivas ut */}
+                            <span className={`v3-forbered-typ typ-${x.typ}`}>{FORBERED_TYP_NAMN[x.typ]}</span> {x.typ === 'utskrift' ? x.text : <><b>{forberedVem(x)}</b>{x.text !== '' ? ` · ${x.text}` : ''}</>}
                           </label>
                         </li>
                       ))}

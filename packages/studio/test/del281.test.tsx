@@ -80,7 +80,8 @@ describe('Del 281 · Översikt', () => {
     // Alla reglage har hjälptext och är minst 44 punkter i stilmallen (klassen mb-brytare)
     const brytare = [...div.querySelectorAll('.mb-brytare')] as HTMLButtonElement[];
     expect(brytare.map((b) => `${b.getAttribute('aria-label')}: ${b.getAttribute('aria-checked')}`)).toEqual([
-      'Larm före lektionens start: true', 'Larm före lektionens slut: true', 'Visa tavlan vid larm: true', 'Visa initialer på startstöd: true',
+      // Del 317: påminnelsen om utskrifter står efter larmen före start och slut
+      'Larm före lektionens start: true', 'Larm före lektionens slut: true', 'Påminnelse om utskrifter: true', 'Visa tavlan vid larm: true', 'Visa initialer på startstöd: true',
       'Blinka med skärmen vid larm: false', 'Blinka med lampan vid larm: false', 'Skärmen tänd när appen är öppen: true',
     ]);
     expect(brytare.every((b) => b.title !== '')).toBe(true);

@@ -182,16 +182,18 @@ describe('Del 313 · veckans förberedelser måndag–fredag', () => {
     expect(dagar.map((d) => d.datum)).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']);
     const man = dagar[0].pass[0];
     expect(man).toMatchObject({ start: '10:50', amnesNamn: 'Matematik', klassId: 'b', klassNamn: '8B' });
-    expect(man.punkter.map((p) => p.typ)).toEqual(['grupp', 'studio', 'anpassning']);
-    expect(man.punkter[0]).toMatchObject({ grupp: 'Grupp 1', text: 'Film i stället för genomgång: Binogi: Area · Material: Stenciler' });
-    expect(man.punkter[0].elever.map((e) => e.namn)).toEqual(['Omar Ali', 'Ted Testsson']);
-    expect(man.punkter[1]).toMatchObject({ text: 'Studio 11:00–11:30' });
-    expect(man.punkter[1].elever.map((e) => e.elevId)).toEqual(['e3']);
-    expect(man.punkter[2]).toMatchObject({ text: 'Sitter längst fram' });
+    // Del 317: matematikens lektioner har en startuppgift att skriva ut — den står först (prövas i del317)
+    expect(man.punkter.map((p) => p.typ)).toEqual(['utskrift', 'grupp', 'studio', 'anpassning']);
+    const punkter = man.punkter.slice(1);
+    expect(punkter[0]).toMatchObject({ grupp: 'Grupp 1', text: 'Film i stället för genomgång: Binogi: Area · Material: Stenciler' });
+    expect(punkter[0].elever.map((e) => e.namn)).toEqual(['Omar Ali', 'Ted Testsson']);
+    expect(punkter[1]).toMatchObject({ text: 'Studio 11:00–11:30' });
+    expect(punkter[1].elever.map((e) => e.elevId)).toEqual(['e3']);
+    expect(punkter[2]).toMatchObject({ text: 'Sitter längst fram' });
     const ons = dagar[2].pass[0];
-    expect(ons.punkter.map((p) => p.typ)).toEqual(['elev', 'anpassning']);
-    expect(ons.punkter[0]).toMatchObject({ grupp: null, text: 'Material: Passare · Arbete: Fördjupning s. 90' });
-    expect(dagar.map(antalForberedelser)).toEqual([3, 0, 2, 0, 0]);
+    expect(ons.punkter.map((p) => p.typ)).toEqual(['utskrift', 'elev', 'anpassning']);
+    expect(ons.punkter[1]).toMatchObject({ grupp: null, text: 'Material: Passare · Arbete: Fördjupning s. 90' });
+    expect(dagar.map(antalForberedelser)).toEqual([4, 0, 3, 0, 0]);
     // Nycklarna är olika, så att punkterna kan kryssas var för sig
     const nycklar = dagar.flatMap((d) => d.pass.flatMap((p) => p.punkter.map((x) => x.nyckel)));
     expect(new Set(nycklar).size).toBe(nycklar.length);
@@ -200,7 +202,8 @@ describe('Del 313 · veckans förberedelser måndag–fredag', () => {
   it('en grupp utan något eget på lektionen ger ingen punkt', () => {
     const { s } = bygg();
     const [man] = mobilDag(s, 'la', '2026-11-30', IDAG);
-    expect(passetsForberedelser(man)).toEqual([]);
+    // Del 317: startuppgiften att skriva ut är ingen grupp-punkt
+    expect(passetsForberedelser(man).map((p) => p.typ)).toEqual(['utskrift']);
   });
 
   it('på lördag och söndag förbereds nästa vecka', () => {

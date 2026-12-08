@@ -47,7 +47,7 @@ describe('Del 297 · vibrationen', () => {
 
   it('telefonens larm får vibrationen med sig', () => {
     const json = JSON.parse(larmTillAndroid(mobilLarmSchema(bygg(), 'la', ONS, MOBIL_STANDARD, 0), false, 'kort')) as Array<Record<string, unknown>>;
-    expect(json.map((x) => x.vibration)).toEqual(['kort', 'kort']);
+    expect(json.map((x) => x.vibration)).toEqual(['kort', 'kort', 'kort']);   // Del 317: också morgonens påminnelse om utskrifter
   });
 });
 

@@ -221,20 +221,22 @@ describe('Del 313 · veckans förberedelser på datorns Översikt', () => {
   it('måndag–fredag med grupp, egen plan, studio och anpassning — och kryss som minns', async () => {
     act(() => rot!.render(<Forberedelser s={medAllt()} skolarId="la" klassIds={[]} idag={IDAG} />));
     expect(q('.v3-forbered .v3-kort-huvud').textContent).toContain('vecka 49');
-    expect(q('.v3-forbered .v3-kort-huvud').textContent).toContain('5 av 5 kvar att ordna');
+    // Del 317: matematikens två lektioner har också en startuppgift att skriva ut — 5 + 2 punkter
+    expect(q('.v3-forbered .v3-kort-huvud').textContent).toContain('7 av 7 kvar att ordna');
     const dagar = [...div.querySelectorAll('.v3-forbered-dag')];
     expect(dagar.map((d) => d.getAttribute('aria-label')!.split(' ')[0])).toEqual(['Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag']);
     expect(dagar[0].className).toContain('idag');
     const man = [...dagar[0].querySelectorAll('li')].map((li) => li.textContent!.trim());
-    expect(man).toEqual([
+    expect(man.slice(1)).toEqual([
       'Grupp Grupp 1 · Film i stället för genomgång: Genomgångsfilm · Material: Stenciler',
       'Studio Pia Provlund · Studio 11:00–11:30',
       'Anpassning Ted Testsson · Sitter längst fram',
     ]);
-    expect([...dagar[2].querySelectorAll('li')].map((li) => li.textContent!.trim())[0]).toBe('Egen plan Anna Berg · Material: Passare · Arbete: Fördjupning s. 90');
+    expect(man[0]).toMatch(/^Skriv ut Startuppgift Kap 3 - Start Lektion 1: /);
+    expect([...dagar[2].querySelectorAll('li')].map((li) => li.textContent!.trim())[1]).toBe('Egen plan Anna Berg · Material: Passare · Arbete: Fördjupning s. 90');
     expect(dagar[1].textContent).toContain('Inga lektioner.');
     await tryck(dagar[0].querySelector('input[type="checkbox"]'));
-    expect(q('.v3-forbered .v3-kort-huvud').textContent).toContain('4 av 5 kvar att ordna');
+    expect(q('.v3-forbered .v3-kort-huvud').textContent).toContain('6 av 7 kvar att ordna');
     expect(div.querySelector('.v3-forbered-dag li.klar')).not.toBeNull();
     expect(JSON.parse(localStorage.getItem('cp.forberett')!)).toHaveLength(1);
   });
@@ -259,7 +261,7 @@ describe('Del 313 · Förbered i mobilens Översikt', () => {
     act(() => rot!.render(<Forbered s={medAllt()} skolarId="la" idag={IDAG} visaNamn />));
     const vaxla = q('.mb-risk-vaxla');
     expect(vaxla.textContent).toContain('Förbered · vecka 49');
-    expect(vaxla.textContent).toContain('5 av 5 kvar');
+    expect(vaxla.textContent).toContain('7 av 7 kvar');                       // Del 317: två startuppgifter att skriva ut
     expect(div.querySelector('.mb-forbered-dag')).toBeNull();
     await tryck(vaxla);
     const text = q('.mb-forbered').textContent!;
@@ -270,7 +272,7 @@ describe('Del 313 · Förbered i mobilens Översikt', () => {
     expect([...div.querySelectorAll('.mb-forbered-dag')].map((d) => d.getAttribute('aria-label')!.split(' ')[0])).toEqual(['Måndag', 'Onsdag']);
     expect(div.querySelectorAll('.mb-forbered-ini i').length).toBeGreaterThan(0);
     await tryck(div.querySelector('.mb-forbered input[type="checkbox"]'));
-    expect(q('.mb-risk-vaxla').textContent).toContain('4 av 5 kvar');
+    expect(q('.mb-risk-vaxla').textContent).toContain('6 av 7 kvar');
     expect(JSON.parse(localStorage.getItem('cp.mobil.forberett')!)).toHaveLength(1);
   });
 
@@ -279,7 +281,8 @@ describe('Del 313 · Förbered i mobilens Översikt', () => {
     await tryck(q('.mb-risk-vaxla'));
     expect(div.querySelector('.mb-forbered-ini')).toBeNull();
     expect(q('.mb-forbered').textContent).toContain('1 elev');
-    act(() => rot!.render(<Forbered s={bygg()} skolarId="la" idag={IDAG} visaNamn />));
-    expect(div.querySelector('.mb-forbered')).toBeNull();
+    // Del 317: utan något eget att ordna står bara startuppgifterna att skriva ut kvar
+    act(() => rot!.render(<Forbered s={bygg()} skolarId="la" idag={IDAG} visaNamn />));   // listan är fortfarande utfälld
+    expect([...div.querySelectorAll('.mb-forbered-typ')].map((x) => x.textContent)).toEqual(['Skriv ut', 'Skriv ut']);
   });
 });

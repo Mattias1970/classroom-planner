@@ -6,11 +6,12 @@
  *
  * (Ring 1, I2: ren logik.)
  */
-import { mobilVecka, plusDagar, veckansMandag, type MobilPass } from './mobil.js';
+import { mobilDag, mobilVecka, plusDagar, veckansMandag, type MobilPass, type MobilStartuppgift } from './mobil.js';
 import type { Struktur } from './typer.js';
 
-export type ForberedTyp = 'lektion' | 'grupp' | 'elev' | 'studio' | 'anpassning';
-export const FORBERED_TYP_NAMN: Record<ForberedTyp, string> = { lektion: 'Lektionen', grupp: 'Grupp', elev: 'Egen plan', studio: 'Studio', anpassning: 'Anpassning' };
+/** Del 317 · 'utskrift' = startuppgiften som ska skrivas ut före lektionen. */
+export type ForberedTyp = 'utskrift' | 'lektion' | 'grupp' | 'elev' | 'studio' | 'anpassning';
+export const FORBERED_TYP_NAMN: Record<ForberedTyp, string> = { utskrift: 'Skriv ut', lektion: 'Lektionen', grupp: 'Grupp', elev: 'Egen plan', studio: 'Studio', anpassning: 'Anpassning' };
 
 export interface ForberedElev { elevId: string; namn: string; initialer: string }
 export interface ForberedPunkt {
@@ -36,6 +37,8 @@ export interface ForberedDag { datum: string; pass: ForberedPass[] }
 export function passetsForberedelser(p: MobilPass): ForberedPunkt[] {
   const ut: ForberedPunkt[] = [];
   const elev = (e: ForberedElev): ForberedElev => ({ elevId: e.elevId, namn: e.namn, initialer: e.initialer });
+  // Del 317 · Utskriften först: den måste göras före lektionen
+  if (p.startuppgift !== null) ut.push({ nyckel: `${p.nyckel}|utskrift|${p.startuppgift.namn}`, typ: 'utskrift', grupp: null, elever: [], text: `Startuppgift ${p.startuppgift.namn}: ${p.startuppgift.text}` });
   // Del 314 · Materialet på lektionskortet gäller hela klassen
   if (p.material !== null) ut.push({ nyckel: `${p.nyckel}|lektion`, typ: 'lektion', grupp: 'Klassen', elever: [], text: `Material: ${p.material}` });
   for (const g of p.grupper) {
@@ -71,3 +74,21 @@ export function veckansForberedelser(s: Struktur, skolarId: string, mandag: stri
 
 /** Antalet punkter att förbereda en dag. */
 export const antalForberedelser = (d: ForberedDag): number => d.pass.reduce((n, p) => n + p.punkter.length, 0);
+
+/** Del 317 · En lektion med något att skriva ut eller förbereda: startuppgiften, lektionens och gruppernas material. */
+export interface UtskriftPass {
+  passNyckel: string;
+  datum: string; start: string; slut: string;
+  klassNamn: string; amnesNamn: string; lektion: string;
+  startuppgift: MobilStartuppgift | null;
+  /** Material att förbereda på lektionen: lektionskortets (grupp 'Klassen', Del 314) och gruppernas. */
+  material: Array<{ grupp: string; text: string }>;
+}
+
+/** Del 317 · Dagens utskrifter, i tidsordning — tom lista när dagen inte har något att skriva ut. */
+export function dagensUtskrifter(s: Struktur, skolarId: string, datum: string, idag: string): UtskriftPass[] {
+  return mobilDag(s, skolarId, datum, idag)
+    .map((p) => ({ passNyckel: p.nyckel, datum: p.datum, start: p.start, slut: p.slut, klassNamn: p.klassNamn, amnesNamn: p.amnesNamn, lektion: p.lektion, startuppgift: p.startuppgift,
+      material: [...(p.material !== null ? [{ grupp: 'Klassen', text: p.material }] : []), ...p.grupper.filter((g) => g.material !== null).map((g) => ({ grupp: g.namn, text: g.material! }))] }))
+    .filter((p) => p.startuppgift !== null || p.material.length > 0);
+}

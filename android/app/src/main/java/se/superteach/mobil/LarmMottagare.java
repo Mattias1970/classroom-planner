@@ -54,6 +54,8 @@ public class LarmMottagare extends BroadcastReceiver {
                 .setSmallIcon(R.drawable.ikon_notis)
                 .setContentTitle(rubrik == null ? "Lektion" : rubrik)
                 .setContentText(text == null ? "" : text)
+                // Del 317 · Påminnelsen om utskrifter har en rad per lektion — hela texten syns när meddelandet fälls ut
+                .setStyle(new Notification.BigTextStyle().bigText(text == null ? "" : text))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)

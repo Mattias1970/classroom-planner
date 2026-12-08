@@ -529,3 +529,18 @@
 .mb-forbered-ini { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .mb-forbered-ini i { font-style: normal; font-weight: 700; font-size: 13px; border: 1px solid var(--mb-marin); border-radius: 999px; padding: 1px 8px; }
 .mb-grupp-film, .mb-grupp-material { font-weight: 600; }
+
+/* Del 317 · Utskrifter: kortet Skriv ut i Översikt och startuppgiften i lektionen */
+.mb-utskrift { background: #EEF4FB; border-color: #B9CDE8; color: var(--mb-marin); }
+.mb-utskrift-filer { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 4px; }
+.mb-utskrift-filer a { font-weight: 700; color: var(--mb-marin); min-height: 32px; display: inline-flex; align-items: center; }
+.mb-utskrift-saknas { font-size: 13px; color: #9B1C1C; }
+.mb-utskrift-material > span:first-child { font-size: 18px; line-height: 1.2; }
+.mb-forbered-typ.typ-utskrift { background: #dbe8f8; color: #0b2a5b; }
+.mb-startuppgift-lista { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mb-startuppgift-lista li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.mb-niva { font-weight: 700; border-radius: 999px; padding: 2px 10px; border: 1px solid currentColor; }
+.mb-niva.gron { color: #1B5E20; background: #E8F5E9; }
+.mb-niva.bla { color: #0D47A1; background: #E3F2FD; }
+.mb-niva.rod { color: #B71C1C; background: #FFEBEE; }
+.mb-tid { min-height: 44px; font-size: 16px; border-radius: 10px; border: 1px solid rgba(11, 42, 91, .25); padding: 0 8px; }

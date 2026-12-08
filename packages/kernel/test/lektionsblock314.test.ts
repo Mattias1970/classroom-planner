@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   GRUPP_NIVA_NAMN, amnesPlanFor, bokFromImport, hamtaLektionsplan, laggInBamForslag, laggTillAmne, laggTillElev, laggTillKlass, laggTillMoment, laggTillSkolar, laggTillTjanst,
-  lektionIKapitel, lektionensBam, lektionensGrupper, lektionensMal, lektionensMoment, mobilDag, momentAttLaggaTill, momentTyp, passetsForberedelser, registreraPlanering, resetIdRaknare,
+  dagensUtskrifter, lektionIKapitel, lektionensBam, lektionensGrupper, lektionensMal, lektionensMoment, mobilDag, momentAttLaggaTill, momentTyp, passetsForberedelser, utskriftLarm, registreraPlanering, resetIdRaknare,
   sattGruppLektion, sattGruppNiva, sattLektionsplan, sattMomentText, sidoblocken, sparaBok, sparaGrupp, startuppgiftNamn, taBortMoment, tomStruktur,
   type BamDel, type Struktur,
 } from '../src/index.js';
@@ -167,10 +167,15 @@ describe('Del 314 · grupperna som Grön, Blå och Röd, och materialet i förbe
   it('materialet på lektionskortet står i veckans förberedelser för hela klassen', () => {
     let { s } = bygg();
     const [man0] = mobilDag(s, 'la', '2026-11-30', IDAG);
-    expect(passetsForberedelser(man0)).toEqual([]);
+    // Del 317 · matematiklektionen har startuppgiften att skriva ut — den står först, före materialet
+    const utskrift = { nyckel: `${man0.nyckel}|utskrift|Kap 3 - Start Lektion 1`, typ: 'utskrift', grupp: null, elever: [], text: 'Startuppgift Kap 3 - Start Lektion 1: grön 2 · blå 2' };
+    expect(passetsForberedelser(man0)).toEqual([utskrift]);
     s = sattLektionsplan(s, { ...(hamtaLektionsplan(s, 'maB', 0) ?? { id: 'lp1', amneId: 'maB', lektionsIndex: 0 }), material: ' Passare och snören ' });
     const [man] = mobilDag(s, 'la', '2026-11-30', IDAG);
     expect(man.material).toBe('Passare och snören');
-    expect(passetsForberedelser(man)).toEqual([{ nyckel: `${man.nyckel}|lektion`, typ: 'lektion', grupp: 'Klassen', elever: [], text: 'Material: Passare och snören' }]);
+    expect(passetsForberedelser(man)).toEqual([utskrift, { nyckel: `${man.nyckel}|lektion`, typ: 'lektion', grupp: 'Klassen', elever: [], text: 'Material: Passare och snören' }]);
+    // Del 317 · utskriftslistan och morgonens påminnelse tar med lektionens material (påminnelsen utan materialets text)
+    expect(dagensUtskrifter(s, 'la', '2026-11-30', IDAG)[0].material).toEqual([{ grupp: 'Klassen', text: 'Passare och snören' }]);
+    expect(utskriftLarm([man], '2026-11-30', '07:30')!.text).toBe('10:50 8B Ma · Kap 3 - Start Lektion 1 (grön 2 · blå 2) · material till klassen');
   });
 });

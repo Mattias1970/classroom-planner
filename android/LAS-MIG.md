@@ -44,6 +44,14 @@ helst innan appen installeras första gången (kommandona står också i leveran
 
 Nyckeln finns aldrig i repot — bara som hemlighet hos GitHub och som fil hos dig.
 
+## Påminnelse om utskrifter (Del 317)
+
+De dagar som har lektioner med startuppgift (eller material till en grupp) ställer appen ett larm på morgonen —
+07:30 som standard, och senast en halvtimme före första lektionen. Meddelandet säger vad som ska skrivas ut och hur
+många ex av varje version: grön till stödgruppen och Riskzon, blå till klassen, röd till högre nivå. Fäll ut
+meddelandet för att se alla rader. Ett tryck öppnar Översikt med kortet **Skriv ut före lektionerna**, där filerna
+öppnas på GitHub. Klockslaget ändras, eller påminnelsen stängs av, under **Larm i mobilen → Påminn om utskrifter**.
+
 ## Bra att veta
 
 - Under **Larm i mobilen** i Översikt står det om telefonen saknar någon rättighet som larmen behöver.

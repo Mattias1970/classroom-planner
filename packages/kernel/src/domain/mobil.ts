@@ -17,6 +17,7 @@ import { hamtaElevLektion } from './individplan.js';
 import { amnetsGrupper, eleverIResultatgrupp, gruppensArbete, gruppensBam, gruppensElever, gruppensNiva, gruppensTidslinje, hamtaGruppLektion } from './planeringsgrupp.js';
 import { kravFor, type ResultatKalla } from './resultat.js';
 import { studioStodForPass } from './studiostod.js';
+import { START_NIVAER, lektionensStartuppgift, startuppgiftAntal, type StartNiva } from './startuppgift.js';
 import { amnesPlanFor, elevIKlassen, hamtaLektionsplan, kortetPassarRaden, lektionsNamn } from './struktur.js';
 import { quizText, tavelInnehall } from './tavelinnehall.js';
 import { lektionensFilmTitlar } from './vikarieplanering.js';
@@ -44,6 +45,10 @@ export interface MobilInstallningar {
   vibration: MobilVibration;
   /** Del 305 · Ljudsignalen när larmet går. */
   ljud: MobilLjud;
+  /** Del 317 · Påminnelse om utskrifterna (startuppgifterna) på morgonen de dagar som har lektioner med startuppgift. */
+  utskrift: boolean;
+  /** Del 317 · Klockslaget för påminnelsen, 'HH:MM' (standard 07:30). */
+  utskriftTid: string;
 }
 /**
  * Del 305 · Ljudsignalerna vid larm: korta, diskreta toner som appen gör själv (inga ljudfiler). Varje ton är
@@ -73,7 +78,7 @@ export const MOBIL_VIBRATION: Record<MobilVibration, { start: number[]; slut: nu
   normal: { start: [400, 200, 400], slut: [200, 120, 200, 120, 200] },
   lang: { start: [800, 300, 800, 300, 800], slut: [400, 200, 400, 200, 400, 200, 400] },
 };
-export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false, vibration: 'normal', ljud: 'pip' };
+export const MOBIL_STANDARD: MobilInstallningar = { start: true, minStart: 5, slut: true, minSlut: 5, visaTavla: true, visaNamn: true, vaken: true, blinkSkarm: false, blinkLampa: false, vibration: 'normal', ljud: 'pip', utskrift: true, utskriftTid: '07:30' };
 /** Del 282 · Ljusblinkningen: sex blinkningar, två i sekunden — under gränsen tre i sekunden för blinkande ljus (WCAG 2.3.1). */
 export const MOBIL_BLINK = { antal: 6, pa: 250, av: 250 } as const;
 export const MOBIL_MIN_MINUTER = 1;
@@ -85,7 +90,8 @@ export function mobilInstallningar(v: unknown): MobilInstallningar {
   const bool = (k: keyof MobilInstallningar) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : (MOBIL_STANDARD[k] as boolean));
   const min = (k: 'minStart' | 'minSlut') => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.max(MOBIL_MIN_MINUTER, Math.min(MOBIL_MAX_MINUTER, Math.round(o[k] as number))) : MOBIL_STANDARD[k]);
   return { start: bool('start'), minStart: min('minStart'), slut: bool('slut'), minSlut: min('minSlut'), visaTavla: bool('visaTavla'), visaNamn: bool('visaNamn'), vaken: bool('vaken'), blinkSkarm: bool('blinkSkarm'), blinkLampa: bool('blinkLampa'), vibration: MOBIL_VIBRATIONER.includes(o.vibration as MobilVibration) ? (o.vibration as MobilVibration) : MOBIL_STANDARD.vibration,
-    ljud: MOBIL_LJUDEN.includes(o.ljud as MobilLjud) ? (o.ljud as MobilLjud) : MOBIL_STANDARD.ljud };
+    ljud: MOBIL_LJUDEN.includes(o.ljud as MobilLjud) ? (o.ljud as MobilLjud) : MOBIL_STANDARD.ljud,
+    utskrift: bool('utskrift'), utskriftTid: typeof o.utskriftTid === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(o.utskriftTid) ? o.utskriftTid : MOBIL_STANDARD.utskriftTid };
 }
 
 // ── Dagens pass ──────────────────────────────────────────────────────────────────────────────────────────
@@ -160,8 +166,25 @@ export interface MobilPass {
    * en rad per elev med anpassningarnas texter.
    */
   anpassningar: Array<{ elevId: string; namn: string; initialer: string; texter: string[] }>;
+  /** Del 317 · Startuppgiften att skriva ut och dela ut — null när lektionen inte har någon. */
+  startuppgift: MobilStartuppgift | null;
   /** Passet har ingen planering. */
   oplanerad: boolean;
+}
+
+/**
+ * Del 317 · Lektionens startuppgift i mobilen: namnet, hur många ex av varje version som ska skrivas ut, och vilka
+ * elever som får den gröna (stödgruppen och Riskzon) och den röda (högre nivå) — alla andra får den blå.
+ */
+export interface MobilStartuppgift {
+  namn: string;
+  bokId: string;
+  kapitel: number;
+  lektion: number;
+  antal: Record<StartNiva, number>;
+  /** 'grön 3 · blå 20 · röd 4' — utan elevnamn, så den får stå på låsskärmen. */
+  text: string;
+  elever: { gron: Array<{ elevId: string; namn: string; initialer: string }>; rod: Array<{ elevId: string; namn: string; initialer: string }> };
 }
 
 const TYPNAMN: Record<string, string> = { regular: 'Teori', laboration: 'Laboration', exam: 'Prov', test: 'Diagnos' };
@@ -198,7 +221,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
     nyckel: `${h.datum}|${h.amneId ?? h.amnesNamn}|${h.start}|${h.grupp ?? ''}`, datum: h.datum, start: h.start, slut: h.slut,
     klassId: h.klassId, klassNamn: h.klassNamn, amneId: h.amneId ?? null, amnesNamn: h.amnesNamn,
     marke: h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null, lektion: h.amneId === undefined ? 'Stödtid' : 'Ingen planering', typ: 'Lektion',
-    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], begrepp: [], arbete: '', laxa: null, material: null, grupper: [], individer: [], startstod: [], studio: [], anpassningar: [], oplanerad: h.amneId !== undefined,
+    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], begrepp: [], arbete: '', laxa: null, material: null, grupper: [], individer: [], startstod: [], studio: [], anpassningar: [], startuppgift: null, oplanerad: h.amneId !== undefined,
   };
   const amne = s.amnen.find((a) => a.id === h.amneId);
   if (amne === undefined) return grund;
@@ -280,9 +303,20 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
     if (/film/i.test(x.namn)) return filmTitlar.length > 0 ? `Film: ${filmTitlar.join(' · ')}` : null;
     return null;
   });
+  // Del 317 · Startuppgiften: matematikens lektioner (och lektioner där läraren har valt en), med antal ex per version för eleverna som har passet
+  const su = lektionensStartuppgift(s, amne.id, h.lektionsIndex!, idag, h.grupp);
+  let startuppgift: MobilStartuppgift | null = null;
+  if (su !== null && su.namn !== null && (su.vantas || su.kalla === 'larare') && !/stöd/i.test(amne.namn)) {
+    const a = startuppgiftAntal(s, amne.id, h.datum, h.grupp);
+    if (START_NIVAER.some((n) => a.antal[n] > 0)) {
+      const namnPa = new Map(s.elever.map((e) => [e.id, e.namn]));
+      const lista = (ids: string[]) => medInitialer(ids.map((id) => ({ elevId: id, namn: namnPa.get(id) ?? '' })));
+      startuppgift = { namn: su.namn, bokId: su.bokId, kapitel: su.kapitel, lektion: su.lektion, antal: a.antal, text: a.text, elever: { gron: lista(a.elever.gron), rod: lista(a.elever.rod) } };
+    }
+  }
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), tavelText, genomgang, exempel, mal, begrepp: innehall.begrepp, arbete,
-    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, material: har(lp?.material) ? lp.material.trim() : null, grupper, individer, startstod, studio, anpassningar, oplanerad: false,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, material: har(lp?.material) ? lp.material.trim() : null, grupper, individer, startstod, studio, anpassningar, startuppgift, oplanerad: false,
   };
 }
 
@@ -432,7 +466,8 @@ export function mobilLarm(pass: readonly MobilPass[], inst: MobilInstallningar):
 /** Del 290 · Ett kommande larm med datum, rubrik och text — det Android-appen ställer som ett riktigt alarm i telefonen. */
 export interface MobilLarmPost {
   nyckel: string;
-  typ: 'start' | 'slut';
+  /** Del 317 · 'utskrift' = morgonens påminnelse om dagens utskrifter. */
+  typ: 'start' | 'slut' | 'utskrift';
   datum: string;
   /** Klockslaget då larmet går, 'HH:MM'. */
   tid: string;
@@ -452,6 +487,9 @@ export function mobilLarmSchema(s: Struktur, skolarId: string, idag: string, ins
   for (let i = 0; i <= dagar; i++) {
     const datum = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
     const pass = mobilDag(s, skolarId, datum, idag);
+    // Del 317 · Morgonens påminnelse om utskrifterna — först på dagen, före lektionslarmen
+    const utskrift = inst.utskrift ? utskriftLarm(pass, datum, inst.utskriftTid) : null;
+    if (utskrift !== null) ut.push(utskrift);
     for (const l of mobilLarm(pass, inst)) {
       const p = pass.find((x) => x.nyckel === l.passNyckel);
       if (p === undefined) continue;
@@ -462,7 +500,43 @@ export function mobilLarmSchema(s: Struktur, skolarId: string, idag: string, ins
       });
     }
   }
-  return ut;
+  // Del 317 · i tidsordning (påminnelsen om utskrifter kan ha ett annat klockslag än morgonen)
+  return ut.sort((a, b) => a.datum.localeCompare(b.datum) || a.tid.localeCompare(b.tid));
+}
+
+/** Del 317 · Nyckeln på en dags utskriftspåminnelse. */
+export const utskriftLarmNyckel = (datum: string): string => `${datum}|utskrift`;
+/** Del 317 · Påminnelsen går senast så här många minuter före dagens första lektion med utskrifter. */
+export const UTSKRIFT_FORE_MIN = 30;
+
+/**
+ * Del 317 · Dagens påminnelse om utskrifter: en rad per lektion med startuppgift och antal ex per version, och
+ * grupper som har material att förbereda (gruppens namn, aldrig materialets text eller elevernas namn — påminnelsen
+ * syns på låsskärmen). Klockslaget är inställningens, men senast `UTSKRIFT_FORE_MIN` minuter före första lektionen.
+ * null när dagen inte har något att skriva ut.
+ */
+export function utskriftLarm(pass: readonly MobilPass[], datum: string, tid: string): MobilLarmPost | null {
+  const rader: string[] = [];
+  let forsta: string | null = null;
+  for (const p of pass) {
+    // Lektionskortets material (Del 314) gäller klassen; gruppernas material står med gruppens namn
+    const material = [...(p.material !== null ? ['klassen'] : []), ...p.grupper.filter((g) => g.material !== null).map((g) => g.namn)];
+    if (p.startuppgift === null && material.length === 0) continue;
+    forsta ??= p.start;
+    const delar = [
+      p.startuppgift !== null ? `${p.startuppgift.namn} (${p.startuppgift.text})` : null,
+      material.length > 0 ? `material till ${material.join(', ')}` : null,
+    ].filter((x): x is string => x !== null);
+    rader.push(`${p.start} ${p.klassNamn} ${amnesForkortning(p.amnesNamn)} · ${delar.join(' · ')}`);
+  }
+  if (forsta === null) return null;
+  const senast = minuterFore(forsta, UTSKRIFT_FORE_MIN);
+  const antal = pass.filter((p) => p.startuppgift !== null).length;
+  return {
+    nyckel: utskriftLarmNyckel(datum), typ: 'utskrift', datum, tid: tid < senast ? tid : senast,
+    rubrik: antal > 0 ? `Skriv ut ${antal === 1 ? 'startuppgiften' : `${antal} startuppgifter`} före lektionerna` : 'Förbered material före lektionerna',
+    text: rader.join('\n'),
+  };
 }
 
 /**
