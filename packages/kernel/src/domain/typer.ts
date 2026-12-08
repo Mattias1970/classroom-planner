@@ -541,6 +541,11 @@ export interface PlaneringsGrupp {
   bamVal?: GruppBamVal[];
   /** Del 313 · Gruppens nivå: stöd (enklare uppgifter, E-nivå — förvalt), ordinarie (klassens uppgifter) eller högre nivå. */
   niva?: GruppNiva;
+  /**
+   * Del 315 · Eleverna i resultatgruppen Riskzon (Resultat → Trendkluster) är med automatiskt — i varje ämne de som
+   * är i Riskzon i just det ämnet. Räknas ur resultaten varje gång och sparas aldrig; `elevIds` är lärarens egna val.
+   */
+  automatisk?: 'riskzon';
 }
 /** Del 313 · Gruppens nivå. */
 export type GruppNiva = 'stod' | 'ordinarie' | 'hogre';
@@ -568,6 +573,8 @@ export interface Struktur {
   /** Del 285 · Stöd i studion: vilka elever som arbetar i studion vilken del av vilka pass. */
   studioStod?: import('./studiostod.js').StudioStod[];
   planeringsGrupper?: PlaneringsGrupp[];
+  /** Del 315 · Klasser där läraren har tagit bort (eller stängt av) stödgruppen med Riskzon — den skapas inte igen automatiskt. */
+  riskzonGruppAv?: string[];
   gruppLektioner?: GruppLektion[];
   /** Del 313 · Enskilda elevers egna planer per lektion. */
   elevLektioner?: ElevLektion[];

@@ -11,7 +11,7 @@
  *
  * (Ring 1, I2: ren logik.)
  */
-import { amnesPlanFor, elevernaIKlassen, hamtaLektionsplan, lektionsNamn, nyttId } from './struktur.js';
+import { amnesPlanFor, elevernaIKlassen, hamtaLektionsplan, lektionsNamn, nyttId, sorteraKlasser } from './struktur.js';
 import { KLUSTER_NAMN, trendKluster, type Kluster } from './dashboard.js';
 import { BAM_TYPNAMN_FLERA, bamGruppFor, bamTypFor, lektionensBam, mallensTyp, type LektionensBam } from './bammall.js';
 import { effektivaNivaer, tavelTidslinje } from './lektionskort.js';
@@ -40,29 +40,113 @@ export function ledigtGruppnamn(s: Struktur, klassId: string): string {
   for (let i = 1; ; i += 1) if (!namn.has(`grupp ${i}`)) return `Grupp ${i}`;
 }
 
-/** Sparar en grupp (ny eller ändrad): namn och vilka elever som är med i alla ämnen. */
-export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn: string; elevIds: string[] }): { s: Struktur; id: string } {
+/**
+ * Sparar en grupp (ny eller ändrad): namn och vilka elever som är med i alla ämnen.
+ * Del 315 · `niva` och `automatisk` sätts när de skickas med (`automatisk: null` stänger av det automatiska urvalet).
+ * En grupp som tar med Riskzon automatiskt får sparas utan egna elever — den fylls ur resultaten.
+ */
+export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn: string; elevIds: string[]; niva?: GruppNiva; automatisk?: 'riskzon' | null }): { s: Struktur; id: string } {
   const namn = g.namn.trim();
   if (namn === '') throw new Error('Ge gruppen ett namn.');
   if (!s.klasser.some((k) => k.id === g.klassId)) throw new Error('Klassen finns inte.');
   const iKlassen = new Set(s.elever.filter((e) => e.klassId === g.klassId).map((e) => e.id));
   const elevIds = unika(g.elevIds).filter((id) => iKlassen.has(id));
-  if (elevIds.length === 0) throw new Error('Välj minst en elev till gruppen.');
-  if (klassensGrupper(s, g.klassId).some((x) => x.id !== g.id && x.namn.toLowerCase() === namn.toLowerCase())) throw new Error(`Klassen har redan en grupp som heter ”${namn}”.`);
   const alla = s.planeringsGrupper ?? [];
   const gammal = g.id === undefined ? undefined : alla.find((x) => x.id === g.id);
   if (g.id !== undefined && gammal === undefined) throw new Error('Gruppen finns inte.');
+  const automatisk = g.automatisk === undefined ? gammal?.automatisk : g.automatisk ?? undefined;
+  if (elevIds.length === 0 && automatisk === undefined) throw new Error('Välj minst en elev till gruppen.');
+  if (klassensGrupper(s, g.klassId).some((x) => x.id !== g.id && x.namn.toLowerCase() === namn.toLowerCase())) throw new Error(`Klassen har redan en grupp som heter ”${namn}”.`);
+  const tillagg = (x: PlaneringsGrupp): PlaneringsGrupp => {
+    const ny: PlaneringsGrupp = { ...x, ...(g.niva !== undefined ? { niva: g.niva } : {}), ...(automatisk !== undefined ? { automatisk } : {}) };
+    if (ny.niva === 'stod') delete ny.niva;
+    if (automatisk === undefined) delete ny.automatisk;
+    return ny;
+  };
   if (gammal !== undefined) {
     // En elev som nu är med i alla ämnen behöver inte stå som tillagd i ett enskilt ämne
     const perAmne = Object.fromEntries(Object.entries(gammal.perAmne ?? {})
-      .map(([amneId, v]) => [amneId, { med: (v.med ?? []).filter((id) => !elevIds.includes(id)), utan: (v.utan ?? []).filter((id) => elevIds.includes(id)) }] as const)
+      // Del 315 · ett undantag för en elev som gruppen tar med automatiskt står kvar — läraren har valt bort eleven i ämnet
+      .map(([amneId, v]) => [amneId, { med: (v.med ?? []).filter((id) => !elevIds.includes(id)), utan: (v.utan ?? []).filter((id) => elevIds.includes(id) || (automatisk !== undefined && iKlassen.has(id))) }] as const)
       .filter(([, v]) => v.med.length + v.utan.length > 0));
-    const ny: PlaneringsGrupp = { ...gammal, namn, elevIds, ...(Object.keys(perAmne).length > 0 ? { perAmne } : {}) };
+    const ny: PlaneringsGrupp = tillagg({ ...gammal, namn, elevIds, ...(Object.keys(perAmne).length > 0 ? { perAmne } : {}) });
     if (Object.keys(perAmne).length === 0) delete ny.perAmne;
-    return { s: { ...s, planeringsGrupper: alla.map((x) => (x.id === gammal.id ? ny : x)) }, id: gammal.id };
+    return { s: riskzonVal({ ...s, planeringsGrupper: alla.map((x) => (x.id === gammal.id ? ny : x)) }, g.klassId, gammal.automatisk, automatisk), id: gammal.id };
   }
   const id = nyttId('grupp');
-  return { s: { ...s, planeringsGrupper: [...alla, { id, klassId: g.klassId, namn, elevIds }] }, id };
+  return { s: riskzonVal({ ...s, planeringsGrupper: [...alla, tillagg({ id, klassId: g.klassId, namn, elevIds })] }, g.klassId, undefined, automatisk), id };
+}
+
+/**
+ * Del 315 · Läraren stänger av det automatiska urvalet (eller tar bort gruppen): då skapas ingen ny stödgrupp med
+ * Riskzon i klassen av sig själv. Slås urvalet på igen får appen skapa den igen.
+ */
+function riskzonVal(s: Struktur, klassId: string, fore: 'riskzon' | undefined, efter: 'riskzon' | undefined): Struktur {
+  const av = s.riskzonGruppAv ?? [];
+  if (fore === 'riskzon' && efter === undefined && riskzonGrupp(s, klassId) === null && !av.includes(klassId)) return { ...s, riskzonGruppAv: [...av, klassId] };
+  if (efter === 'riskzon' && av.includes(klassId)) {
+    const kvar = av.filter((k) => k !== klassId);
+    const ny: Struktur = { ...s, riskzonGruppAv: kvar };
+    if (kvar.length === 0) delete ny.riskzonGruppAv;
+    return ny;
+  }
+  return s;
+}
+
+/** Del 315 · Namnet en ny stödgrupp med Riskzon får: 'Stödgruppen', annars 'Stödgruppen 2' … */
+export const STODGRUPP_NAMN = 'Stödgruppen';
+
+/** Del 315 · Klassens grupp som tar med Riskzon automatiskt, eller null. */
+export function riskzonGrupp(s: Struktur, klassId: string): PlaneringsGrupp | null {
+  return klassensGrupper(s, klassId).find((g) => g.automatisk === 'riskzon') ?? null;
+}
+
+/**
+ * Del 315 · Skapar klassens stödgrupp som automatiskt tar med eleverna i Riskzon (nivå stöd). Finns en sådan grupp
+ * redan lämnas den tillbaka orörd (`ny: false`) — en klass behöver bara en.
+ */
+export function skapaRiskzonGrupp(s: Struktur, klassId: string): { s: Struktur; id: string; ny: boolean } {
+  const finns = riskzonGrupp(s, klassId);
+  if (finns !== null) return { s, id: finns.id, ny: false };
+  const tagna = new Set(klassensGrupper(s, klassId).map((g) => g.namn.toLowerCase()));
+  let namn = STODGRUPP_NAMN;
+  for (let i = 2; tagna.has(namn.toLowerCase()); i += 1) namn = `${STODGRUPP_NAMN} ${i}`;
+  const r = sparaGrupp(s, { klassId, namn, elevIds: [], niva: 'stod', automatisk: 'riskzon' });
+  return { ...r, ny: true };
+}
+
+export interface AutoRiskzon {
+  s: Struktur;
+  /** Klasserna som fick en stödgrupp med Riskzon nu. */
+  skapade: Array<{ klassId: string; gruppId: string }>;
+  /**
+   * Klasser som redan har en egen grupp på stödnivå: ingen ny grupp skapas (då kunde eleverna stå i två grupper) —
+   * läraren föreslås låta den gruppen ta med Riskzon automatiskt.
+   */
+  forslag: Array<{ klassId: string; gruppId: string }>;
+}
+
+/**
+ * Del 315 · Lägger in Riskzon-eleverna automatiskt: varje klass med elever och ämnen får en stödgrupp som tar med
+ * eleverna i Riskzon — utom klasser som redan har en sådan, där läraren har tagit bort den (`riskzonGruppAv`), och
+ * klasser som redan har en egen grupp på stödnivå (de blir förslag). `klassIds` begränsar till vissa klasser.
+ * Idempotent: körs den igen händer ingenting.
+ */
+export function autoRiskzonGrupper(s: Struktur, klassIds?: readonly string[]): AutoRiskzon {
+  let ut = s;
+  const skapade: AutoRiskzon['skapade'] = [];
+  const forslag: AutoRiskzon['forslag'] = [];
+  for (const k of sorteraKlasser(s.klasser)) {
+    if (klassIds !== undefined && !klassIds.includes(k.id)) continue;
+    if (riskzonGrupp(ut, k.id) !== null || (ut.riskzonGruppAv ?? []).includes(k.id)) continue;
+    if (!ut.elever.some((e) => e.klassId === k.id) || !ut.amnen.some((a) => a.klassId === k.id)) continue;
+    const stod = klassensGrupper(ut, k.id).find((g) => gruppensNiva(g) === 'stod');
+    if (stod !== undefined) { forslag.push({ klassId: k.id, gruppId: stod.id }); continue; }
+    const r = skapaRiskzonGrupp(ut, k.id);
+    ut = r.s;
+    skapade.push({ klassId: k.id, gruppId: r.id });
+  }
+  return { s: ut, skapade, forslag };
 }
 
 /**
@@ -73,6 +157,12 @@ export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn:
 export const GRUPP_NIVAER: GruppNiva[] = ['stod', 'ordinarie', 'hogre'];
 export const GRUPP_NIVA_NAMN: Record<GruppNiva, string> = { stod: 'Grön', ordinarie: 'Blå', hogre: 'Röd' };
 export const gruppensNiva = (g: Pick<PlaneringsGrupp, 'niva'>): GruppNiva => g.niva ?? 'stod';
+/**
+ * Del 315 · Nivåns färg som namn — samma som startuppgifternas versioner: grön = stöd (riskgruppen), blå =
+ * ordinarie (klassen), röd = högre nivå. (Färgen som CSS-värde är `GRUPP_NIVA_FARG` i lektionsblock.ts, Del 314.)
+ */
+export const GRUPP_NIVA_FARGNAMN: Record<GruppNiva, 'gron' | 'bla' | 'rod'> = { stod: 'gron', ordinarie: 'bla', hogre: 'rod' };
+export const GRUPP_NIVA_PRICK: Record<GruppNiva, string> = { stod: '🟢', ordinarie: '🔵', hogre: '🔴' };
 
 /** Del 313 · Väljer gruppens nivå: styr vilka av klassens uppgifter som är gruppens arbete när läraren inte har skrivit något eget. */
 export function sattGruppNiva(s: Struktur, gruppId: string, niva: GruppNiva): Struktur {
@@ -82,9 +172,11 @@ export function sattGruppNiva(s: Struktur, gruppId: string, niva: GruppNiva): St
   return { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).map((x) => (x.id === g.id ? ny : x)) };
 }
 
-/** Tar bort gruppen och dess egna delar och arbete på lektionerna. */
+/** Tar bort gruppen och dess egna delar och arbete på lektionerna. Del 315: en borttagen stödgrupp med Riskzon skapas inte igen av sig själv. */
 export function taBortGrupp(s: Struktur, id: string): Struktur {
-  return { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).filter((g) => g.id !== id), gruppLektioner: (s.gruppLektioner ?? []).filter((x) => x.gruppId !== id) };
+  const g = (s.planeringsGrupper ?? []).find((x) => x.id === id);
+  const ut: Struktur = { ...s, planeringsGrupper: (s.planeringsGrupper ?? []).filter((x) => x.id !== id), gruppLektioner: (s.gruppLektioner ?? []).filter((x) => x.gruppId !== id) };
+  return g === undefined ? ut : riskzonVal(ut, g.klassId, g.automatisk, undefined);
 }
 
 const hitta = (s: Struktur, id: string): PlaneringsGrupp => {
@@ -93,7 +185,10 @@ const hitta = (s: Struktur, id: string): PlaneringsGrupp => {
   return g;
 };
 
-/** Elev-id:n i gruppen — i alla ämnen, eller i ett visst ämne (med ämnets tillägg och undantag). */
+/**
+ * Elev-id:n som läraren har valt till gruppen — i alla ämnen, eller i ett visst ämne (med ämnets tillägg och
+ * undantag). Del 315: eleverna som en automatisk grupp tar med ur Riskzon ingår inte här — se `gruppensElevIdsI`.
+ */
 export function gruppensElevIds(g: PlaneringsGrupp, amneId?: string): string[] {
   if (amneId === undefined) return g.elevIds;
   const v = g.perAmne?.[amneId];
@@ -101,9 +196,31 @@ export function gruppensElevIds(g: PlaneringsGrupp, amneId?: string): string[] {
   return unika([...g.elevIds.filter((id) => !utan.has(id)), ...(v?.med ?? [])]);
 }
 
-/** Gruppens elever (de som går i klassen nu), i namnordning — i alla ämnen eller i ett visst ämne. */
+/**
+ * Del 315 · Eleverna som gruppen tar med automatiskt: i ett ämne de som är i Riskzon i ämnet, i alla ämnen de som är
+ * i Riskzon i något av klassens ämnen. Räknas ur resultaten varje gång — ingenting om urvalet sparas.
+ */
+export function automatiskaElevIds(s: Struktur, g: PlaneringsGrupp, amneId?: string): string[] {
+  if (g.automatisk !== 'riskzon') return [];
+  if (amneId !== undefined) return eleverIResultatgrupp(s, g.klassId, 'riskzon', amneId);
+  return unika(s.amnen.filter((a) => a.klassId === g.klassId).flatMap((a) => eleverIResultatgrupp(s, g.klassId, 'riskzon', a.id)));
+}
+
+/**
+ * Del 315 · Hela gruppen: lärarens val (`gruppensElevIds`) och — i en automatisk grupp — eleverna i Riskzon, utom de
+ * som läraren har tagit bort i just det ämnet.
+ */
+export function gruppensElevIdsI(s: Struktur, g: PlaneringsGrupp, amneId?: string): string[] {
+  const valda = gruppensElevIds(g, amneId);
+  const auto = automatiskaElevIds(s, g, amneId);
+  if (auto.length === 0) return valda;
+  const utan = new Set(amneId === undefined ? [] : g.perAmne?.[amneId]?.utan ?? []);
+  return unika([...valda, ...auto.filter((id) => !utan.has(id))]);
+}
+
+/** Gruppens elever (de som går i klassen nu), i namnordning — i alla ämnen eller i ett visst ämne. Del 315: med Riskzon i en automatisk grupp. */
 export function gruppensElever(s: Struktur, g: PlaneringsGrupp, amneId?: string): Elev[] {
-  const ids = new Set(gruppensElevIds(g, amneId));
+  const ids = new Set(gruppensElevIdsI(s, g, amneId));
   return elevernaIKlassen(s, g.klassId).filter((e) => ids.has(e.id)).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'));
 }
 
@@ -114,7 +231,8 @@ export function sattGruppElevIAmne(s: Struktur, gruppId: string, amneId: string,
   if (amne === undefined || amne.klassId !== g.klassId) throw new Error('Ämnet hör inte till gruppens klass.');
   if (!s.elever.some((e) => e.id === elevId && e.klassId === g.klassId)) throw new Error('Eleven går inte i klassen.');
   const v = g.perAmne?.[amneId] ?? {};
-  const iGrunden = g.elevIds.includes(elevId);
+  // Del 315 · En elev som gruppen tar med automatiskt (Riskzon i ämnet) räknas som en av gruppens: att ta bort hen är ett undantag i ämnet
+  const iGrunden = g.elevIds.includes(elevId) || automatiskaElevIds(s, g, amneId).includes(elevId);
   const ny = {
     med: iGrunden ? (v.med ?? []).filter((id) => id !== elevId) : med ? unika([...(v.med ?? []), elevId]) : (v.med ?? []).filter((id) => id !== elevId),
     utan: iGrunden ? (med ? (v.utan ?? []).filter((id) => id !== elevId) : unika([...(v.utan ?? []), elevId])) : (v.utan ?? []).filter((id) => id !== elevId),
@@ -129,7 +247,7 @@ export function sattGruppElevIAmne(s: Struktur, gruppId: string, amneId: string,
 /** Grupperna eleven är med i — i alla ämnen eller i ett visst ämne. */
 export function elevensGrupper(s: Struktur, elevId: string, amneId?: string): PlaneringsGrupp[] {
   const e = s.elever.find((x) => x.id === elevId);
-  return e === undefined ? [] : klassensGrupper(s, e.klassId).filter((g) => gruppensElevIds(g, amneId).includes(elevId));
+  return e === undefined ? [] : klassensGrupper(s, e.klassId).filter((g) => gruppensElevIdsI(s, g, amneId).includes(elevId));
 }
 
 // ── Resultatgrupper (Resultat → Trendkluster) ─────────────────────────────────────────────────────────────
@@ -141,9 +259,24 @@ export function resultatgrupper(s: Struktur, klassId: string, amneId?: string): 
   return ut;
 }
 
+/**
+ * Del 315 · Resultatgrupperna per klass och ämne, räknade en gång per struktur: automatiska grupper frågar efter
+ * Riskzon för varje pass och varje vy, och Trendkluster är en tung uträkning. Strukturen ändras aldrig på plats.
+ */
+const resultatgruppCache = new WeakMap<Struktur, Map<string, Map<Kluster, readonly string[]>>>();
+
 /** Klassens elever i en resultatgrupp — för att välja en planeringsgrupp ur t.ex. Riskzon. */
 export function eleverIResultatgrupp(s: Struktur, klassId: string, kluster: Kluster, amneId?: string): string[] {
-  return (trendKluster(s, { klassId, ...(amneId !== undefined ? { amneId } : {}) }).find((g) => g.kluster === kluster)?.elever ?? []).map((e) => e.id);
+  let perStruktur = resultatgruppCache.get(s);
+  if (perStruktur === undefined) { perStruktur = new Map(); resultatgruppCache.set(s, perStruktur); }
+  const nyckel = `${klassId}|${amneId ?? ''}`;
+  let grupper = perStruktur.get(nyckel);
+  if (grupper === undefined) {
+    grupper = new Map(trendKluster(s, { klassId, ...(amneId !== undefined ? { amneId } : {}) }).map((g) => [g.kluster, g.elever.map((e) => e.id)] as const));
+    perStruktur.set(nyckel, grupper);
+  }
+  // En kopia: anroparna får lägga till och sortera utan att röra det som sparats
+  return [...(grupper.get(kluster) ?? [])];
 }
 
 export interface GruppResultat {

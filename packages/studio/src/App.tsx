@@ -74,6 +74,7 @@ import { BamMallar } from './BamMallar.js';
 import { DiagnosVerktyg } from './DiagnosVerktyg.js';
 import { VikarieKnapp } from './VikariePlanering.js';
 import { BamMeny } from './BamMeny.js';
+import { ElevgruppMeny } from './ElevgruppMeny.js';
 import { korMedKort } from './kortfolj.js';
 import { GrupperPaLektion, PlaneringsGrupper } from './PlaneringsGrupper.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
@@ -376,6 +377,13 @@ export function App() {
             <div className="v3-sida-innehall">
               <Kort rubrik="⏱ BAM" under="lektionens avsnitt och tider — välj mall per ämne och lektionstyp, och vikariens egen mall" hoger={<VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} />}>
                 <BamMeny s={s} skolarId={filter.skolarId} amneId={filter.amneId} kor={kor} />
+              </Kort>
+            </div>
+          )}
+          {vy.typ === 'grupper' && (
+            <div className="v3-sida-innehall">
+              <Kort rubrik="👥 Elevgrupper" under="grupper som utgår från klassens gemensamma planering — stödgruppen tar med Riskzon automatiskt">
+                <ElevgruppMeny s={s} skolarId={filter.skolarId} klassId={filter.klassId} amneId={filter.amneId} kor={kor} meddela={setMsg} />
               </Kort>
             </div>
           )}

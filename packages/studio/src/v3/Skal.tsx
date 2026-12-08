@@ -19,7 +19,7 @@ import { Ikon, amnesIkon } from './ikoner.js';
 
 export type V3Vy =
   | { typ: 'oversikt' } | { typ: 'planering' } | { typ: 'amne'; amneNamn: string }
-  | { typ: 'classroom' } | { typ: 'resultat' } | { typ: 'elever' } | { typ: 'foraldrakontakt' } | { typ: 'kalender' } | { typ: 'datarepo' } | { typ: 'bam' };
+  | { typ: 'classroom' } | { typ: 'resultat' } | { typ: 'elever' } | { typ: 'foraldrakontakt' } | { typ: 'kalender' } | { typ: 'datarepo' } | { typ: 'bam' } | { typ: 'grupper' };
 
 export function vyNyckel(v: V3Vy): string { return v.typ === 'amne' ? `amne:${v.amneNamn}` : v.typ; }
 
@@ -81,6 +81,7 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
               : vy.typ === 'resultat' ? ['klass', 'amne', 'period', 'sok']
                 : vy.typ === 'elever' ? ['klass', 'amne', 'period', 'sok']
                   : vy.typ === 'foraldrakontakt' ? ['klass', 'amne', 'period', 'sok']
+                    : vy.typ === 'grupper' ? ['skolar']
                     : []);
 
   const Nav = ({ v, ikon: I, text }: { v: V3Vy; ikon: (p: { storlek?: number }) => React.JSX.Element; text: string }) => (
@@ -98,6 +99,7 @@ export function Skal({ s, vy, setVy, filter, setFilter, notiser, larareNamn, ver
           <Nav v={{ typ: 'planering' }} ikon={Ikon.kalender} text="Planering" />
           {amnesNamn.map((namn) => <Nav key={namn} v={{ typ: 'amne', amneNamn: namn }} ikon={amnesIkon(namn)} text={namn} />)}
           <Nav v={{ typ: 'bam' }} ikon={Ikon.tid} text="BAM" />
+          <Nav v={{ typ: 'grupper' }} ikon={Ikon.elever} text="Elevgrupper" />
           <Nav v={{ typ: 'classroom' }} ikon={Ikon.klassrum} text="Classroom" />
           <Nav v={{ typ: 'resultat' }} ikon={Ikon.staplar} text="Resultat" />
           <Nav v={{ typ: 'elever' }} ikon={Ikon.elever} text="Elever" />

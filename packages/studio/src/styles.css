@@ -1684,6 +1684,13 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .bam-meny-tabell td, .bam-meny-tabell th { vertical-align: middle; }
 .bam-meny-tabell tr.vald td { background: #eef4fb; }
 .bam-meny-tabell .btn { white-space: nowrap; min-width: 110px; }
+/* Del 315 · Elevgrupper: stödgruppen med Riskzon automatiskt */
+.grupp-auto-marke { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; margin-left: 6px; white-space: nowrap; background: #e3f4e6; color: #1b5e20; border: 1px solid #a5d6a7; }
+.grupp-auto { display: inline-flex; align-items: center; gap: 4px; }
+.grupp-auto-lista { margin: 4px 0; padding: 6px 10px; border-left: 3px solid #66bb6a; background: #f3faf4; }
+.elevgrupp-tabell td, .elevgrupp-tabell th { vertical-align: top; }
+.elevgrupp-tabell tr.vald td { background: #eef4fb; }
+.elevgrupp-tabell .btn { white-space: nowrap; min-width: 64px; }
 .bam-meny-rubrik { margin: 18px 0 6px; font-size: 17px; border-bottom: 2px solid #1f4e79; padding-bottom: 4px; }
 
 /* Del 276 · BAM och film per pass i vikarieplaneringen */
