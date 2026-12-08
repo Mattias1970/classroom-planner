@@ -65,9 +65,13 @@ export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn:
   return { s: { ...s, planeringsGrupper: [...alla, { id, klassId: g.klassId, namn, elevIds }] }, id };
 }
 
-/** Del 313 · Gruppens nivåer i ord. Stöd är förvalt — så har grupperna fungerat sedan Del 273. */
+/**
+ * Del 313 · Gruppens nivåer. Stöd är förvalt — så har grupperna fungerat sedan Del 273.
+ * Del 314 · Nivåerna heter som färgerna i startuppgifterna: Grön (enklare uppgifter, E-nivå), Blå (klassens
+ * uppgifter) och Röd (högre nivå).
+ */
 export const GRUPP_NIVAER: GruppNiva[] = ['stod', 'ordinarie', 'hogre'];
-export const GRUPP_NIVA_NAMN: Record<GruppNiva, string> = { stod: 'Stöd – enklare uppgifter', ordinarie: 'Ordinarie nivå', hogre: 'Högre nivå' };
+export const GRUPP_NIVA_NAMN: Record<GruppNiva, string> = { stod: 'Grön', ordinarie: 'Blå', hogre: 'Röd' };
 export const gruppensNiva = (g: Pick<PlaneringsGrupp, 'niva'>): GruppNiva => g.niva ?? 'stod';
 
 /** Del 313 · Väljer gruppens nivå: styr vilka av klassens uppgifter som är gruppens arbete när läraren inte har skrivit något eget. */

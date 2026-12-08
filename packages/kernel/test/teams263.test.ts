@@ -14,7 +14,11 @@ describe('Del 263 · inlämningar i Teams', () => {
     const app = readFileSync(new URL('../../studio/src/App.tsx', import.meta.url), 'utf8');
     expect(app.match(/Inlämning via Teams/g)).toHaveLength(2);
     expect(app).toContain('inlämnade via Teams innan nästa lektion');
-    expect(app.match(/laddas upp i Teams/g)).toHaveLength(2);
+    // Del 314 · lektionskortet ligger i en egen fil
+    const kort = readFileSync(new URL('../../studio/src/Lektionskort.tsx', import.meta.url), 'utf8');
+    expect(app.match(/laddas upp i Teams/g)).toHaveLength(1);
+    expect(kort.match(/laddas upp i Teams/g)).toHaveLength(1);
     expect(app).not.toContain('Google Classroom');
+    expect(kort).not.toContain('Classroom');
   });
 });

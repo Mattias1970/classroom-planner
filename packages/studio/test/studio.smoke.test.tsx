@@ -1258,8 +1258,8 @@ describe('Inga dubblettämnen, redigerbar NO-ordning, GitHub-panel', () => {
   });
 })
 
-describe('Detaljerad NO-planering i lektionskortet', () => {
-  it('begreppsrum föreslås, fälten sparas och flipp-layouten förhandsvisas', async () => {
+describe('Del 314 · lektionskortet i block (NO)', () => {
+  it('tomma block syns inte men kan öppnas; begreppsrum föreslås, fälten sparas när man lämnar dem och flipp-layouten förhandsvisas', async () => {
     const host = render();
     skapaSkolar(host, '2026/2027', '2026-08-17', '2027-06-11');
     await importeraBok(host, BIOJSON);
@@ -1281,31 +1281,54 @@ describe('Detaljerad NO-planering i lektionskortet', () => {
     // Öppna lektion 2 (4.2 Fotosyntes) i Grupp A-planeringen
     const rad = [...host.querySelectorAll('table.plan tbody tr')].find((r) => r.textContent?.includes('4.2 Fotosyntes'))!;
     act(() => { (rad as HTMLElement).click(); });
-    act(() => { knapp(host, '▼ Detaljerad planering (NO)').click(); });
-    const panel = host.querySelector('.no-planering')!;
-    // Begreppsrum-förslag: läxförhör aggregerat Biologi412, exit Biologi42
-    expect(panel.textContent).toContain('Biologi412');
-    expect(panel.textContent).toContain('Biologi42');
-    // Läxan är förifylld med delkapitlets begrepp
-    expect((panel.querySelector('textarea[aria-label="Läxa (begrepp)"]') as HTMLTextAreaElement).placeholder).toContain('fotosyntes');
-    // Fyll NO-fält + laboration + flippat
-    skriv(input(host, 'Presentation'), 'Fotosyntes.pptx');
-    skrivArea(panel.querySelector('textarea[aria-label="Frågeställning (systematisk undersökning)"]')!, 'Hur påverkar ljusmängden fotosyntesens hastighet?');
-    skrivArea(panel.querySelector('textarea[aria-label="Kort teoritext"]')!, 'Fotosyntesen omvandlar ljus till energi.');
-    skriv(input(host, 'Länk till kort film'), 'https://binogi.se/fotosyntes');
-    skriv(input(host, 'Quiz (namn)'), 'Biologi42');
-    // Flipp-preview visar elevlayouten
-    expect(host.textContent).toContain('Det här skickas till eleven');
-    expect(host.textContent).toContain('Se filmen');
-    act(() => { knapp(host, '💾 Spara planering').click(); });
+    const kort = () => host.querySelector('[data-testid="lektionskort"]')!;
+    const iKortet = (sel: string) => kort().querySelector(sel) as HTMLElement;
+    const lamna = (el: Element) => act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    const fyll = (etikett: string, v: string) => { const el = iKortet(`[aria-label="${etikett}"]`) as HTMLInputElement; skriv(el, v); lamna(el); };
+    const tomma = () => [...kort().querySelectorAll('[aria-label="Inte ifyllt"] button')].map((b) => b.textContent);
+    // Förloppet till vänster, förberedelserna till höger
+    expect(iKortet('[aria-label="Lektionens förlopp"]')).not.toBeNull();
+    expect(iKortet('aside[aria-label="Inför lektionen"]').textContent).toContain('INFÖR LEKTIONEN');
+    // Tomma block syns inte på kortet — de står under Inte ifyllt
+    expect(tomma()).toEqual(expect.arrayContaining(['Flippat klassrumÖppna', 'LaborationÖppna', 'MaterialÖppna', 'AnteckningÖppna']));
+    expect(iKortet('section[aria-label="Flippat klassrum"]')).toBeNull();
+    // Begreppsrummen föreslås i fälten: läxförhör aggregerat Biologi412, exit Biologi42
+    act(() => { iKortet('button[aria-label="Ändra Läxförhör"]').click(); });
+    expect((iKortet('input[aria-label="Läxförhör · quiz"]') as HTMLInputElement).placeholder).toBe('Biologi412');
+    act(() => { iKortet('button[aria-label="Ändra Exit ticket"]').click(); });
+    expect((iKortet('input[aria-label="Exit ticket · quiz"]') as HTMLInputElement).placeholder).toBe('Biologi42');
+    // Presentationen hör till genomgången
+    act(() => { iKortet('button[aria-label="Ändra Genomgång"]').click(); });
+    fyll('Presentation', 'Fotosyntes.pptx');
+    expect(iKortet('section[aria-label="Genomgång"]').textContent).toContain('Presentation: Fotosyntes.pptx');
+    // Öppna flippat klassrum och laborationen ur Inte ifyllt
+    act(() => { [...kort().querySelectorAll('[aria-label="Inte ifyllt"] button')].find((b) => b.textContent?.startsWith('Flippat klassrum'))!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(iKortet('section[aria-label="Flippat klassrum"]')).not.toBeNull();
+    expect(tomma()).not.toContain('Flippat klassrumÖppna');
+    fyll('Kort teoritext', 'Fotosyntesen omvandlar ljus till energi.');
+    fyll('Länk till kort film', 'https://binogi.se/fotosyntes');
+    fyll('Quiz (namn)', 'Biologi42');
+    expect(kort().textContent).toContain('Det här skickas till eleven');
+    expect(kort().textContent).toContain('Se filmen');
+    act(() => { [...kort().querySelectorAll('[aria-label="Inte ifyllt"] button')].find((b) => b.textContent?.startsWith('Laboration'))!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    fyll('Frågeställning (systematisk undersökning)', 'Hur påverkar ljusmängden fotosyntesens hastighet?');
     const sparad = lasStruktur().lektionsplaner.find((p) => p.presentation === 'Fotosyntes.pptx');
     expect(sparad).toBeDefined();
-    expect(sparad?.labFraga).toContain('systematisk' === 'systematisk' ? 'ljusmängden' : '');
+    expect(sparad?.labFraga).toContain('ljusmängden');
     expect(sparad?.flippFilm).toBe('https://binogi.se/fotosyntes');
-    // Återöppning läser sparad plan
+    // Återöppning: de ifyllda blocken syns, de tomma ligger kvar under Inte ifyllt
     act(() => { knapp(host, '✕ Stäng').click(); });
     act(() => { (rad as HTMLElement).click(); });
-    expect(host.textContent).toContain('ifylld');
+    expect(iKortet('section[aria-label="Flippat klassrum"]').textContent).toContain('Fotosyntesen omvandlar ljus till energi.');
+    expect(iKortet('section[aria-label="Laboration"]').textContent).toContain('ljusmängden');
+    expect(tomma()).not.toContain('Flippat klassrumÖppna');
+    expect(tomma()).toContain('MaterialÖppna');
+    // 🗑 Töm lägger blocket under Inte ifyllt igen
+    act(() => { iKortet('button[aria-label="Ändra Flippat klassrum"]').click(); });
+    act(() => { [...iKortet('section[aria-label="Flippat klassrum"]').querySelectorAll('button')].find((b) => b.textContent === '🗑 Töm')!.click(); });
+    expect(iKortet('section[aria-label="Flippat klassrum"]')).toBeNull();
+    expect(tomma()).toContain('Flippat klassrumÖppna');
+    expect(lasStruktur().lektionsplaner.find((p) => p.presentation === 'Fotosyntes.pptx')?.flippFilm).toBeUndefined();
   });
 })
 

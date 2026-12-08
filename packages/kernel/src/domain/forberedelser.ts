@@ -9,8 +9,8 @@
 import { mobilVecka, plusDagar, veckansMandag, type MobilPass } from './mobil.js';
 import type { Struktur } from './typer.js';
 
-export type ForberedTyp = 'grupp' | 'elev' | 'studio' | 'anpassning';
-export const FORBERED_TYP_NAMN: Record<ForberedTyp, string> = { grupp: 'Grupp', elev: 'Egen plan', studio: 'Studio', anpassning: 'Anpassning' };
+export type ForberedTyp = 'lektion' | 'grupp' | 'elev' | 'studio' | 'anpassning';
+export const FORBERED_TYP_NAMN: Record<ForberedTyp, string> = { lektion: 'Lektionen', grupp: 'Grupp', elev: 'Egen plan', studio: 'Studio', anpassning: 'Anpassning' };
 
 export interface ForberedElev { elevId: string; namn: string; initialer: string }
 export interface ForberedPunkt {
@@ -36,6 +36,8 @@ export interface ForberedDag { datum: string; pass: ForberedPass[] }
 export function passetsForberedelser(p: MobilPass): ForberedPunkt[] {
   const ut: ForberedPunkt[] = [];
   const elev = (e: ForberedElev): ForberedElev => ({ elevId: e.elevId, namn: e.namn, initialer: e.initialer });
+  // Del 314 · Materialet på lektionskortet gäller hela klassen
+  if (p.material !== null) ut.push({ nyckel: `${p.nyckel}|lektion`, typ: 'lektion', grupp: 'Klassen', elever: [], text: `Material: ${p.material}` });
   for (const g of p.grupper) {
     const delar = [
       g.film !== null ? `Film i stället för genomgång: ${g.film}` : null,

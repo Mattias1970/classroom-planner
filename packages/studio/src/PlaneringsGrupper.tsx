@@ -7,7 +7,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ANPASSAD_NOTIS, BAM_TYPER, BAM_TYPNAMN_FLERA, GRUPP_NIVAER, GRUPP_NIVA_NAMN, KLUSTER_NAMN, amnesPlanFor, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
+  ANPASSAD_NOTIS, BAM_TYPER, BAM_TYPNAMN_FLERA, GRUPP_NIVAER, GRUPP_NIVA_FARG, GRUPP_NIVA_NAMN, KLUSTER_NAMN, amnesPlanFor, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
   eleverMedEgenPlan, elevensGrupper, elevensLektion, elevensPlanering, gruppensElever, gruppensNiva, gruppensPlanering, gruppensTidslinje, gruppensResultatgrupper, hamtaGruppLektion, provlappForGrupp, hamtaLektionsplan, klassensElever, klassensGrupper, ledigtGruppnamn, lektionensBam, lektionsNamn, mallensTyp, resultatgrupper,
   lektionensFilmTitlar, sattElevLektion, sattGruppBam, sattGruppElevIAmne, sattGruppLektion, sattGruppNiva, sparaGrupp, standardBamDelar, taBortGrupp, tavelTidslinje,
   type Amne, type BamDel, type BamTyp, type Bok, type GruppNiva, type Kluster, type LektionensBam, type PlaneradLektion, type PlaneringsGrupp, type Struktur,
@@ -260,7 +260,7 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
               <b className="grupp-namn">{g.namn}</b>
               <span className="small muted">{elevOrd(rg.elever.length)} i {amne.namn}{rg.elever.length !== g.elevIds.length || !g.elevIds.every((id) => iAmnet.has(id)) ? ` · ${elevOrd(g.elevIds.length)} i gruppen i övrigt` : ''}</span>
               <label className="small">Nivå{' '}
-                <select aria-label={`Nivå för ${g.namn}`} title="Gruppens nivå av klassens uppgifter när inget eget arbete är skrivet: stöd = uppgifterna på E-nivå, ordinarie = klassens uppgifter, högre = uppgifterna över E-nivå" value={gruppensNiva(g)}
+                <select aria-label={`Nivå för ${g.namn}`} title="Gruppens nivå av klassens uppgifter när inget eget arbete är skrivet: Grön = uppgifterna på E-nivå, Blå = klassens uppgifter, Röd = uppgifterna över E-nivå" value={gruppensNiva(g)}
                   onChange={(e) => { const niva = e.target.value as GruppNiva; kor(() => sattGruppNiva(lasStruktur(), g.id, niva), `${g.namn}: ${GRUPP_NIVA_NAMN[niva]}.`); }}>
                   {GRUPP_NIVAER.map((n) => <option key={n} value={n}>{GRUPP_NIVA_NAMN[n]}</option>)}
                 </select></label>
@@ -443,7 +443,7 @@ export function GrupperPaLektion({ s, amne, bok, rad, index, klassens, kor }: {
         const avvik = gb.kalla !== 'klassen' && gb.delar !== undefined && rad.start !== null && rad.slutTid !== null ? bamAvvikelse(rad.start, rad.slutTid, gb.delar) : 0;
         return (
           <div key={g.id} className="ls-grupp" role="group" aria-label={`${g.namn} på lektionen`}>
-            <b>👥 {g.namn}</b> <span className="ls-grupp-niva">{GRUPP_NIVA_NAMN[niva]}</span> <span className="muted small">{gruppensElever(s, g, amne.id).map((e) => e.namn).join(', ')}</span>
+            <b>👥 {g.namn}</b> <span className="ls-grupp-niva"><span className="lk-prick-liten" style={{ background: GRUPP_NIVA_FARG[niva] }} /> {GRUPP_NIVA_NAMN[niva]}</span> <span className="muted small">{gruppensElever(s, g, amne.id).map((e) => e.namn).join(', ')}</span>
             <div className="small"><b>Arbete:</b> {arb.arbete !== '' ? arb.arbete : '—'}{!arb.egen && arb.arbete !== '' ? ` (${NIVA_KORT[niva]})` : ''}{arb.extra !== null && <span className="muted"> · Extra (klassens): {arb.extra}</span>}</div>
             {gb.film !== null && <div className="small"><b>Film i stället för genomgång:</b> 🎬 {gb.film}</div>}
             {gl?.material !== undefined && <div className="small"><b>Material:</b> {gl.material}</div>}

@@ -74,15 +74,15 @@ function medKor(rita: (s: Struktur, kor: (fn: () => Struktur, m: string) => void
 describe('Del 313 · 👥 Grupper: nivå, material och film', () => {
   const rita = (s: Struktur, kor: (fn: () => Struktur, m: string) => void) => <PlaneringsGrupper s={s} amneId="ma" idag={IDAG} kor={kor} bok={MA} meddela={(m) => medd.push(m)} />;
 
-  it('gruppens nivå väljs på gruppen: stöd, ordinarie eller högre', async () => {
+  it('gruppens nivå väljs på gruppen: Grön, Blå eller Röd (Del 314)', async () => {
     medKor(rita, bygg());
     const niva = q('[aria-label="Nivå för Grupp 1"]') as HTMLSelectElement;
-    expect([...niva.options].map((o) => o.textContent)).toEqual(['Stöd – enklare uppgifter', 'Ordinarie nivå', 'Högre nivå']);
+    expect([...niva.options].map((o) => o.textContent)).toEqual(['Grön', 'Blå', 'Röd']);
     expect(niva.value).toBe('stod');
-    expect(niva.title).toContain('stöd = uppgifterna på E-nivå');
+    expect(niva.title).toContain('Grön = uppgifterna på E-nivå');
     await valj(niva, 'hogre');
     expect(gruppensNiva(klassensGrupper(lasStruktur(), 'b')[0])).toBe('hogre');
-    expect(medd.at(-1)).toBe('Grupp 1: Högre nivå.');
+    expect(medd.at(-1)).toBe('Grupp 1: Röd.');
   });
 
   it('material och film i stället för genomgång skrivs per lektion', async () => {
@@ -177,7 +177,7 @@ describe('Del 313 · lektionen expanderas till grupperna och till egna planer', 
     expect(div.querySelector('[aria-label="Grupp 1 på lektionen"]')).toBeNull();
     await tryck(vaxla);
     expect(q('.ls-grupper-vaxla').getAttribute('aria-expanded')).toBe('true');
-    expect(q('[aria-label="Grupp 1 på lektionen"]').textContent).toContain('Stöd – enklare uppgifter');
+    expect(q('[aria-label="Grupp 1 på lektionen"]').textContent).toContain('Grön');
     expect(localStorage.getItem('cp.lektion.grupper')).toBe('1');
   });
 

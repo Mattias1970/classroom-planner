@@ -496,6 +496,8 @@ export interface LektionsPlan {
   magma?: string;
   /** Anteckningar om klassen för lektionen. */
   anteckning?: string;
+  /** Del 314 · Material att förbereda till lektionen — syns i veckans förberedelser. */
+  material?: string;
   /** Överstyr bokens uppgiftsintervall (nivå 1/2/3), t.ex. 'Uppg. 1–8'. */
   uppgNiva1?: string;
   uppgNiva2?: string;

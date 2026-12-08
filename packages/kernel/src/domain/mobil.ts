@@ -146,6 +146,8 @@ export interface MobilPass {
    */
   arbete: string;
   laxa: string | null;
+  /** Del 314 · Material att förbereda till lektionen (lektionskortets block Material), eller null. */
+  material: string | null;
   grupper: MobilGrupp[];
   /** Del 313 · Elever med egen plan på passet (eget arbete eller eget material). */
   individer: MobilIndivid[];
@@ -196,7 +198,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
     nyckel: `${h.datum}|${h.amneId ?? h.amnesNamn}|${h.start}|${h.grupp ?? ''}`, datum: h.datum, start: h.start, slut: h.slut,
     klassId: h.klassId, klassNamn: h.klassNamn, amneId: h.amneId ?? null, amnesNamn: h.amnesNamn,
     marke: h.grupp !== undefined ? `halvklass, grupp ${h.grupp}` : null, lektion: h.amneId === undefined ? 'Stödtid' : 'Ingen planering', typ: 'Lektion',
-    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], begrepp: [], arbete: '', laxa: null, grupper: [], individer: [], startstod: [], studio: [], anpassningar: [], oplanerad: h.amneId !== undefined,
+    tavelRubrik: `${amnesForkortning(h.amnesNamn)} ${h.start}–${h.slut}`, tavla: [], tavelText: [], genomgang: null, exempel: null, mal: [], begrepp: [], arbete: '', laxa: null, material: null, grupper: [], individer: [], startstod: [], studio: [], anpassningar: [], oplanerad: h.amneId !== undefined,
   };
   const amne = s.amnen.find((a) => a.id === h.amneId);
   if (amne === undefined) return grund;
@@ -280,7 +282,7 @@ function passFor(s: Struktur, h: KalenderHandelse, idag: string): MobilPass {
   });
   return {
     ...grund, lektion: /stöd/i.test(amne.namn) ? 'Stödtid' : namn, typ: TYPNAMN[r.lektion.typ] ?? 'Lektion', tavla: tider(klassens.delar), tavelText, genomgang, exempel, mal, begrepp: innehall.begrepp, arbete,
-    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, grupper, individer, startstod, studio, anpassningar, oplanerad: false,
+    laxa: har(lp?.laxa) ? lp.laxa.trim() : null, material: har(lp?.material) ? lp.material.trim() : null, grupper, individer, startstod, studio, anpassningar, oplanerad: false,
   };
 }
 

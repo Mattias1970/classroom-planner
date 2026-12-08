@@ -47,7 +47,7 @@ import {
   gruppNyckel, grundRader, planeringsRader, lektionerPerDelkapitel, sattLektionerPerDelkapitel, sattAntalLektioner, sattLektionsVal, laggTillEgenRad, taBortEgenRad, bokLektioner, type LektionsVal,
   type LektionsPlan, type OmfattningsPass, type SchemaRad, type TolkatSchema,
   type Kapitel, type Klass, type Pass, type PlaneradLektion, type Skolar, type Struktur,
-  vagTyp,
+  vagTyp, lektionIKapitel,
   amnesflikBeskrivning, menyBeskrivning, radensKapitel, laggInEgenRadIPlan, laggTillEgenRadIPlan, osynligaEgnaRader,
 } from '@planner/kernel';
 import { anonymtLage, exportJson, importJson, lasInstallning, lasStruktur, prenumereraStruktur, sparaInstallning, sparaStruktur, LAGRINGSGRANS_TECKEN, useAnonymt, useSparfel } from './store.js';
@@ -84,6 +84,7 @@ import { UrklippRuta } from './UrklippRuta.js';
 import { Hjalptext } from './Hjalptext.js';
 import { PlaneringsTavla } from './PlaneringsTavla.js';
 import { Kortrad } from './Kortrad.js';
+import { Lektionskort } from './Lektionskort.js';
 import { arkiveraFiler, tagVantandeFiler, uppladdningsText, useVantandeFiler } from './resultatarkiv.js';
 import { ArkivBevakning } from './ArkivBevakning.js';
 import { QuizVakt } from './QuizVakt.js';
@@ -3632,9 +3633,11 @@ function GruppPlanering(props: {
         })}</tbody>
       </table>
       {valdRad !== null && rader[valdRad] && (
-        <Lektionskort rad={rader[valdRad].r} bok={bok} amnesNamn={amnesNamn} klassNamn={klassNamn}
+        // Del 314 · lektionskortet i block — nytt kort (och tomma block stängda) för varje lektion
+        <Lektionskort key={`${rader[valdRad].klassTyp}|${rader[valdRad].index}`} rad={rader[valdRad].r} bok={bok} amnesNamn={amnesNamn} klassNamn={klassNamn}
           rum={rum} grupp={rader[valdRad].klassTyp === 'Grupp A' ? 'A' : rader[valdRad].klassTyp === 'Grupp B' ? 'B' : undefined}
           nr={rader[valdRad].index + 1} onStang={() => setValdRad(null)}
+          lektionIKapitel={lektionIKapitel(rader[valdRad].klassTyp === 'Grupp B' && planB !== undefined ? planB : plan, rader[valdRad].index)}
           s={s} amneId={amneId} lektionsIndex={rader[valdRad].index} kor={kor} />
       )}
     </>
@@ -3747,98 +3750,6 @@ function HalvklassSchemaRedigerare({ s, amne, kor }: {
         }}>{sparat ? '✓ Sparat!' : konfliktSteg > 0 ? `⚠ Spara ändå (${konfliktSteg}/2)` : '💾 Spara schema'}</button>
       {andrad && !sparat && konfliktSteg === 0 && <span className="osparat">● osparade ändringar</span>}
       {konfliktMsg && <p className="status warn">{konfliktMsg}</p>}
-    </div>
-  );
-}
-
-// ── Lektionskort (BAM: Läxförhör → Genomgång → Arbete → Exit ticket) ──
-function Lektionskort(props: {
-  rad: PlaneradLektion; bok: Bok; amnesNamn: string; klassNamn: string;
-  rum: string; grupp?: Grupp; nr: number; onStang: () => void;
-  s?: Struktur; amneId?: string; lektionsIndex?: number; kor?: (fn: () => Struktur, m: string) => void;
-}) {
-  const { rad, bok, amnesNamn, klassNamn, rum, grupp, nr, onStang, s, amneId, lektionsIndex, kor } = props;
-  const l = rad.lektion;
-  const start = rad.start ?? '08:10';
-  const slut = rad.slutTid ?? '09:10';
-  const N = bok.nivaer;
-  const har = (v: string) => v !== '—' && v !== '';
-  const egenBam = s !== undefined && amneId !== undefined && lektionsIndex !== undefined ? hamtaLektionsplan(s, amneId, lektionsIndex)?.bam : undefined;
-  const lpBam = s !== undefined ? lektionensBam(s, amnesNamn, rad.datum, l.typ, egenBam, { bokId: bok.id, kapitel: rad.kapitel, avsnitt: l.avsnitt }).delar : egenBam;   // Del 265/271: mallen som gäller
-  const seg = tavelTidslinje(l, start, slut, lpBam);
-  const exit = exitStartFor(l, start, slut, lpBam);
-  const begrepp = begreppForLektion(bok, rad.kapitel, l);
-  const { minimum } = arbetsNivaer(l);
-  const nivaNamn = [N.niva1, N.niva2, N.niva3] as const;
-  const nivaUppg = [l.niva1, l.niva2, l.niva3] as const;
-  return (
-    <div className="lkort" data-testid="lektionskort">
-      <div className="lkort-topp">
-        <div>
-          <div className="tavla" title="Högst upp på tavlan">{tavelrubrik(amnesNamn, start, slut)}</div>
-          <h3>Lektion {nr} · {l.avsnitt} · Del {l.del} <small className="muted">{rad.datum ?? 'ryms ej'}{rad.vecka !== null ? ` · v. ${rad.vecka}` : ''} · {klassNamn}{grupp !== undefined ? ` · Grupp ${grupp}` : ''}</small></h3>
-        </div>
-        <div className="rad">
-          <button className="btn sec no-print" onClick={() => window.print()}>🖨 Skriv ut</button>
-          <button className="btn sec no-print" onClick={onStang}>✕ Stäng</button>
-        </div>
-      </div>
-
-      {l.typ !== 'exam' && (
-        <div className="lkort-sekt">
-          <h4>📱 1 · Läxförhör <small className="muted">{seg[0]?.start}–{seg[0]?.slut}</small></h4>
-          <p>Socrative — rum <b>{rum}</b>{har(l.socStart) ? <> · {l.socStart}</> : null}. Läxan är delkapitlets begrepp.</p>
-        </div>
-      )}
-
-      <div className="lkort-sekt">
-        <h4>🧑‍🏫 2 · Genomgång</h4>
-        <p>{har(l.genomgang) ? l.genomgang : '—'}</p>
-        {har(l.ex) && <p><b>Exempel att räkna tillsammans:</b> {l.ex}</p>}
-        {har(l.sidorTeori) && <p className="muted">Teori: {l.sidorTeori}</p>}
-      </div>
-
-      <div className="lkort-sekt">
-        {bokHarNivaer(bok)
-          ? <h4>✏️ 3 · Arbete — {l.del === 2 ? `${N.niva2}/${N.niva3}` : `${N.niva1}/${N.niva2}`} <small className="muted">minimum: {nivaNamn[minimum - 1]}</small></h4>
-          : <h4>✏️ 3 · Arbete — läs {har(l.sidorTeori) ? l.sidorTeori : 'delkapitlet'} och besvara <i>{har(l.ex) ? l.ex : 'Testa dig själv'}</i> skriftligt</h4>}
-        <div className="nivaer">
-          {[0, 1, 2].map((i) => har(nivaUppg[i]) && (
-            <div key={i} className={`niva n${i + 1}`}>
-              <h6>{nivaNamn[i]} {i === 0 ? '– introduktion' : i === 1 ? '– E-nivå' : '– C/A-nivå'}</h6>
-              <p>Uppg. {nivaUppg[i]}</p>
-              <small>{i + 1 < 3 ? (i + 1 <= minimum ? 'Obligatorisk' : i === 1 ? 'Obligatorisk' : '') : 'Frivillig / vid lektionstid'}</small>
-            </div>
-          ))}
-        </div>
-        <p className="note">Klara uppgifter fotograferas och laddas upp i Teams. Minst {nivaNamn[0]}- och {nivaNamn[1]}-uppgifter är obligatoriska; {nivaNamn[2]} är frivillig fördjupning. Ej klart görs hemma eller på stödtid.</p>
-      </div>
-
-      {begrepp.length > 0 && (
-        <div className="lkort-sekt">
-          <h4>📚 Begrepp / läxa</h4>
-          <p>{begrepp.map((b) => <span key={b} className="chip">{b}</span>)}</p>
-          {har(l.laxa) && <p className="muted">Läxa: {l.laxa}</p>}
-        </div>
-      )}
-
-      {l.typ !== 'exam' && (
-        <div className="lkort-sekt">
-          <h4>🎫 4 · Exit ticket <small className="muted">{exit}–{slut}</small></h4>
-          <p>Socrative — rum <b>{rum}</b>{har(l.exit) ? <> · {l.exit}</> : null}. Lektionstest på dagens grundläggande uppgifter, sista {seg[seg.length - 1]?.minuter} minuterna.</p>
-        </div>
-      )}
-
-      <table className="tbl bam">
-        <thead><tr><th>Moment</th><th>Tid</th><th>Min</th></tr></thead>
-        <tbody>{seg.map((x) => (
-          <tr key={x.namn}><td>{x.ikon} {x.namn}</td><td>{x.start}–{x.slut}</td><td>{x.minuter}</td></tr>
-        ))}</tbody>
-      </table>
-      {s !== undefined && amneId !== undefined && lektionsIndex !== undefined && kor !== undefined && (
-        <NoPlanering s={s} amneId={amneId} lektionsIndex={lektionsIndex} kor={kor}
-          amnesNamn={amnesNamn} rad={rad} bok={bok} />
-      )}
     </div>
   );
 }
