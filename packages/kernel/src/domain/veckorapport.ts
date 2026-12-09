@@ -16,7 +16,7 @@
  */
 import { kortDatum } from './dashboard.js';
 import { inlamningsOversikt } from './inlamningar.js';
-import { tolkaMagmaNamn } from './magmaprov.js';
+import { magmaTyp } from './magmaprov.js';
 import { amnesPlanFor, elevIKlassen } from './struktur.js';
 import { isoVecka } from './skolar.js';
 import { datumText, periodText } from './samtalsperiod.js';
@@ -174,7 +174,7 @@ export function veckorapportText(s: Struktur, amneId: string, v: Vecka): string 
   const typAv = (r: (typeof res)[number]): string => {
     const k = r.inkluderadSom ?? r.kalla;
     if (k !== 'magma') return k;
-    const mt = tolkaMagmaNamn(r.prov).typ;
+    const mt = magmaTyp(r.prov, s.magmaTyper);
     return mt === 'exit' ? 'socrative-exit' : mt === 'laxforhor' ? 'socrative-laxforhor' : 'magma';
   };
   const perProv = (typ: string) => {
@@ -195,7 +195,7 @@ export function veckorapportText(s: Struktur, amneId: string, v: Vecka): string 
   provRad('Exit tickets', 'socrative-exit', 'inga i veckan');
   // Matematik: diagnoser i Magma är veckans resultat när de gjorts
   if (/matematik|matte/i.test(amne.namn)) {
-    const magma = perProv('magma').filter((g) => { const t = tolkaMagmaNamn(g.prov).typ; return t === 'diagnos' || t === 'screening'; });
+    const magma = perProv('magma').filter((g) => { const t = magmaTyp(g.prov, s.magmaTyper); return t === 'diagnos' || t === 'screening'; });
     if (magma.length > 0) rader.push(`Diagnoser (Magma): ${magma.map((g) => `${g.prov} (${kort(g.datum)}) snitt ${Math.round(g.sum / g.n)} %, ${avN(g.n)}`).join('; ')}.`);
   }
   // Inlämningar i Teams som förföll i veckan

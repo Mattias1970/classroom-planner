@@ -632,6 +632,10 @@ export interface Struktur {
   magmaTester?: import('./magmauppgifter.js').MagmaTestDef[];
   /** Del 153: lärarens klassning av Magma-uppgifter (uppgiftsnyckel → delkapitel och förmågor) — gäller i alla test där uppgiften finns. */
   magmaKlassning?: Record<string, import('./magmauppgifter.js').MagmaKlass>;
+  /** Del 319: lärarens typval för Magma-test (testnamnets nyckel → Exit, Diagnos eller Övning) — går före namnreglerna. */
+  magmaTyper?: Record<string, import('./magmaprov.js').MagmaValbarTyp>;
+  /** Del 319: Magmas Progression — en ögonblicksbild per klass och hämtningsdatum (färg per elev och kunskap). */
+  magmaProgression?: import('./magmaprogression.js').MagmaProgression[];
   /** SuperTeach: sittplatsplaceringar importerade från PowerPoint. */
   sittplatser?: import('./sittplatser.js').Sittplatsering[];
   skolar: Skolar[];

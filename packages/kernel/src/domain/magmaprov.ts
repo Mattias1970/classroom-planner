@@ -179,8 +179,12 @@ export interface MagmaProvNyckel { datum: string; prov: string; }
 export interface MagmaUppgiftUtfall { nr: string; ratt: number; fel: number; andelRatt: number | null; }
 
 export interface MagmaProvAnalys extends MagmaProvNyckel {
-  /** Del 184 · Typ ur namnet (diagnos, exit, läxförhör, screening). */
+  /** Del 184 · Typ ur namnet (diagnos, exit, läxförhör, screening). Del 319: lärarens val går före namnet. */
   typ: MagmaTyp;
+  /** Del 319 · Diagnos (också screening), Exit ticket, Läxförhör eller Övning. */
+  kategori: MagmaKategori;
+  /** Del 319 · Det äldsta provets namn när flera kopior räknas som ett test ('1.1 - 1.3 Test' före '8a 1.1 - 1.3 Test rest'). */
+  huvudnamn: string;
   /** Del 184 · Etikett i grafen: 'Diagnos 1.3 - 1.4' / 'Diagnos (hela kapitlet)' / provnamnet. */
   etikett: string;
   /** Del 184 · Rad två i grafen: 'Kap 1' när kapitlet är känt, annars ''. */
@@ -238,8 +242,87 @@ export function valjMagmaResultat<T extends { datum: string; maxPoang: number; s
 //   "Ma 8B Kap 1 Diagnos 1.3 - 1.4", "Ma 8B Kap 2 Exit ticket 2.1a", "Ma 8B Kap 2 Läxförhör 2.1 - 2.4",
 //   "Stockholm stads screening". Typen avgör var resultatet hamnar: diagnoser, Exit tickets eller Magma Läxförhör.
 
-export type MagmaTyp = 'diagnos' | 'exit' | 'laxforhor' | 'screening';
-export const MAGMA_TYP_NAMN: Record<MagmaTyp, string> = { diagnos: 'Diagnos', exit: 'Exit ticket', laxforhor: 'Läxförhör', screening: 'Screening' };
+export type MagmaTyp = 'diagnos' | 'exit' | 'laxforhor' | 'screening' | 'ovning';
+export const MAGMA_TYP_NAMN: Record<MagmaTyp, string> = { diagnos: 'Diagnos', exit: 'Exit ticket', laxforhor: 'Läxförhör', screening: 'Screening', ovning: 'Övning' };
+
+/**
+ * Del 319 · Magma-testen delas in i Exit, Diagnos och Övning (lektionsövningar). Läxförhör finns kvar för äldre filer
+ * döpta enligt Del 178, och screeningen är en årskursdiagnos — den hör till Diagnos men räknas inte in i trenden.
+ */
+export type MagmaKategori = 'exit' | 'diagnos' | 'ovning' | 'laxforhor';
+/** Typerna läraren kan välja för ett test. */
+export type MagmaValbarTyp = 'exit' | 'diagnos' | 'ovning';
+export const MAGMA_VALBARA_TYPER: MagmaValbarTyp[] = ['diagnos', 'exit', 'ovning'];
+export const MAGMA_KATEGORI_NAMN: Record<MagmaKategori, string> = { diagnos: 'Diagnos', exit: 'Exit ticket', ovning: 'Övning', laxforhor: 'Läxförhör' };
+/** Sorteringsordning: diagnoser, exit tickets, läxförhör, övningar. */
+export const MAGMA_KATEGORI_ORDNING: MagmaKategori[] = ['diagnos', 'exit', 'laxforhor', 'ovning'];
+
+/** Kategorin för en typ: screeningen är en (årskurs)diagnos. */
+export function magmaKategori(typ: MagmaTyp): MagmaKategori {
+  return typ === 'screening' ? 'diagnos' : typ;
+}
+
+/** Nyckeln för lärarens typval: namnet utan filändelse, gemener, ett mellanslag mellan orden. */
+export function magmaTypNyckel(prov: string): string {
+  return prov.replace(/\.(xlsx|xls|csv|pdf)$/i, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Kapitlet ur namnet: 'Kap 2' eller första avsnittsnumret ('8a 1.4 - 1.5' → 1, '3.1 Exit a' → 3); annars null. */
+export function magmaKapitelUrNamn(prov: string): number | null {
+  const n = magmaTypNyckel(prov);
+  const k = /\bkap(?:itel)?\.?\s*(\d+)/.exec(n);
+  if (k !== null) return Number(k[1]);
+  const a = /(?:^|[^\d.])(\d{1,2})\.\d{1,2}(?!\d)/.exec(n);
+  return a !== null ? Number(a[1]) : null;
+}
+
+export interface MagmaTypBeslut {
+  typ: MagmaTyp;
+  /** Varför testet fick typen — visas för läraren. */
+  regel: string;
+  /** false när namnet inte säger något — appen ber läraren kontrollera typen. */
+  saker: boolean;
+  /** Läraren har valt typen själv. */
+  manuell: boolean;
+}
+
+const ORDGRANS = '(?:^|[^a-zåäö])';
+const ORDSLUT = '(?=[^a-zåäö]|$)';
+const OVNINGSORD = new RegExp(`l[äa]xa|${ORDGRANS}[öo]va${ORDSLUT}|[öo]vning|^ab\\s*\\d`);
+
+/**
+ * Del 319 · Typen för ett Magma-test. Lärarens val går alltid först; annars namnet (lärarens beslut 9 december 2026):
+ *   • "Övningskopia av …" är en övning, även när kopian är av en diagnos;
+ *   • Screening = årskursdiagnos; Exit = Exit ticket; Läxförhör (Del 178); Diagnos = diagnos;
+ *   • läxor, basläxor, "Öva …" och arbetsblad (AB 05 …) är lektionsövningar;
+ *   • kapitel 1 saknade ordning i namnen — där är testen med avsnittsnummer diagnoser ('1.1 - 1.3 Test', '8b 1.4 - 1.5');
+ *   • från kapitel 2 är allt annat lektionsövningar.
+ * Ett namn utan kapitel och utan något av orden antas vara en övning, men markeras som osäkert.
+ */
+export function magmaTypBeslut(prov: string, typer?: Record<string, MagmaValbarTyp>): MagmaTypBeslut {
+  const n = magmaTypNyckel(prov);
+  const vald = typer?.[n];
+  if (vald !== undefined) return { typ: vald, regel: 'ditt val', saker: true, manuell: true };
+  const auto = (typ: MagmaTyp, regel: string, saker = true): MagmaTypBeslut => ({ typ, regel, saker, manuell: false });
+  if (/[öo]vningskopia/.test(n)) return auto('ovning', 'övningskopia av ett test — räknas som övning');
+  if (/screening/.test(n)) return auto('screening', 'screening = årskursdiagnos');
+  if (/exit/.test(n)) return auto('exit', 'namnet innehåller Exit');
+  if (/l[äa]xf[öo]rh[öo]r/.test(n)) return auto('laxforhor', 'namnet innehåller Läxförhör');
+  if (/diagnos/.test(n)) return auto('diagnos', 'namnet innehåller Diagnos');
+  if (OVNINGSORD.test(n)) return auto('ovning', 'läxa, Öva eller arbetsblad i namnet — lektionsövning');
+  const kap = magmaKapitelUrNamn(n);
+  if (kap === 1) return auto('diagnos', 'kapitel 1: test med avsnittsnummer är diagnoser');
+  if (kap !== null) return auto('ovning', 'från kapitel 2: utan Exit eller Diagnos i namnet är det en lektionsövning');
+  return auto('ovning', 'namnet säger inte vilken typ — antas vara en lektionsövning, kontrollera', false);
+}
+
+/** Lärarens typval för ett test (alla test med samma namn, i alla klasser). null tar bort valet. */
+export function sattMagmaTyp<S extends { magmaTyper?: Record<string, MagmaValbarTyp> }>(s: S, prov: string, typ: MagmaValbarTyp | null): S {
+  const ut = { ...(s.magmaTyper ?? {}) };
+  const n = magmaTypNyckel(prov);
+  if (typ === null) delete ut[n]; else ut[n] = typ;
+  return { ...s, magmaTyper: ut };
+}
 
 export interface MagmaNamn {
   /** Ämnesförkortning ('Ma') när namnet börjar med en. */
@@ -255,19 +338,15 @@ export interface MagmaNamn {
   kort: string;
 }
 
-/** Typen ur namnet: screening, exit ticket, läxförhör — annars diagnos. */
-export function magmaTyp(prov: string): MagmaTyp {
-  const n = prov.toLowerCase();
-  if (/screening/.test(n)) return 'screening';
-  if (/exit/.test(n)) return 'exit';
-  if (/l[äa]xf[öo]rh[öo]r/.test(n)) return 'laxforhor';
-  return 'diagnos';
+/** Typen ur lärarens val eller namnet (se magmaTypBeslut). */
+export function magmaTyp(prov: string, typer?: Record<string, MagmaValbarTyp>): MagmaTyp {
+  return magmaTypBeslut(prov, typer).typ;
 }
 
 /** Tolkar ett Magma-filnamn enligt konventionen Ämne Klass Kapitel Typ Del. Okända delar blir null. */
-export function tolkaMagmaNamn(prov: string): MagmaNamn {
+export function tolkaMagmaNamn(prov: string, typer?: Record<string, MagmaValbarTyp>): MagmaNamn {
   let namn = prov.replace(/\.(xlsx|xls|csv|pdf)$/i, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
-  const typ = magmaTyp(namn);
+  const typ = magmaTyp(namn, typer);
   const am = /^(ma|matte|matematik)\b\s*/i.exec(namn);
   const amne = am !== null ? 'Ma' : null;
   if (am !== null) namn = namn.slice(am[0].length);
@@ -277,7 +356,7 @@ export function tolkaMagmaNamn(prov: string): MagmaNamn {
   const kp = /\bkap(?:itel)?\.?\s*(\d+)\b\s*/i.exec(namn);
   const kapitel = kp !== null ? Number(kp[1]) : null;
   if (kp !== null) namn = `${namn.slice(0, kp.index)} ${namn.slice(kp.index + kp[0].length)}`;
-  const ty = /\b(diagnos(?:en)?|exit\s*tickets?|l[äa]xf[öo]rh[öo]r(?:et|en)?|screening)\b\s*/i.exec(namn);
+  const ty = /\b(diagnos(?:en)?|exit(?:\s*tickets?)?|l[äa]xf[öo]rh[öo]r(?:et|en)?|screening)\b\s*/i.exec(namn);
   if (ty !== null) namn = `${namn.slice(0, ty.index)} ${namn.slice(ty.index + ty[0].length)}`;
   const del = namn.replace(/\s+/g, ' ').trim();
   // Screeningen behåller sitt namn ('Stockholm stads screening'); övriga visas som Typ + del
@@ -304,11 +383,12 @@ export function taBortAllaMagma(s: Struktur, amneId: string): Struktur {
   };
 }
 
-/** Del 184 · Etiketter och trendflagga för ett prov i analysen. */
-function provEtiketter(provnamn: string): Pick<MagmaProvAnalys, 'typ' | 'etikett' | 'kapitelEtikett' | 'iTrend'> {
+/** Del 184 · Etiketter och trendflagga för ett prov i analysen. Del 319: etiketten och typen ur gruppens äldsta prov (lärarens val gäller). */
+function provEtiketter(provnamn: string, typ: MagmaTyp): Pick<MagmaProvAnalys, 'typ' | 'kategori' | 'etikett' | 'kapitelEtikett' | 'iTrend'> {
   const nm = tolkaMagmaNamn(provnamn);
-  const etikett = nm.typ === 'screening' ? nm.kort : nm.kapitel !== null ? (nm.del !== '' ? nm.kort : `${nm.kort} (hela kapitlet)`) : provnamn;
-  return { typ: nm.typ, etikett, kapitelEtikett: nm.kapitel !== null ? `Kap ${nm.kapitel}` : '', iTrend: nm.typ !== 'screening' };
+  const kort = `${MAGMA_TYP_NAMN[typ]}${nm.del !== '' ? ` ${nm.del}` : ''}`;
+  const etikett = typ === 'screening' ? provnamn : nm.kapitel !== null ? (nm.del !== '' ? kort : `${kort} (hela kapitlet)`) : provnamn;
+  return { typ, kategori: magmaKategori(typ), etikett, kapitelEtikett: nm.kapitel !== null ? `Kap ${nm.kapitel}` : '', iTrend: typ !== 'screening' };
 }
 
 /** Procent 0–100 utan avrundning ur ett resultat; null vid maxpoäng 0. */
@@ -325,21 +405,29 @@ interface MinimalElev { id: string; klassId: string; namn: string; }
  * (äldst → senast), senaste omdöme och trend.
  */
 export function magmaAnalys(
-  s: { elever: MinimalElev[]; resultat?: MinimalResultat[]; magmaTester?: Array<{ titel: string; filnamn: string; testNyckel: string }> }, klassId: string, amneId?: string,
+  s: { elever: MinimalElev[]; resultat?: MinimalResultat[]; magmaTester?: Array<{ titel: string; filnamn: string; testNyckel: string }>; magmaTyper?: Record<string, MagmaValbarTyp> },
+  klassId: string, amneId?: string,
+  /** Del 319 · Bara dessa kategorier (t.ex. Diagnos och Exit); utelämnat = alla. */
+  kategorier?: MagmaKategori[],
 ): MagmaAnalys {
   const elever = elevernaIKlassen(s, klassId).sort((a, b) => a.namn.localeCompare(b.namn, 'sv'));
   const elevIds = new Set(elever.map((e) => e.id));
   // Del 184 · Stockholms stads screening är inte skolans arbete: den visas per prov men ingår inte i trendanalysen (iTrend)
-  const rs = (s.resultat ?? []).filter((r) => r.kalla === 'magma' && elevIds.has(r.elevId) && (amneId === undefined || amneId === '' || r.amneId === amneId));
+  // Del 319: typen per prov (lärarens val går före namnet) — en övning slås aldrig ihop med en diagnos
+  const typAv = (prov: string) => magmaTyp(prov, s.magmaTyper);
+  const rs = (s.resultat ?? []).filter((r) => r.kalla === 'magma' && elevIds.has(r.elevId) && (amneId === undefined || amneId === '' || r.amneId === amneId)
+    && (kategorier === undefined || kategorier.includes(magmaKategori(typAv(r.prov)))));
   // Del 153: prov med samma uppgifter (samma test, olika kopior/namn) räknas som ett test
   const norm = (x: string) => x.toLowerCase().replace(/\.(pdf|xlsx|xls)$/i, '').replace(/[_–—-]+/g, ' ').replace(/\s+/g, ' ').trim();
   const testFor = (prov: string) => (s.magmaTester ?? []).find((t) => norm(t.titel) === norm(prov) || norm(t.filnamn) === norm(prov));
   // Del 176: samma namn = samma diagnos (olika importdatum kombineras)
-  const grupp = (r: MinimalResultat) => { const t = testFor(r.prov); return t !== undefined ? `T:${t.testNyckel}` : `P:${r.prov.trim().toLowerCase()}`; };
+  const grupp = (r: MinimalResultat) => { const t = testFor(r.prov); return `${magmaKategori(typAv(r.prov))}|${t !== undefined ? `T:${t.testNyckel}` : `P:${r.prov.trim().toLowerCase()}`}`; };
   const grupper = new Map<string, MinimalResultat[]>();
   for (const r of rs) grupper.set(grupp(r), [...(grupper.get(grupp(r)) ?? []), r]);
   const nycklar = [...grupper.entries()].map(([g, lista]) => ({
     g, datum: lista.map((r) => r.datum).sort()[0], prov: [...new Set(lista.map((r) => r.prov))].sort((a, b) => a.localeCompare(b, 'sv')).join(' = '),
+    // Del 319: gruppens typ — det äldsta provets (originalet; omtagen heter ofta 'rest')
+    huvudnamn: [...lista].sort((a, b) => a.datum.localeCompare(b.datum) || a.prov.localeCompare(b.prov, 'sv'))[0].prov,
     // Per elev: det senaste försöket när eleven gjort testet flera gånger — om det inte har mycket färre gjorda uppgifter
     egna: [...lista.reduce((m, r) => { const f = m.get(r.elevId); m.set(r.elevId, f === undefined ? r : valjMagmaResultat(f, r)); return m; }, new Map<string, MinimalResultat>()).values()],
   })).sort((a, b) => a.datum.localeCompare(b.datum) || a.prov.localeCompare(b.prov, 'sv'));
@@ -360,7 +448,7 @@ export function magmaAnalys(
     }
     const uppgifter = [...perUppgift.entries()].map(([nr, u]) => ({ nr, ...u, andelRatt: u.ratt + u.fel > 0 ? Math.round((u.ratt / (u.ratt + u.fel)) * 100) : null }));
     return {
-      datum: n.datum, prov: n.prov, antal: egna.length, ...provEtiketter(n.prov),
+      datum: n.datum, prov: n.prov, huvudnamn: n.huvudnamn, antal: egna.length, ...provEtiketter(n.huvudnamn, typAv(n.huvudnamn)),
       medel: procenten.length > 0 ? Math.round(procenten.reduce((a, b) => a + b, 0) / procenten.length) : null,
       fordelning, uppgifter,
       svaga: uppgifter.filter((u) => u.andelRatt !== null && u.andelRatt < 50).map((u) => u.nr),

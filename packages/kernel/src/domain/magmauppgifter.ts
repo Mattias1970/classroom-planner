@@ -35,6 +35,10 @@ export interface MagmaUppgiftDef extends MagmaKlass {
   text: string;
   flerval: boolean;
   sida: number;
+  /** Del 319 · Magmas ämnesområde ('Procent', 'Bråk') ur Magma-sammanställningen. */
+  omrade?: string;
+  /** Del 319 · Magmas svårighetsnivå ('Nivå 1'). */
+  niva?: string;
 }
 
 export interface MagmaTestDef {
@@ -44,6 +48,8 @@ export interface MagmaTestDef {
   /** Nyckel för hela uppgiftsuppsättningen — samma uppgifter = samma test. */
   testNyckel: string;
   uppgifter: MagmaUppgiftDef[];
+  /** Del 319 · Övningens id i Magma (teachers.matteappen.se/exercises/<id>/heatmap) när testet kommer ur sammanställningen. */
+  magmaId?: string;
 }
 
 /** Bokens delkapitel för klassningen: kod, namn och begrepp. */

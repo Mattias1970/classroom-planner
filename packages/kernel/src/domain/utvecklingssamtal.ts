@@ -17,7 +17,7 @@ import { elevNarvaro } from './dashboard.js';
 import { digiexamLarm } from './digiexam.js';
 import { elevkort, type ElevkortSerie } from './elevkort.js';
 import { inlamningsOversikt, type InlamningsTyp } from './inlamningar.js';
-import { tolkaMagmaNamn } from './magmaprov.js';
+import { magmaTyp, tolkaMagmaNamn } from './magmaprov.js';
 import { gemensamText, kapitelKoder, kapitelNamn, kodEtikett, type SamtalsKapitel } from './samtalskapitel.js';
 import { angraAvslutatSamtal, avslutaSamtal, inomPeriod, periodText, samtalsPeriod, type SamtalsPeriod } from './samtalsperiod.js';
 import { delkapitelKod } from './bok.js';
@@ -445,12 +445,13 @@ export function utvardering(s: Struktur, elevId: string, amneId: string, idag?: 
 
   const magmaAlla = serie('magma');
   // Del 178 · Magma-filer döpta "Exit ticket …"/"Läxförhör …" är förhör, inte diagnoser
-  const magmaTypAv = (x: { prov: string }) => tolkaMagmaNamn(x.prov).typ;
+  // Del 319: lärarens typval går före namnet — lektionsövningar räknas aldrig som diagnoser
+  const magmaTypAv = (x: { prov: string }) => magmaTyp(x.prov, s.magmaTyper);
   const magma = { ...magmaAlla, punkter: magmaAlla.punkter.filter((x) => iUrval(x.koder) && (magmaTypAv(x) === 'diagnos' || magmaTypAv(x) === 'screening')) };
   // Diagnosens slag: screening (inga koder), kapiteldiagnos ("Kap 1 Diagnos" utan delkapitel, eller en diagnos som täcker
   // kapitlets alla genomförda delkapitel), annars delkapiteldiagnos ("Kap 1 Diagnos 1.3 - 1.4")
   const typFor = (prov: string, koder: string[]): DiagnosTyp => {
-    const nm = tolkaMagmaNamn(prov);
+    const nm = tolkaMagmaNamn(prov, s.magmaTyper);
     if (nm.typ === 'screening') return 'screening';
     // Namnkonventionen "Kap 1 Diagnos" (utan delkapitel) = hela kapitlet; "Kap 1 Diagnos 1.3 - 1.4" = delkapitel
     if (nm.kapitel !== null) return koder.length === 0 ? 'kapitel' : 'delkapitel';
@@ -507,8 +508,8 @@ export function utvardering(s: Struktur, elevId: string, amneId: string, idag?: 
   const delDiag = lista.filter((x) => x.typ === 'delkapitel');
   const kapitel: KapitelResultat[] = urval.map((k: SamtalsKapitel) => {
     const kk = new Set(kapitelKoder(k));
-    const forhor = (kalla: string, magmaTyp?: 'exit' | 'laxforhor'): KapitelForhor[] => serie(kalla).punkter
-      .filter((x) => x.procent !== null && x.koder.some((c) => kk.has(c)) && (magmaTyp === undefined || magmaTypAv(x) === magmaTyp))
+    const forhor = (kalla: string, mTyp?: 'exit' | 'laxforhor'): KapitelForhor[] => serie(kalla).punkter
+      .filter((x) => x.procent !== null && x.koder.some((c) => kk.has(c)) && (mTyp === undefined || magmaTypAv(x) === mTyp))
       .map((x) => ({ etikett: kodEtikett(x.koder.filter((c) => kk.has(c))), prov: x.prov, datum: x.datum, procent: x.procent! }));
     return {
       nr: k.nr, namn: k.namn, exit: forhor('socrative-exit'), laxforhor: forhor('socrative-laxforhor'),

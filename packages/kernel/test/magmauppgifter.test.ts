@@ -118,9 +118,10 @@ describe('Del 153 · Magma-testens uppgifter ur PDF', () => {
     expect(omar.behoverForbattra).toEqual(['1.4']);
     expect(a.elever.find((e) => e.elevId === 'e1')!.behoverForbattra).toEqual([]);
 
-    // Den vanliga Magma-analysen visar kopian och originalet som ett test
+    // Den vanliga Magma-analysen: Del 319 — kopian heter Läxa och är en lektionsövning, så den slås inte ihop med
+    // diagnosen '8x 1.4 - 1.5' (kopior av samma typ räknas fortfarande som ett test, se magmaexport319.test.ts)
     const m = magmaAnalys(s, 'k', 'ma');
-    expect(m.prov.map((p) => [p.prov, p.antal])).toEqual([['8x 1.4 - 1.5 = Läxa 3 efter 1.5', 2], ['Diagnos Kap 1', 2], ['Okänt test', 1]]);
-    expect(m.elever.find((e) => e.elevId === 'e2')!.procent[0]).toBe(50);                // Omars senaste försök
+    expect(m.prov.map((p) => [p.prov, p.antal])).toEqual([['8x 1.4 - 1.5', 2], ['Läxa 3 efter 1.5', 1], ['Diagnos Kap 1', 2], ['Okänt test', 1]]);
+    expect(m.elever.find((e) => e.elevId === 'e2')!.procent[0]).toBe(25);                // Omars försök på diagnosen
   });
 });

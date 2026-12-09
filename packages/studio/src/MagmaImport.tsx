@@ -7,14 +7,16 @@
 import { useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
-  arFilImporterad, importeraResultat, laggTillElev, magmaAnalys, magmaOmdome, magmaProcent, magmaProvnamnUrFilnamn, magmaUppgiftsStatistik, MAGMA_TYP_NAMN, matchaElev,
-  nyttId, registreraFil, resultatProcent, taBortAllaMagma, taBortMagmaProv, tolkaMagmaNamn, tolkaMagmaRapport,
-  type Amne, type Klass, type MagmaAnalys, type MagmaOmdome, type MagmaRapport, type Resultat, type Struktur,
+  arFilImporterad, arMagmaExport, importeraResultat, laggTillElev, magmaAnalys, magmaKategori, magmaOmdome, magmaProcent, magmaProvnamnUrFilnamn, magmaTypBeslut, magmaTypNyckel,
+  magmaUppgiftsStatistik, MAGMA_KATEGORI_NAMN, MAGMA_KATEGORI_ORDNING, MAGMA_TYP_NAMN, MAGMA_VALBARA_TYPER, matchaElev,
+  nyttId, registreraFil, resultatProcent, sattMagmaTyp, taBortAllaMagma, taBortMagmaProv, tolkaMagmaNamn, tolkaMagmaRapport,
+  type Amne, type Klass, type MagmaAnalys, type MagmaKategori, type MagmaOmdome, type MagmaRapport, type MagmaValbarTyp, type Resultat, type Struktur,
 } from '@planner/kernel';
 import { lasStruktur } from './store.js';
 import { arkiveraFiler, tagVantandeFiler, uppladdningsText, useVantandeFiler } from './resultatarkiv.js';
 import { MagmaUppgifter } from './MagmaUppgifter.js';
 import { ImportFragor, type VantandeImport } from './ImportFragor.js';
+import { MagmaExportImport } from './MagmaExportImport.js';
 
 const OMDOME_KLASS: Record<MagmaOmdome, string> = { 'Under godkänt': 'ej', 'Godkänt': 'ok', 'Bra': 'bra', 'Utmärkt': 'utmarkt' };
 
@@ -55,6 +57,12 @@ export function MagmaImport({ s, klass, amne, kor }: {
   // Del 181: namn som passar flera elever → frågor efter importen
   const [vantande, setVantande] = useState<VantandeImport[]>([]);
   const idag = new Date().toISOString().slice(0, 10);
+  // Del 319: Magma-sammanställningen (flera flikar, alla test och Progression) har en egen import
+  const [exportFil, setExportFil] = useState<{ fil: File; arkiv: boolean } | null>(null);
+  // Del 319: lärarens typval för filerna innan de importeras (testnamnets nyckel → typ)
+  const [typVal, setTypVal] = useState<Record<string, MagmaValbarTyp>>({});
+  const typer = { ...(s.magmaTyper ?? {}), ...typVal };
+  const beslutFor = (f: MagmaFil) => magmaTypBeslut(f.prov, typer);
 
   const lasFiler = async (lista: FileList | File[] | null, arkiv = false) => {
     if (lista === null) return;
@@ -65,6 +73,7 @@ export function MagmaImport({ s, klass, amne, kor }: {
       const prov = magmaProvnamnUrFilnamn(fil.name);
       try {
         const wb = XLSX.read(await fil.arrayBuffer(), { type: 'array' });
+        if (arMagmaExport(wb.SheetNames)) { setExportFil({ fil, arkiv }); continue; }
         const blad = wb.SheetNames[0];
         const matris = XLSX.utils.sheet_to_json<Array<string | number | null>>(wb.Sheets[blad], { header: 1, raw: true, defval: null });
         const rapport = tolkaMagmaRapport(matris, blad);
@@ -82,7 +91,9 @@ export function MagmaImport({ s, klass, amne, kor }: {
     const omatchade = deltagare.filter((r) => matchaElev(s, klass.id, r.namn) === null).map((r) => r.namn);
     return { deltagare, omatchade, matchade: deltagare.length - omatchade.length };
   };
-  const importerbara = filer.filter((f) => f.rapport !== null && f.prov.trim() !== '' && (importeraOm || !f.redanInne) && (matchning(f).matchade > 0 || (skapaElever && matchning(f).omatchade.length > 0)));
+  // Del 319: lektionsövningar importeras inte (de kompletterar boken)
+  const importerbara = filer.filter((f) => f.rapport !== null && f.prov.trim() !== '' && (importeraOm || !f.redanInne) && magmaKategori(beslutFor(f).typ) !== 'ovning'
+    && (matchning(f).matchade > 0 || (skapaElever && matchning(f).omatchade.length > 0)));
 
   const importera = () => {
     if (amne === undefined) return;
@@ -90,6 +101,8 @@ export function MagmaImport({ s, klass, amne, kor }: {
     const nyaVantande: VantandeImport[] = [];
     kor(() => {
       let st = lasStruktur();
+      // Del 319: typer som läraren ändrat sparas och gäller framöver
+      for (const f of filer) { const v = typVal[magmaTypNyckel(f.prov)]; if (v !== undefined) st = sattMagmaTyp(st, f.prov, v); }
       for (const f of importerbara) {
         const { deltagare } = matchning(f);
         if (skapaElever) {
@@ -110,7 +123,7 @@ export function MagmaImport({ s, klass, amne, kor }: {
       }
       return st;
     }, `${importerbara.length} Magma-prov importerade — ${sparade} elevresultat sparade på ${amne.namn}${nyaElever > 0 ? ` · ${nyaElever} nya elever tillagda i ${klass.namn}` : ''}${nyaVantande.length > 0 ? ` · ${nyaVantande.reduce((a, v) => a + v.fragor.length, 0)} namn behöver ett svar nedan` : ''}.`);
-    setFiler([]);
+    setFiler([]); setTypVal({});
     setVantande(nyaVantande);
     arkivera(amne.id, importerbara.map((f) => f.filnamn));
   };
@@ -134,7 +147,9 @@ export function MagmaImport({ s, klass, amne, kor }: {
   return (
     <div className="uppg-kort st-magma-import">
       <b>📗 Magma-prov (xlsx)</b>{' '}
-      <small className="muted">Magmas resultatexport: en rad per elev, en kolumn per uppgift med 1 (rätt) eller 0 (fel); tomma rader = eleven gjorde inte provet. Bladnamnet ger datumet, filnamnet provnamnet (går att ändra). Resultaten sparas per elev med rätt/fel per uppgift och andel rätt; omdöme: <b>70–&lt;85 % Godkänt · 85–&lt;95 % Bra · 95–100 % Utmärkt</b>.</small>
+      <small className="muted">Magmas resultatexport: en rad per elev, en kolumn per uppgift med 1 (rätt) eller 0 (fel); tomma rader = eleven gjorde inte provet. Bladnamnet ger datumet, filnamnet provnamnet (går att ändra). Resultaten sparas per elev med rätt/fel per uppgift och andel rätt; omdöme: <b>70–&lt;85 % Godkänt · 85–&lt;95 % Bra · 95–100 % Utmärkt</b>.
+        {' '}<b>Magma-sammanställningen</b> (Magma_resultat_….xlsx med flikarna Testresultat, Uppgifter och Kunskaper) läses också här: alla Exit tickets, diagnoser och Progression för klasserna i filen på en gång. Typen (Diagnos, Exit ticket, Övning) kommer ur namnet; lektionsövningar importeras inte.</small>
+      {exportFil !== null && <MagmaExportImport s={s} amne={amne} fil={exportFil.fil} franArkiv={exportFil.arkiv} kor={kor} onKlar={() => setExportFil(null)} />}
       <div className="rad" style={{ marginTop: 6, gap: 8, flexWrap: 'wrap' }}>
         <input type="file" multiple accept=".xlsx,.xls" aria-label="Magma-filer" onChange={(e) => { void lasFiler(e.target.files); e.target.value = ''; }} />
         <label className="small"><input type="checkbox" checked={importeraOm} onChange={(e) => setImporteraOm(e.target.checked)} /> importera om redan importerade filer</label>
@@ -152,6 +167,18 @@ export function MagmaImport({ s, klass, amne, kor }: {
               <span title={f.filnamn}>📄 {f.filnamn}</span>
               {f.fel !== null ? <span className="st-krav ej">{f.fel}</span> : (<>
                 <label>Prov:{' '}<input aria-label={`Provnamn för ${f.filnamn}`} value={f.prov} onChange={(e) => andra(i, { prov: e.target.value })} style={{ width: 200 }} /></label>
+                {(() => {
+                  const b = beslutFor(f); const kat = magmaKategori(b.typ);
+                  return (
+                    <label title={`${MAGMA_TYP_NAMN[b.typ]} — ${b.regel}. Lektionsövningar importeras inte.`}>Typ:{' '}
+                      <select aria-label={`Typ för ${f.filnamn}`} value={kat === 'laxforhor' ? 'diagnos' : kat} onChange={(e) => setTypVal({ ...typVal, [magmaTypNyckel(f.prov)]: e.target.value as MagmaValbarTyp })}>
+                        {MAGMA_VALBARA_TYPER.map((x) => <option key={x} value={x}>{MAGMA_KATEGORI_NAMN[x]}</option>)}
+                      </select>
+                      {!b.saker && <span className="st-krav ej" title={b.regel}> ?</span>}
+                      {kat === 'ovning' && <span className="small muted"> importeras inte</span>}
+                    </label>
+                  );
+                })()}
                 <label>Datum:{' '}<input aria-label={`Provdatum för ${f.filnamn}`} type="date" value={f.datum} onChange={(e) => andra(i, { datum: e.target.value })} /></label>
                 <span className="small muted">{f.rapport!.uppgifter.length} uppgifter · {m.deltagare.length} deltog · {m.matchade} matchade{m.omatchade.length > 0 ? ` · ⚠ omatchade: ${m.omatchade.join(', ')}` : ''}</span>
                 {f.redanInne && <span className="muted small">redan importerad</span>}
@@ -206,9 +233,12 @@ function MagmaSparade({ s, klass, amne, kor }: { s: Struktur; klass: Klass; amne
   const elevIds = new Set(s.elever.filter((e) => e.klassId === klass.id).map((e) => e.id));
   const alla = (s.resultat ?? []).filter((r) => r.kalla === 'magma' && elevIds.has(r.elevId) && (amne === undefined || r.amneId === amne.id));
   // Del 178 · Ett prov per namn (importer med samma namn är kombinerade); typen ur namnkonventionen "Ma 8B Kap 1 Diagnos 1.3 - 1.4"
+  // Del 319: typen med lärarens val (Diagnos, Exit ticket, Övning) och sortering på typ eller datum
+  const [sortering, setSortering] = useState<'datum' | 'typ'>('datum');
+  const katIndex = (typ: Parameters<typeof magmaKategori>[0]) => MAGMA_KATEGORI_ORDNING.indexOf(magmaKategori(typ));
   const prov = [...new Map(alla.map((r) => [r.prov, { datum: r.datum, prov: r.prov, antal: 0 }])).values()]
-    .map((p) => ({ ...p, datum: alla.filter((r) => r.prov === p.prov).map((r) => r.datum).sort().at(-1) ?? p.datum, antal: alla.filter((r) => r.prov === p.prov).length, namn: tolkaMagmaNamn(p.prov) }))
-    .sort((a, b) => b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv'));
+    .map((p) => ({ ...p, datum: alla.filter((r) => r.prov === p.prov).map((r) => r.datum).sort().at(-1) ?? p.datum, antal: alla.filter((r) => r.prov === p.prov).length, namn: tolkaMagmaNamn(p.prov, s.magmaTyper) }))
+    .sort((a, b) => (sortering === 'typ' ? katIndex(a.namn.typ) - katIndex(b.namn.typ) : 0) || b.datum.localeCompare(a.datum) || a.prov.localeCompare(b.prov, 'sv'));
   const [valt, setValt] = useState('');
   if (prov.length === 0) return null;
   const nyckel = valt !== '' && prov.some((p) => p.prov === valt) ? valt : prov[0].prov;
@@ -239,9 +269,10 @@ function MagmaSparade({ s, klass, amne, kor }: { s: Struktur; klass: Klass; amne
       <div className="rad" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
         <label>Prov:{' '}
           <select aria-label="Sparat Magma-prov" value={nyckel} onChange={(e) => setValt(e.target.value)}>
-            {prov.map((p) => <option key={p.prov} value={p.prov}>{p.datum} · {MAGMA_TYP_NAMN[p.namn.typ]}{p.namn.kapitel !== null ? ` kap ${p.namn.kapitel}` : ''} · {p.prov}</option>)}
+            {prov.map((p) => <option key={p.prov} value={p.prov}>{sortering === 'typ' ? `${MAGMA_TYP_NAMN[p.namn.typ]} · ${p.datum}` : `${p.datum} · ${MAGMA_TYP_NAMN[p.namn.typ]}`}{p.namn.kapitel !== null ? ` kap ${p.namn.kapitel}` : ''} · {p.prov}</option>)}
           </select></label>
-        <span className={`st-typ magma-${valtProv.namn.typ}`} title="Typ ur filnamnet: Diagnos, Exit ticket, Läxförhör eller Screening">{MAGMA_TYP_NAMN[valtProv.namn.typ]}</span>
+        <button className="chipbtn act" title="Sortera proven i listan på typ (diagnoser, exit tickets, övningar) eller på datum" onClick={() => setSortering(sortering === 'typ' ? 'datum' : 'typ')}>{sortering === 'typ' ? 'Sorterat på typ' : 'Sorterat på datum'}</button>
+        <span className={`st-typ magma-${valtProv.namn.typ}`} title="Typ ur ditt val eller namnet: Diagnos, Exit ticket, Övning, Läxförhör eller Screening (årskursdiagnos)">{MAGMA_TYP_NAMN[valtProv.namn.typ]}</span>
         <span className="small muted">{datum} · {rs.length} elever · Utmärkt {antal('Utmärkt')} · Bra {antal('Bra')} · Godkänt {antal('Godkänt')} · Under godkänt {antal('Under godkänt')}</span>
         <span className="spacer" />
         {amne !== undefined && <button className="btn sec sm" aria-label={`Ta bort ${provnamn}`} title="Tar bort provets alla elevresultat (alla importdatum) och filposten" onClick={taBortProv}>🗑 Ta bort provet</button>}
@@ -369,7 +400,11 @@ function UtvecklingsLinjer({ analys, markeradElev }: { analys: MagmaAnalys; mark
 
 /** Analysrutan: per prov (staplar + omdömesremsa + svaga uppgifter) och per elev (utveckling, trend). */
 function MagmaAnalysVy({ s, klass, amne }: { s: Struktur; klass: Klass; amne: Amne | undefined }) {
-  const analys = magmaAnalys(s, klass.id, amne?.id);
+  // Del 319: typval — tomt = alla typer
+  const [kategorier, setKategorier] = useState<MagmaKategori[]>([]);
+  const allaProv = magmaAnalys(s, klass.id, amne?.id);
+  const finns = MAGMA_KATEGORI_ORDNING.filter((k) => allaProv.prov.some((p) => p.kategori === k));
+  const analys = kategorier.length === 0 ? allaProv : magmaAnalys(s, klass.id, amne?.id, kategorier);
   const [valtProv, setValtProv] = useState('');
   const [markerad, setMarkerad] = useState<string | null>(null);
   if (analys.prov.length === 0) return null;
@@ -380,6 +415,15 @@ function MagmaAnalysVy({ s, klass, amne }: { s: Struktur; klass: Klass; amne: Am
   return (
     <details className="st-magma-analys" open>
       <summary>📈 Magma-analys <small className="muted">· {analys.prov.length} prov · {klass.namn}{amne !== undefined ? ` · ${amne.namn}` : ''}</small></summary>
+      {finns.length > 1 && (
+        <div className="rad" role="group" aria-label="Typ av Magma-test" style={{ gap: 6, marginTop: 6 }}>
+          <button className={`chipbtn ${kategorier.length === 0 ? 'act' : ''}`} title="Visa alla typer" aria-pressed={kategorier.length === 0} onClick={() => { setKategorier([]); setValtProv(''); }}>Alla</button>
+          {finns.map((k) => (
+            <button key={k} className={`chipbtn ${kategorier.includes(k) ? 'act' : ''}`} aria-pressed={kategorier.includes(k)} title={`Visa bara ${MAGMA_KATEGORI_NAMN[k].toLowerCase()} (klicka igen för att ta bort)`}
+              onClick={() => { setKategorier(kategorier.includes(k) ? kategorier.filter((x) => x !== k) : [...kategorier, k]); setValtProv(''); }}>{MAGMA_KATEGORI_NAMN[k]}</button>
+          ))}
+        </div>
+      )}
 
       <div className="rad" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
         <label>Prov:{' '}

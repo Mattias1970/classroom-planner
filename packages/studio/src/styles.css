@@ -1788,3 +1788,28 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .grupp-tabell td input + input, .grupp-tabell .grupp-extra + input { margin-top: 4px; }
 .individ-planer { margin-top: 14px; }
 .individ-kalla { font-size: 11.5px; font-style: italic; }
+
+/* Del 319 · Kunskaper & utvecklingsområden (Magma Progression) och Magma-sammanställningen */
+.mk-panel { margin: 10px 0; border-left: 4px solid #1B5E20; }
+.mk-prick { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; border: 1px solid rgba(0, 0, 0, .25); }
+.mk-text { background: #F7FAF7; border: 1px solid #E0E8E0; border-radius: 8px; padding: 8px 12px; }
+.mk-text p { margin: 3px 0; line-height: 1.45; }
+.mk-kolumner { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 10px; }
+.mk-ruta { border: 1px solid #E3E6EA; border-radius: 8px; padding: 6px 10px; background: #fff; }
+.mk-ruta h4 { margin: 2px 0 6px; font-size: 14px; }
+.mk-utveckla { border-color: #EF9A9A; }
+.mk-klarar { border-color: #A5D6A7; }
+.mk-lista { list-style: none; padding-left: 0; margin: 0; }
+.mk-lista ul { list-style: none; padding-left: 8px; margin: 2px 0 6px; }
+.mk-lista li { margin: 2px 0; }
+.mk-fordelning { display: inline-flex; width: 160px; height: 16px; border-radius: 4px; overflow: hidden; background: #F1F3F6; font-size: 10px; vertical-align: middle; }
+.mk-fordelning span { display: inline-flex; align-items: center; justify-content: center; min-width: 12px; }
+.mk-testtabell td, .mk-testtabell th { text-align: center; white-space: nowrap; }
+.mk-testtabell td:first-child, .mk-testtabell th:first-child { text-align: left; }
+.mk-testtabell th.mk-typ-diagnos { background: #EDE7F6; }
+.mk-testtabell th.mk-typ-exit { background: #E3F2FD; }
+.mk-medel td { border-top: 2px solid #ccc; }
+.st-typ.magma-ovning { background: #ECEFF1; color: #455A64; }
+.st-magmaexport { border-left: 4px solid #6A1B9A; }
+.st-magmaexport-tabell td { vertical-align: middle; }
+.st-magmaexport-dubbletter { background: #FFF8E1; border-radius: 6px; padding: 4px 8px; margin: 4px 0; }

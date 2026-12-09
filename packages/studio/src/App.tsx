@@ -57,6 +57,7 @@ import { StudioStodPanel } from './StudioStod.js';
 import { useMobilLage } from './mobil/lage.js';
 import { RapportdesignVy, MallRendering, Trendsteg } from './rapportdesign.js';
 import { MagmaImport } from './MagmaImport.js';
+import { MagmaKunskaper } from './MagmaKunskaper.js';
 import { ImportFragor, type VantandeImport } from './ImportFragor.js';
 import { NamnFragor } from './NamnFragor.js';
 import { DigiExamImport } from './DigiExamImport.js';
@@ -6535,6 +6536,8 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
   const [omfang, setOmfangRaw] = useState<Omfang>('kapitel');
   const setOmfang = (o: Omfang) => { setOmfangRaw(o); sparaInstallning('st.omfang', o); };
   const [visaProv, setVisaProv] = useState('');
+  // Del 319: 🧭 Kunskaper & utvecklingsområden (Magma Progression) — egen knapp i Resultat för matematik
+  const [visaKunskaper, setVisaKunskaper] = useState(false);
 
   if (klass === undefined) return <div className="card"><h2>📊 SuperTeach</h2><p className="muted">Skapa klasser och elever under 🗂 Struktur först.</p></div>;
 
@@ -6788,6 +6791,11 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
             {amnen.map((a) => <option key={a.id} value={a.id}>{a.namn}</option>)}
           </select></label>
         {amne !== undefined && <SparaMeny typ="superteach" s={s} amneId={amne.id} kor={kor} meddela={meddela} />}
+        {amne !== undefined && amnesKallor(amne.namn).includes('magma') && (
+          <button className={`btn ${visaKunskaper ? '' : 'sec'}`} aria-pressed={visaKunskaper}
+            title="Vilka områden varje elev och klassen klarar och vilka utvecklingsområden de har (Magmas Progression), och Magma-testens resultat i procent — Exit tickets och diagnoser"
+            onClick={() => setVisaKunskaper(!visaKunskaper)}>🧭 Kunskaper & utvecklingsområden</button>
+        )}
         <span className="spacer" />
         {amnesKallor(amne?.namn).map((k) => (
           <button key={k} className={`chipbtn ${filter.includes(k) ? 'act' : ''}`}
@@ -6806,6 +6814,10 @@ function SuperTeachMedKlass({ s, kor, meddela, klassIdIn, amneIdIn, periodIn, so
         })}
         <InfoKnapp id="omfang" />
       </div>
+
+      {visaKunskaper && amne !== undefined && amnesKallor(amne.namn).includes('magma') && (
+        <MagmaKunskaper s={s} klass={klass} amne={amne} kor={kor} onStang={() => setVisaKunskaper(false)} />
+      )}
 
       {varningar.length > 0 && (
         <div className="st-varning">⚠ <b>{varningar.length} förväntade prov saknar resultat:</b>{' '}
