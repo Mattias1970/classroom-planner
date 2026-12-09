@@ -270,5 +270,6 @@ describe('Del 254 · två flikar', () => {
     expect(kvar.lasStruktur().klasser.map((k) => k.namn)).toEqual(['8Q']);
     expect(host.textContent).toContain('8Q');
     act(() => rot.unmount());
-  });
+    // Del 320: testet laddar hela appen på nytt — på en belastad dator (hela sviten, appen igång) tar det över 5 s
+  }, 30000);
 });
