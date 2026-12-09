@@ -18,6 +18,7 @@ export * from './domain/digiexam.js';
 export * from './domain/magmauppgifter.js';
 export * from './domain/magmaprogression.js';
 export * from './domain/magmaexport.js';
+export * from './domain/fargniva.js';
 export * from './domain/provlapp.js';
 export * from './domain/roster.js';
 export * from './domain/elevrapport.js';

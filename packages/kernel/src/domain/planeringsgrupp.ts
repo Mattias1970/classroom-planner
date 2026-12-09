@@ -63,6 +63,14 @@ export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn:
     if (automatisk === undefined) delete ny.automatisk;
     return ny;
   };
+  // Del 321 · En elev har en färg: de valda tas ur klassens grupper med en annan nivå (de som inte valts ligger kvar
+  // i sina färggrupper). Grupper med samma nivå rörs inte.
+  const nyNiva = g.niva ?? (gammal !== undefined ? gruppensNiva(gammal) : 'stod');
+  const valdaSet = new Set(elevIds);
+  const forut = alla;
+  const utanAndraFarger = alla.map((x) => (x.klassId !== g.klassId || x.id === g.id || gruppensNiva(x) === nyNiva || !x.elevIds.some((id) => valdaSet.has(id))
+    ? x : { ...x, elevIds: x.elevIds.filter((id) => !valdaSet.has(id)) }));
+  s = utanAndraFarger === forut ? s : { ...s, planeringsGrupper: utanAndraFarger };
   if (gammal !== undefined) {
     // En elev som nu är med i alla ämnen behöver inte stå som tillagd i ett enskilt ämne
     const perAmne = Object.fromEntries(Object.entries(gammal.perAmne ?? {})
@@ -71,10 +79,10 @@ export function sparaGrupp(s: Struktur, g: { id?: string; klassId: string; namn:
       .filter(([, v]) => v.med.length + v.utan.length > 0));
     const ny: PlaneringsGrupp = tillagg({ ...gammal, namn, elevIds, ...(Object.keys(perAmne).length > 0 ? { perAmne } : {}) });
     if (Object.keys(perAmne).length === 0) delete ny.perAmne;
-    return { s: riskzonVal({ ...s, planeringsGrupper: alla.map((x) => (x.id === gammal.id ? ny : x)) }, g.klassId, gammal.automatisk, automatisk), id: gammal.id };
+    return { s: riskzonVal({ ...s, planeringsGrupper: (s.planeringsGrupper ?? []).map((x) => (x.id === gammal.id ? ny : x)) }, g.klassId, gammal.automatisk, automatisk), id: gammal.id };
   }
   const id = nyttId('grupp');
-  return { s: riskzonVal({ ...s, planeringsGrupper: [...alla, tillagg({ id, klassId: g.klassId, namn, elevIds })] }, g.klassId, undefined, automatisk), id };
+  return { s: riskzonVal({ ...s, planeringsGrupper: [...(s.planeringsGrupper ?? []), tillagg({ id, klassId: g.klassId, namn, elevIds })] }, g.klassId, undefined, automatisk), id };
 }
 
 /**

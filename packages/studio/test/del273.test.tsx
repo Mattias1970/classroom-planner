@@ -88,7 +88,8 @@ describe('Del 273 · fliken 👥 Grupper', () => {
     await tryck(knapp('Ny grupp'));
     expect((q('[aria-label="Gruppens namn"]') as HTMLInputElement).value).toBe('Grupp 1');
     expect([...q('[aria-label="Elever att välja till gruppen"]')!.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual([
-      'Anna Berg Stigande', 'Omar Ali Riskzon', 'Pia Provlund Stabil', 'Ted Testsson utan resultat',
+      // Del 321 · varje elev står med sin färggrupp (alla är Blå om inget annat gäller)
+      'Anna Berg Blå Stigande', 'Omar Ali Blå Riskzon', 'Pia Provlund Blå Stabil', 'Ted Testsson Blå utan resultat',
     ]);
     expect([...q('[aria-label="Välj ur resultatgrupperna"]')!.querySelectorAll('button')].map((b) => `${b.textContent}${b.disabled ? ' (av)' : ''}`)).toEqual([
       'Riskzon (1)', 'Ojämn utveckling (0) (av)', 'Stabil (1)', 'Stigande (1)', 'Utmärkt (0) (av)', 'Rensa (av)',
@@ -100,7 +101,7 @@ describe('Del 273 · fliken 👥 Grupper', () => {
     expect(klassensGrupper(s(), 'b')).toMatchObject([{ namn: 'Grupp 1', elevIds: ['e2', 'e4'] }]);
     expect(medd.at(-1)).toContain('Gruppen ”Grupp 1” i 8B är sparad med 2 elever.');
     // Gruppens kort: eleverna med resultatgrupp, och vilka resultatgrupper som finns i gruppen
-    expect(chips('Grupp 1')).toEqual(['Omar Ali Riskzon', 'Ted Testsson utan resultat']);
+    expect(chips('Grupp 1')).toEqual(['Omar Ali Grön (Blå) Riskzon', 'Ted Testsson Grön (Blå) utan resultat']);   // Del 321 · temporärt gröna
     expect(q('[aria-label="Resultatgrupper i Grupp 1"]')!.textContent).toBe('Resultatgrupper i gruppen: Riskzon 1 · utan resultat 1');
     expect(q('[aria-label="Gruppen Grupp 1"]')!.textContent).toContain('2 elever i Matematik');
   });
@@ -123,7 +124,8 @@ describe('Del 273 · fliken 👥 Grupper', () => {
     await valj(q('[aria-label="Lägg till elev i Grupp 1 bara i Biologi"]'), 'e3');
     expect(medd.slice(-2)).toEqual(['Ted Testsson är inte med i Grupp 1 i Biologi.', 'Pia Provlund är med i Grupp 1 i Biologi.']);
     // Biologin har inga resultat: alla står utan resultatgrupp där
-    expect(chips('Grupp 1')).toEqual(['Omar Ali utan resultat', 'Pia Provlund utan resultatbara i Biologi', 'Ted Testsson inte i Biologi']);
+    // Del 321 · i en grön grupp står eleverna som temporärt gröna: Grön (Blå)
+    expect(chips('Grupp 1')).toEqual(['Omar Ali Grön (Blå) utan resultat', 'Pia Provlund Grön (Blå) utan resultatbara i Biologi', 'Ted Testsson inte i Biologi']);
     expect(q('[aria-label="Gruppen Grupp 1"]')!.textContent).toContain('2 elever i Biologi · 2 elever i gruppen i övrigt');
     expect(klassensGrupper(s(), 'b')[0]).toMatchObject({ elevIds: ['e2', 'e4'], perAmne: { biB: { med: ['e3'], utan: ['e4'] } } });
     // Ted läggs tillbaka
@@ -227,7 +229,7 @@ describe('Del 273 · i appen', () => {
     const flik = (text: string) => [...div.querySelectorAll('button.flik')].find((b) => b.textContent!.includes(text)) as HTMLButtonElement;
     await tryck(flik('Grupper'));
     expect(q('.planeringsgrupper h3')!.textContent).toBe('👥 Grupper i 8B');
-    expect(chips('Grupp 1')).toEqual(['Omar Ali Riskzon', 'Ted Testsson utan resultat']);
+    expect(chips('Grupp 1')).toEqual(['Omar Ali Grön (Blå) Riskzon', 'Ted Testsson Grön (Blå) utan resultat']);   // Del 321 · temporärt gröna
     // Lektionssidan för nästa lektion (ons 2/12 08:25–09:15, 3.2)
     await tryck(flik('Detaljplanering'));
     expect(q('.ls-tavla-bar')!.textContent).toContain('08:25 – 09:15');

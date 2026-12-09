@@ -65,6 +65,7 @@ import { TeamsImport } from './TeamsImport.js';
 import { Utvecklingssamtal } from './Utvecklingssamtal.js';
 import { VeckorapportLarm, Veckorapporter, nuSvensk } from './Veckorapporter.js';
 import { RiskLarmBand } from './RiskLarm.js';
+import { GruppLarmBand, gruppAttGora } from './FargGrupper.js';
 import { useAndroidLas } from './mobil/android.js';
 import { DigiExamLarmPanel } from './ProvLarm.js';
 import { Elevkort } from './Elevkort.js';
@@ -285,6 +286,8 @@ export function App() {
   }, [androidLas.forGammal]); // eslint-disable-line react-hooks/exhaustive-deps
   // Del 288 · Riskzonslarm: elever i riskzonen som behöver en anpassning, och larm som går igen
   const riskLarmLista = useMemo(() => { try { return allaRiskLarm(s, nuSvensk().datum); } catch { return []; } }, [s]);
+  // Del 321 · Färggrupperna: temporärt gröna att utvärdera, elever i Röd och i Riskzon att prata med
+  const gruppLarm = useMemo(() => { try { return gruppAttGora(s, nuSvensk().datum); } catch { return { gron: 0, rod: 0, risk: 0 }; } }, [s]);
   const [oppnaKort, setOppnaKort] = useState<{ elevId: string; n: number } | undefined>(undefined);
   // Notiser: förväntade prov utan resultat i vald klass (samma varning som i SuperTeach)
   const notiser = useMemo(() => {
@@ -357,6 +360,7 @@ export function App() {
           {arkivBevakning}
           {vy.typ !== 'elever' && <VeckorapportLarm s={s} kor={kor} onOppna={() => setVy({ typ: 'elever' })} />}
           <RiskLarmBand larm={riskLarmLista} kor={kor} onOppna={(l) => { setFilter((f) => ({ ...f, klassId: l.klassId, amneId: l.amneId })); setVy({ typ: 'elever' }); setOppnaKort({ elevId: l.elevId, n: Date.now() }); }} />
+          <GruppLarmBand antal={gruppLarm} onOppna={() => setVy({ typ: 'grupper' })} />
           {vy.typ === 'oversikt' && <Oversikt s={s} filter={filter} setVy={setVy} struktur={struktur} lasaret={<Lasaret s={s} skolarId={filter.skolarId} kor={kor} />} vikarie={<VikarieKnapp s={s} skolarId={filter.skolarId} kor={kor} meddela={setMsg} />} />}
           {vy.typ === 'planering' && (
             <div className="v3-sida-innehall">
@@ -384,7 +388,7 @@ export function App() {
           )}
           {vy.typ === 'grupper' && (
             <div className="v3-sida-innehall">
-              <Kort rubrik="👥 Elevgrupper" under="grupper som utgår från klassens gemensamma planering — stödgruppen tar med Riskzon automatiskt">
+              <Kort rubrik="👥 Elevgrupper" under="färggrupperna Grön, Blå och Röd med rullande 2-veckorssnitt och utvärdering — grupper som utgår från klassens gemensamma planering">
                 <ElevgruppMeny s={s} skolarId={filter.skolarId} klassId={filter.klassId} amneId={filter.amneId} kor={kor} meddela={setMsg} />
               </Kort>
             </div>

@@ -9,7 +9,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   STODGRUPP_NAMN, bokFromImport, importeraResultat, klassensGrupper, laggInBamForslag, laggTillAmne, laggTillElev, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering,
-  resetIdRaknare, riskzonGrupp, sparaBok, sparaGrupp, tomStruktur, type Struktur,
+  resetIdRaknare, sparaBok, sparaGrupp, tomStruktur, type Struktur,
 } from '@planner/kernel';
 import { ElevgruppMeny, gruppMenyKlasser } from '../src/ElevgruppMeny';
 import { sparaStruktur } from '../src/store';
@@ -66,33 +66,34 @@ describe('Del 315 · menyn 👥 Elevgrupper', () => {
     expect(gruppMenyKlasser(bygg(), 'la').map((k) => k.namn)).toEqual(['8A', '8B']);
   });
 
-  it('när menyn öppnas får klasserna en stödgrupp som tar med Riskzon automatiskt', () => {
+  // Del 321 · Riskzon flyttar inte längre någon automatiskt (lärarens beslut 9 december 2026): menyn skapar ingen
+  // stödgrupp — eleven i Riskzon står under Att göra, och läraren pratar med eleven om Grön.
+  it('när menyn öppnas skapas ingen grupp — eleven i Riskzon står under Att göra och flyttas till Grön först efter samtalet', async () => {
     const m = montera(bygg());
-    expect(m.medd).toHaveLength(1);
-    expect(m.medd[0]).toContain('Stödgruppen är skapad i 8A, 8B');
-    expect(riskzonGrupp(m.s(), 'b')?.namn).toBe(STODGRUPP_NAMN);
-    expect(rader()).toEqual([
-      `8A | ${STODGRUPP_NAMN}Riskzon automatiskt | 🟢 Grön | ingen i Riskzon just nu | —`,
-      `8B | ${STODGRUPP_NAMN}Riskzon automatiskt | 🟢 Grön | 1 elev: Omar Ali | Riskzon 1`,
-    ]);
-    // Klassens grupper i ämnet syns nedanför, med märket och eleven
-    const kort = div.querySelector(`[aria-label="Gruppen ${STODGRUPP_NAMN}"]`)!;
-    expect(kort.textContent).toContain('Riskzon automatiskt');
-    expect(kort.querySelector(`[aria-label="Elever i ${STODGRUPP_NAMN}"]`)!.textContent).toContain('Omar Ali');
-    expect(kort.querySelector(`[aria-label="Elever i ${STODGRUPP_NAMN}"]`)!.textContent).toContain('automatiskt');
+    expect(m.medd).toHaveLength(0);
+    expect(klassensGrupper(m.s(), 'b')).toEqual([]);
+    const attGora = div.querySelector('[aria-label="Att göra i grupperna"]')!;
+    expect(attGora.textContent).toContain('Omar Ali i Riskzon i Matematik sedan');
+    expect(attGora.textContent).toContain('Prata med eleven om hen vill flyttas till Grön grupp och arbeta med gröna startuppgifter.');
+    await tryck(knapp('Flytta till Grön'));
+    expect(m.medd.at(-1)).toBe('Omar Ali är temporärt Grön (gruppen Grön skapades) — utvärdering 24/12.');
+    const g = klassensGrupper(m.s(), 'b')[0];
+    expect(g).toMatchObject({ namn: 'Grön', elevIds: ['e2'] });
+    expect(m.s().tempGron).toMatchObject([{ elevId: 'e2', fran: '2026-12-10', grund: 'bla', nasta: '2026-12-24' }]);
+    expect(rader()).toEqual(['8A | inga grupper', '8B | Grön | 🟢 Grön | 1 elev: Omar Ali (Grön (Blå)) | Riskzon 1']);
   });
 
-  it('har klassen redan en egen stödgrupp föreslås den ta med Riskzon i stället för en grupp till', async () => {
-    const { s: s0, id } = sparaGrupp(bygg(), { klassId: 'b', namn: 'Grupp 1', elevIds: ['e1'] });
+  it('en grupp som tog med Riskzon automatiskt får eleverna som är med nu som temporärt gröna och slutar ta med Riskzon', () => {
+    const { s: s0, id } = sparaGrupp(bygg(), { klassId: 'b', namn: STODGRUPP_NAMN, elevIds: [], niva: 'stod', automatisk: 'riskzon' });
     const m = montera(s0);
-    expect(klassensGrupper(m.s(), 'b').map((g) => g.namn)).toEqual(['Grupp 1']);
-    await tryck(knapp('ta med Riskzon automatiskt'));
+    expect(m.medd[0]).toContain('Riskzon flyttar inte längre elever automatiskt — 1 elev som var med automatiskt är nu temporärt Grön.');
     const g = klassensGrupper(m.s(), 'b').find((x) => x.id === id)!;
-    expect(g.automatisk).toBe('riskzon');
-    expect(rader().find((r) => r.startsWith('8B'))).toContain('2 elever: Anna Berg, Omar Ali');
+    expect(g.automatisk).toBeUndefined();
+    expect(g.elevIds).toEqual(['e2']);
+    expect(m.s().tempGron?.[0]).toMatchObject({ elevId: 'e2', grund: 'bla' });
   });
 
-  it('en ny grupp får nivå och automatiskt urval i redigeringen', async () => {
+  it('en ny grupp får nivå i redigeringen (inget automatiskt urval)', async () => {
     const m = montera(bygg());
     await tryck(knapp('Ny grupp'));
     const red = div.querySelector('[aria-label="Ny grupp i 8B"]')!;

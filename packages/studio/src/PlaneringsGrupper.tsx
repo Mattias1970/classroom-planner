@@ -7,9 +7,9 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ANPASSAD_NOTIS, BAM_TYPER, BAM_TYPNAMN_FLERA, GRUPP_NIVAER, GRUPP_NIVA_FARG, GRUPP_NIVA_NAMN, GRUPP_NIVA_PRICK, KLUSTER_NAMN, automatiskaElevIds, amnesPlanFor, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
+  ANPASSAD_NOTIS, BAM_TYPER, BAM_TYPNAMN_FLERA, FARG_NAMN, GRUPP_NIVAER, GRUPP_NIVA_FARG, GRUPP_NIVA_NAMN, GRUPP_NIVA_PRICK, KLUSTER_NAMN, amnesPlanFor, elevensFarg, synkaGronaFlyttar, bamAvvikelse, bamGruppFor, bamMallarFor, bamTypFor, effektivaNivaer, eleverIResultatgrupp, gruppensArbete, gruppensBam,
   eleverMedEgenPlan, elevensGrupper, elevensLektion, elevensPlanering, gruppensElever, gruppensNiva, gruppensPlanering, gruppensTidslinje, gruppensResultatgrupper, hamtaGruppLektion, provlappForGrupp, hamtaLektionsplan, klassensElever, klassensGrupper, ledigtGruppnamn, lektionensBam, lektionsNamn, mallensTyp, resultatgrupper,
-  lektionensFilmTitlar, riskzonGrupp, sattElevLektion, skapaRiskzonGrupp, sattGruppBam, sattGruppElevIAmne, sattGruppLektion, sattGruppNiva, sparaGrupp, standardBamDelar, taBortGrupp, tavelTidslinje,
+  lektionensFilmTitlar, sattElevLektion, sattGruppBam, sattGruppElevIAmne, sattGruppLektion, sattGruppNiva, sparaGrupp, standardBamDelar, taBortGrupp, tavelTidslinje,
   type Amne, type BamDel, type BamTyp, type Bok, type GruppNiva, type Kluster, type LektionensBam, type PlaneradLektion, type PlaneringsGrupp, type Struktur,
 } from '@planner/kernel';
 import { BamRedigering } from './BamRedigering.js';
@@ -26,6 +26,12 @@ export function ResultatMarke({ kluster }: { kluster: Kluster | null }) {
   return <span className={`rg-marke ${kluster ?? 'ingen'}`} title={kluster === null ? 'Eleven har inga resultat i urvalet — ingen resultatgrupp' : `Resultatgrupp (Resultat → Trendkluster): ${KLUSTER_NAMN[kluster]}`}>{kluster === null ? 'utan resultat' : KLUSTER_NAMN[kluster]}</span>;
 }
 
+/** Del 321 · Elevens färg: Grön (Blå) när eleven är temporärt Grön, annars Grön, Blå eller Röd. */
+export function FargMarke({ s, elevId, amneId }: { s: Struktur; elevId: string; amneId?: string }) {
+  const f = elevensFarg(s, elevId, amneId);
+  return <span className={`fg-marke ${f.farg}`} title={f.farg === 'gron' ? `Temporärt Grön${f.temp !== null ? ` sedan ${f.temp.fran}, utvärdering ${f.temp.nasta}` : ''} — grundfärg ${FARG_NAMN[f.grund]}` : `Färggrupp: ${FARG_NAMN[f.farg]}`}>{f.etikett}</span>;
+}
+
 /** Ny grupp eller ändra en grupp: namn och elever — med snabbval ur resultatgrupperna. */
 export function GruppRedigering({ s, klassId, amneId, grupp, kor, onKlar }: {
   s: Struktur; klassId: string;
@@ -39,11 +45,10 @@ export function GruppRedigering({ s, klassId, amneId, grupp, kor, onKlar }: {
   const [valda, setValda] = useState<string[]>(grupp?.elevIds ?? []);
   const [resAmne, setResAmne] = useState(amneId ?? '');
   const [fel, setFel] = useState('');
-  // Del 315 · nivån och om Riskzon-eleverna ska komma med automatiskt
+  // Del 315 · nivån. Del 321: Riskzon tas inte med automatiskt längre — prata med eleven om Grön (Elevgrupper → Att göra)
   const [niva, setNiva] = useState<GruppNiva>(grupp === undefined ? 'stod' : gruppensNiva(grupp));
-  const [auto, setAuto] = useState(grupp?.automatisk === 'riskzon');
   const elever = useMemo(() => klassensElever(s, klassId), [s, klassId]);
-  const autoIds = useMemo(() => (auto ? automatiskaElevIds(s, { id: grupp?.id ?? '', klassId, namn: '', elevIds: [], automatisk: 'riskzon' }, resAmne === '' ? undefined : resAmne) : []), [s, auto, grupp?.id, klassId, resAmne]);
+  const idag = new Date().toISOString().slice(0, 10);
   const rg = useMemo(() => resultatgrupper(s, klassId, resAmne === '' ? undefined : resAmne), [s, klassId, resAmne]);
   const amnen = s.amnen.filter((a) => a.klassId === klassId);
   const klassNamn = s.klasser.find((k) => k.id === klassId)?.namn ?? '';
@@ -66,15 +71,8 @@ export function GruppRedigering({ s, klassId, amneId, grupp, kor, onKlar }: {
           <select aria-label="Gruppens nivå" title="Gruppens nivå av klassens uppgifter när inget eget arbete är skrivet — och vilken startuppgift gruppen får: 🟢 stöd = E-nivån (grön), 🔵 ordinarie = klassens uppgifter (blå), 🔴 högre = uppgifterna över E-nivån (röd)" value={niva} onChange={(e) => setNiva(e.target.value as GruppNiva)}>
             {GRUPP_NIVAER.map((n) => <option key={n} value={n}>{GRUPP_NIVA_PRICK[n]} {GRUPP_NIVA_NAMN[n]}</option>)}
           </select></label>
-        <label className="small grupp-auto" title="Eleverna i resultatgruppen Riskzon (Resultat → Trendkluster) kommer med automatiskt — i varje ämne de som är i Riskzon i just det ämnet. Urvalet räknas om när nya resultat kommer in; eleverna du bockar i nedan är med dessutom">
-          <input type="checkbox" aria-label="Ta med eleverna i Riskzon automatiskt" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Ta med eleverna i <b>Riskzon</b> automatiskt</label>
+        <span className="small muted" style={{ maxWidth: 460 }}>Eleverna som inte bockas i ligger kvar i sina färggrupper. De som bockas i får gruppens färg{niva === 'stod' ? ' — att flyttas till Grön är temporärt och utvärderas varannan vecka' : ''}.</span>
       </div>
-      {auto && (
-        <p className="small grupp-auto-lista" aria-label="Kommer med automatiskt">
-          <b>Kommer med automatiskt nu{resAmne === '' ? ' (Riskzon i något av klassens ämnen)' : ` (Riskzon i ${amnen.find((a) => a.id === resAmne)?.namn ?? 'ämnet'})`}:</b>{' '}
-          {autoIds.length === 0 ? 'ingen elev är i Riskzon just nu' : elever.filter((e) => autoIds.includes(e.id)).map((e) => e.namn).join(', ')}
-        </p>
-      )}
       <div className="rad grupp-snabbval" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Välj ur resultatgrupperna">
         <span className="small">Välj ur resultatgrupp:</span>
         {KLUSTER.map((k) => {
@@ -88,19 +86,21 @@ export function GruppRedigering({ s, klassId, amneId, grupp, kor, onKlar }: {
       <ul className="grupp-elever" aria-label="Elever att välja till gruppen">
         {elever.map((e) => (
           <li key={e.id}><label title={`Bocka i för att ta med ${e.namn} i gruppen`}>
-            <input type="checkbox" aria-label={`Elev ${e.namn}`} checked={valda.includes(e.id)} onChange={() => vaxla(e.id)} /> {e.namn}</label> <ResultatMarke kluster={rg.get(e.id) ?? null} /></li>
+            <input type="checkbox" aria-label={`Elev ${e.namn}`} checked={valda.includes(e.id)} onChange={() => vaxla(e.id)} /> {e.namn}</label> <FargMarke s={s} elevId={e.id} /> <ResultatMarke kluster={rg.get(e.id) ?? null} /></li>
         ))}
       </ul>
       <p className="small" aria-label="Resultatgrupper bland de valda" style={{ margin: '4px 0' }}>
-        <b>{elevOrd(valda.length)} valda{auto ? ' + Riskzon automatiskt' : ''}</b>{valda.length > 0 ? ` — resultatgrupper: ${[...valdaKluster.map((x) => `${KLUSTER_NAMN[x.k]} ${x.antal}`), ...(utan > 0 ? [`utan resultat ${utan}`] : [])].join(' · ')}` : ''}
+        <b>{elevOrd(valda.length)} valda</b>{valda.length > 0 ? ` — resultatgrupper: ${[...valdaKluster.map((x) => `${KLUSTER_NAMN[x.k]} ${x.antal}`), ...(utan > 0 ? [`utan resultat ${utan}`] : [])].join(' · ')}` : ''}
       </p>
       {fel !== '' && <p className="status warn" role="alert">✗ {fel}</p>}
       <div className="rad" style={{ gap: 6 }}>
         <button type="button" className="btn sm" title="Spara gruppen — den gäller i alla klassens ämnen och följer klassens lektioner. Ångra med ↩ eller Ctrl+Z"
           onClick={() => {
             try {
-              const r = sparaGrupp(lasStruktur(), { ...(grupp !== undefined ? { id: grupp.id } : {}), klassId, namn, elevIds: valda, niva, automatisk: auto ? 'riskzon' : null });
-              kor(() => r.s, `Gruppen ”${namn.trim()}” i ${klassNamn} är sparad med ${elevOrd(valda.length)}${auto ? ' och eleverna i Riskzon automatiskt' : ''}. Nivå: ${GRUPP_NIVA_NAMN[niva].toLowerCase()}. Den följer klassens lektioner — ge den egen BAM och eget arbete under 👥 Grupper.`);
+              const r = sparaGrupp(lasStruktur(), { ...(grupp !== undefined ? { id: grupp.id } : {}), klassId, namn, elevIds: valda, niva, automatisk: null });
+              // Del 321 · flyttar till och från Grön följs (temporärt Grön, utvärdering varannan vecka)
+              const ny = synkaGronaFlyttar(r.s, klassId, idag);
+              kor(() => ny, `Gruppen ”${namn.trim()}” i ${klassNamn} är sparad med ${elevOrd(valda.length)}. Nivå: ${GRUPP_NIVA_NAMN[niva].toLowerCase()}${niva === 'stod' ? ' — temporärt, utvärdering om två veckor' : ''}. De som inte valdes ligger kvar i sina färggrupper. Ge gruppen egen BAM och eget arbete under 👥 Grupper.`);
               onKlar();
             } catch (e) { setFel((e as Error).message); }
           }}>💾 Spara gruppen</button>
@@ -261,10 +261,6 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
       </p>
       <div className="rad" style={{ gap: 8 }}>
         <button className="btn sm" title="Skapa en ny grupp: ge den ett namn och välj elever — till exempel alla i resultatgruppen Riskzon" onClick={() => { setFel(''); setRedigerar('ny'); }}>➕ Ny grupp</button>
-        {riskzonGrupp(s, amne.klassId) === null && (
-          <button className="btn sec sm" title="Skapa en stödgrupp (nivå stöd, grön startuppgift) som automatiskt tar med eleverna i Riskzon — i varje ämne de som är i Riskzon i just det ämnet. Ångra med ↩ eller Ctrl+Z"
-            onClick={() => forsok(() => { const r = skapaRiskzonGrupp(lasStruktur(), amne.klassId); kor(() => r.s, `${klassensGrupper(r.s, amne.klassId).find((g) => g.id === r.id)?.namn ?? 'Stödgruppen'} i ${klass?.namn ?? ''} tar med eleverna i Riskzon automatiskt.`); })}>🟢 Stödgrupp med Riskzon</button>
-        )}
       </div>
       {redigerar === 'ny' && <GruppRedigering s={s} klassId={amne.klassId} amneId={amne.id} kor={kor} onKlar={() => setRedigerar(null)} />}
       {fel !== '' && <p className="status warn" role="alert">✗ {fel}</p>}
@@ -276,14 +272,11 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
         const baraHar = new Set(g.perAmne?.[amne.id]?.med ?? []);
         const inteHar = allaElever.filter((e) => (g.perAmne?.[amne.id]?.utan ?? []).includes(e.id));
         const kanLaggas = allaElever.filter((e) => !iAmnet.has(e.id) && !inteHar.includes(e));
-        // Del 315 · de som är med bara för att de är i Riskzon i ämnet
-        const autoHar = new Set(automatiskaElevIds(s, g, amne.id).filter((id) => !g.elevIds.includes(id) && !baraHar.has(id)));
         return (
           <section key={g.id} className="grupp-kort" aria-label={`Gruppen ${g.namn}`}>
             <div className="rad" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <b className="grupp-namn"><span aria-hidden="true">{GRUPP_NIVA_PRICK[gruppensNiva(g)]}</span> {g.namn}</b>
-              {g.automatisk === 'riskzon' && <span className="grupp-auto-marke" title={`Eleverna i Riskzon i ${amne.namn} (Resultat → Trendkluster) är med automatiskt — urvalet räknas om när nya resultat kommer in`}>Riskzon automatiskt</span>}
-              <span className="small muted">{elevOrd(rg.elever.length)} i {amne.namn}{g.automatisk !== 'riskzon' && (rg.elever.length !== g.elevIds.length || !g.elevIds.every((id) => iAmnet.has(id))) ? ` · ${elevOrd(g.elevIds.length)} i gruppen i övrigt` : ''}</span>
+              <span className="small muted">{elevOrd(rg.elever.length)} i {amne.namn}{rg.elever.length !== g.elevIds.length || !g.elevIds.every((id) => iAmnet.has(id)) ? ` · ${elevOrd(g.elevIds.length)} i gruppen i övrigt` : ''}</span>
               <label className="small">Nivå{' '}
                 <select aria-label={`Nivå för ${g.namn}`} title="Gruppens nivå av klassens uppgifter när inget eget arbete är skrivet: Grön = uppgifterna på E-nivå, Blå = klassens uppgifter, Röd = uppgifterna över E-nivå" value={gruppensNiva(g)}
                   onChange={(e) => { const niva = e.target.value as GruppNiva; kor(() => sattGruppNiva(lasStruktur(), g.id, niva), `${g.namn}: ${GRUPP_NIVA_NAMN[niva]}.`); }}>
@@ -299,20 +292,20 @@ export function PlaneringsGrupper({ s, amneId, idag, kor, bok, meddela }: {
             <p className="small grupp-rg" aria-label={`Resultatgrupper i ${g.namn}`}><b>Resultatgrupper i gruppen:</b> {rg.text === '' ? 'inga elever i ämnet' : rg.text}</p>
             <ul className="grupp-chips" aria-label={`Elever i ${g.namn}`}>
               {rg.elever.map(({ elev, kluster }) => (
-                <li key={elev.id}>{elev.namn} <ResultatMarke kluster={kluster} />{baraHar.has(elev.id) && <span className="grupp-bara" title={`Med i gruppen bara i ${amne.namn}`}>bara i {amne.namn}</span>}{autoHar.has(elev.id) && <span className="grupp-bara" title={`Med automatiskt — i Riskzon i ${amne.namn}`}>automatiskt</span>}
+                <li key={elev.id}>{elev.namn} {gruppensNiva(g) === 'stod' && <FargMarke s={s} elevId={elev.id} amneId={amne.id} />} <ResultatMarke kluster={kluster} />{baraHar.has(elev.id) && <span className="grupp-bara" title={`Med i gruppen bara i ${amne.namn}`}>bara i {amne.namn}</span>}
                   <button className="linkbtn" aria-label={`Ta bort ${elev.namn} ur ${g.namn} i ${amne.namn}`} title={`${elev.namn} är inte med i gruppen i ${amne.namn} — i övriga ämnen ändras ingenting. Ångra med ↩ eller Ctrl+Z`}
-                    onClick={() => forsok(() => { const ny = sattGruppElevIAmne(lasStruktur(), g.id, amne.id, elev.id, false); kor(() => ny, `${elev.namn} är inte med i ${g.namn} i ${amne.namn}.`); })}>✕</button></li>
+                    onClick={() => forsok(() => { const ny = synkaGronaFlyttar(sattGruppElevIAmne(lasStruktur(), g.id, amne.id, elev.id, false), amne.klassId, idag); kor(() => ny, `${elev.namn} är inte med i ${g.namn} i ${amne.namn}.`); })}>✕</button></li>
               ))}
               {inteHar.map((e) => (
                 <li key={e.id} className="utan">{e.namn} <span className="grupp-bara">inte i {amne.namn}</span>
                   <button className="linkbtn" aria-label={`Lägg tillbaka ${e.namn} i ${g.namn} i ${amne.namn}`} title={`${e.namn} är med i gruppen i ${amne.namn} igen`}
-                    onClick={() => forsok(() => { const ny = sattGruppElevIAmne(lasStruktur(), g.id, amne.id, e.id, true); kor(() => ny, `${e.namn} är med i ${g.namn} i ${amne.namn} igen.`); })}>↩</button></li>
+                    onClick={() => forsok(() => { const ny = synkaGronaFlyttar(sattGruppElevIAmne(lasStruktur(), g.id, amne.id, e.id, true), amne.klassId, idag); kor(() => ny, `${e.namn} är med i ${g.namn} i ${amne.namn} igen.`); })}>↩</button></li>
               ))}
             </ul>
             <div className="rad" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <label className="small">Lägg till en elev bara i {amne.namn}<br />
                 <select aria-label={`Lägg till elev i ${g.namn} bara i ${amne.namn}`} title={`Eleven blir med i gruppen i ${amne.namn} — inte i de andra ämnena`} value="" disabled={kanLaggas.length === 0}
-                  onChange={(e) => { const elev = allaElever.find((x) => x.id === e.target.value); if (elev !== undefined) forsok(() => { const ny = sattGruppElevIAmne(lasStruktur(), g.id, amne.id, elev.id, true); kor(() => ny, `${elev.namn} är med i ${g.namn} i ${amne.namn}.`); }); }}>
+                  onChange={(e) => { const elev = allaElever.find((x) => x.id === e.target.value); if (elev !== undefined) forsok(() => { const ny = synkaGronaFlyttar(sattGruppElevIAmne(lasStruktur(), g.id, amne.id, elev.id, true), amne.klassId, idag); kor(() => ny, `${elev.namn} är med i ${g.namn} i ${amne.namn}.`); }); }}>
                   <option value="">— välj elev —</option>
                   {kanLaggas.map((e) => <option key={e.id} value={e.id}>{e.namn}</option>)}
                 </select></label>

@@ -110,7 +110,8 @@ describe('Del 279 · inget riktigt namn syns i anonymt läge', () => {
     await tryck([...div.querySelectorAll('button.flik')].find((b) => b.textContent!.includes('Grupper')));
     const s = lasStruktur();
     const chips = [...q('[aria-label="Elever i Grupp 1"]')!.querySelectorAll('li')].map((li) => li.textContent!.replace(/[✕↩]$/, '').trim());
-    expect(chips.sort()).toEqual([`${elevPseudonym(s, 'e2')!} Riskzon`, `${elevPseudonym(s, 'e4')!} utan resultat`].sort());
+    // Del 321 · eleverna i en grön grupp står som Grön (Blå)
+    expect(chips.sort()).toEqual([`${elevPseudonym(s, 'e2')!} Grön (Blå) Riskzon`, `${elevPseudonym(s, 'e4')!} Grön (Blå) utan resultat`].sort());
   });
 });
 

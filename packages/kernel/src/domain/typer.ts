@@ -636,6 +636,12 @@ export interface Struktur {
   magmaTyper?: Record<string, import('./magmaprov.js').MagmaValbarTyp>;
   /** Del 319: Magmas Progression — en ögonblicksbild per klass och hämtningsdatum (färg per elev och kunskap). */
   magmaProgression?: import('./magmaprogression.js').MagmaProgression[];
+  /** Del 321: elever som flyttats till Grön — temporärt, med utvärdering varannan vecka. */
+  tempGron?: import('./fargniva.js').TempGron[];
+  /** Del 321: samtal med elever i Röd som inte levt upp till Röd nivå (elev, ämne, datum). */
+  rodSamtal?: import('./fargniva.js').RodSamtal[];
+  /** Del 321: samtal med elever i Riskzon som stannar i sin grupp (förslaget om Grön vilar två veckor). */
+  gronSamtal?: import('./fargniva.js').GronSamtal[];
   /** SuperTeach: sittplatsplaceringar importerade från PowerPoint. */
   sittplatser?: import('./sittplatser.js').Sittplatsering[];
   skolar: Skolar[];

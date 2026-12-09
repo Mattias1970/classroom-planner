@@ -109,6 +109,14 @@ Strukturen är oföränderlig, och hastigheten bygger på det:
 - **Progression** (`magmaprogression.ts`): `Struktur.magmaProgression` = en hämtning per klass och datum med en kodsträng per elev (G g Y r R -). Klarar/utvecklingsområden tas härifrån, inte ur uppgifterna. `elevKunskapsbild` (klarar bra, på väg, utveckla rött först, fokus två, saknar underlag = grått där minst hälften av klassen har färg, förändring mot förra hämtningen), `klassKunskapsbild` (arbetade = minst en fjärdedel och tre elever med färg; styrkor ≥ 80 % gröna; utvecklingsområden ≥ 25 % gula/röda, flest elever först) och texterna `elevKunskapsText` (högst sju rader) / `klassKunskapsText`. Grått redovisas alltid som saknat underlag, aldrig som klarat.
 - Studio: `MagmaExportImport.tsx` (förhandsvisning med typval, dubbletter, Progression-datum), `MagmaKunskaper.tsx` (knappen 🧭 Kunskaper & utvecklingsområden i Resultat för matematik: Per elev, Klassen, Testresultat % sorterat på typ eller datum, och testens typ).
 
+## Färggrupperna Grön, Blå och Röd (Del 321)
+
+- **Elevens färg** (`fargniva.ts`, `elevensFarg`): Grön i en grupp på nivå stöd, annars Röd i en grupp på nivå högre, annars **Blå** (alla är Blå om inget annat gäller). `sparaGrupp` tar de valda ur klassens grupper med en annan nivå — de som inte valts ligger kvar i sina färggrupper.
+- **Temporärt Grön** (`Struktur.tempGron`): varje flytt till Grön är temporär (`flyttaTillGron`, eller `synkaGronaFlyttar` efter ändringar i grupperna) med `nasta` = två veckor senare. `gronStatus` ger underlaget (exit tickets sedan flytten, snittet de senaste två veckorna) och förslaget: minst 70 % → tillbaka; `tillbakaFranGron` / `forlangGron` loggar utvärderingen (startuppgifterna bedömda, pratat med eleven). Etiketter: "Grön (Blå)" i gruppen, "Temp Grön" i den blå.
+- **Röd nivå** (`rodStatus`): snittet på exit tickets (Magma i matematik) och på diagnoserna de senaste två veckorna ska vara över 90 %; under → utvärdera, under i två veckor → prata med eleven (`noteraRodSamtal` låter det vila två veckor).
+- **Riskzon flyttar ingen automatiskt längre**: `riskzonGronForslag` (prata med eleven om Grön; `noteraGronSamtal` vilar två veckor). `avvecklaAutomatiskRiskzon` gör grupper med `automatisk: 'riskzon'` till vanliga grupper med eleverna som temporärt gröna. `autoRiskzonGrupper` används inte i gränssnittet.
+- **Grafen**: `rullandeSnitt` (14 dagar vid varje resultatdag) och `elevTrend2v` — banden Grön < 70, Blå 70–90, Röd > 90; riktning upp/kvar/ned mot gruppens färg.
+
 ## Ämnen, klasser och kalender (Del 245–246)
 
 - **Ett ämne kan ha flera klasser** (`Amne.medKlassIds`, samläsning): ett ämne, en planering, ett pass — men passet står i alla klassernas scheman och kalendrar som t.ex. `8A+8B`. Fråga aldrig `a.klassId === klassId` när du menar "klassens ämnen": använd `amnenForKlass`, `amnetGallerKlass` och `handelseGallerKlass`. `klassId` är hemklassen (där elever, resultat och schemabrytande tid hämtas).

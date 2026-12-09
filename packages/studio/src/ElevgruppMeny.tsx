@@ -3,16 +3,17 @@
  * resultatgrupper), sedan en klass och ett ämne att arbeta i — där ligger samma redigering som under ämnets flik
  * 👥 Grupper (ny grupp, nivå, elever, egen BAM, gruppens lektioner och dokument).
  *
- * Riskzon-eleverna läggs in automatiskt: när menyn öppnas får varje klass med elever och ämnen en stödgrupp som tar
- * med eleverna i Riskzon (`autoRiskzonGrupper`). Har klassen redan en egen grupp på stödnivå skapas ingen till —
- * då föreslås det att den gruppen tar med Riskzon. En stödgrupp som läraren tar bort skapas inte igen.
+ * Del 321 · Färggrupperna Grön, Blå och Röd (alla elever är Blå om inget annat gäller) med rullande 2-veckorssnitt,
+ * utvärderingarna och Riskzon-samtalen ligger överst i klassen (`FargGrupper`). Riskzon flyttar inte längre någon
+ * automatiskt: grupper som tog med Riskzon får de elever som var med nu som temporärt gröna (`avvecklaAutomatiskRiskzon`).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  GRUPP_NIVA_NAMN, GRUPP_NIVA_PRICK, autoRiskzonGrupper, gruppensElever, gruppensNiva, gruppensResultatgrupper, klassensGrupper, sorteraKlasser, sparaGrupp,
+  GRUPP_NIVA_NAMN, GRUPP_NIVA_PRICK, avvecklaAutomatiskRiskzon, elevensFarg, gruppensElever, gruppensNiva, gruppensResultatgrupper, klassensGrupper, sorteraKlasser,
   type Struktur,
 } from '@planner/kernel';
 import { PlaneringsGrupper } from './PlaneringsGrupper.js';
+import { FargGrupper } from './FargGrupper.js';
 import { lasStruktur } from './store.js';
 
 const elevOrd = (n: number) => `${n} ${n === 1 ? 'elev' : 'elever'}`;
@@ -34,15 +35,14 @@ export function ElevgruppMeny({ s, skolarId, klassId: klassIn, amneId: amneIn, i
   const klasser = gruppMenyKlasser(s, skolarId);
   const klassIds = klasser.map((k) => k.id).join(',');
 
-  // Riskzon-eleverna läggs in automatiskt — en gång, när menyn öppnas (och när en ny klass dyker upp)
+  // Del 321 · Riskzon flyttar ingen automatiskt längre: grupper som tog med Riskzon får eleverna som är med nu som
+  // temporärt gröna — en gång, när menyn öppnas
   useEffect(() => {
-    const r = autoRiskzonGrupper(lasStruktur(), klassIds === '' ? [] : klassIds.split(','));
-    if (r.skapade.length === 0) return;
-    const namn = r.skapade.map((x) => r.s.klasser.find((k) => k.id === x.klassId)?.namn ?? '').filter((x) => x !== '').join(', ');
-    kor(() => r.s, `Stödgruppen är skapad i ${namn}: den tar med eleverna i Riskzon automatiskt — i varje ämne de som är i Riskzon i just det ämnet. Ångra med ↩ eller Ctrl+Z.`);
+    const nu = lasStruktur();
+    if (!(nu.planeringsGrupper ?? []).some((g) => g.automatisk === 'riskzon')) return;
+    const r = avvecklaAutomatiskRiskzon(nu, idag);
+    kor(() => r.s, `Riskzon flyttar inte längre elever automatiskt — ${r.flyttade.length === 0 ? 'ingen elev var med automatiskt' : `${r.flyttade.length} ${r.flyttade.length === 1 ? 'elev som var med automatiskt är nu temporärt Grön' : 'elever som var med automatiskt är nu temporärt gröna'}`}. Elever i Riskzon visas under Att göra: prata med eleven om Grön. Ångra med ↩ eller Ctrl+Z.`);
   }, [klassIds]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const forslag = useMemo(() => autoRiskzonGrupper(s, klasser.map((k) => k.id)).forslag, [s, klassIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startKlass = klasser.find((k) => k.id === klassIn)?.id ?? klasser.find((k) => s.amnen.some((a) => a.id === amneIn && a.klassId === k.id))?.id ?? klasser[0]?.id ?? '';
   const [klassId, setKlassId] = useState(startKlass);
@@ -57,8 +57,8 @@ export function ElevgruppMeny({ s, skolarId, klassId: klassIn, amneId: amneIn, i
     <div className="elevgrupp-meny" aria-label="Elevgrupper">
       <p className="small muted" style={{ marginTop: 0 }}>
         En elevgrupp följer klassens <b>gemensamma planering</b> — samma lektioner, mål och begrepp — men kan ha egen nivå, eget arbete, egen BAM, film och material.
-        Nivån ger också gruppens startuppgift: <b>🟢 stöd</b> (grön), <b>🔵 ordinarie</b> (blå, klassen) och <b>🔴 högre</b> (röd).
-        Stödgruppen tar med eleverna i <b>Riskzon</b> automatiskt, ämne för ämne, och räknas om när nya resultat kommer in.
+        Nivån ger också gruppens startuppgift: <b>🟢 Grön</b>, <b>🔵 Blå</b> (klassen — alla elever är Blå om inget annat gäller) och <b>🔴 Röd</b>.
+        Att flyttas till Grön är temporärt och utvärderas varannan vecka. Elever i <b>Riskzon</b> flyttas inte automatiskt — prata med eleven om Grön.
       </p>
 
       <table className="tbl small elevgrupp-tabell" aria-label="Grupperna per klass">
@@ -66,8 +66,6 @@ export function ElevgruppMeny({ s, skolarId, klassId: klassIn, amneId: amneIn, i
         <tbody>
           {klasser.map((k) => {
             const grupper = klassensGrupper(s, k.id);
-            const f = forslag.find((x) => x.klassId === k.id);
-            const fg = f === undefined ? undefined : grupper.find((g) => g.id === f.gruppId);
             if (grupper.length === 0) {
               return <tr key={k.id}><td><b>{k.namn}</b></td><td colSpan={4} className="muted">{s.amnen.some((a) => a.klassId === k.id) && s.elever.some((e) => e.klassId === k.id) ? 'inga grupper' : 'inga grupper — klassen saknar elever eller ämnen'}</td></tr>;
             }
@@ -76,14 +74,9 @@ export function ElevgruppMeny({ s, skolarId, klassId: klassIn, amneId: amneIn, i
               return (
                 <tr key={g.id} className={k.id === valdKlass ? 'vald' : undefined}>
                   {i === 0 && <td rowSpan={grupper.length}><button type="button" className={`btn sm ${k.id === valdKlass ? '' : 'sec'}`} aria-pressed={k.id === valdKlass} aria-label={`Visa grupperna i ${k.namn}`} title={`Arbeta med grupperna i ${k.namn} här nedanför`} onClick={() => setKlassId(k.id)}>{k.namn}</button></td>}
-                  <td><b>{g.namn}</b>{g.automatisk === 'riskzon' && <span className="grupp-auto-marke" title="Eleverna i Riskzon är med automatiskt — i varje ämne de som är i Riskzon i just det ämnet">Riskzon automatiskt</span>}
-                    {fg !== undefined && fg.id === g.id && (
-                      <button type="button" className="linkbtn" title={`Låt ${g.namn} ta med eleverna i Riskzon automatiskt, så att de inte behöver läggas in för hand. Ångra med ↩ eller Ctrl+Z`}
-                        onClick={() => { const r = sparaGrupp(lasStruktur(), { id: g.id, klassId: k.id, namn: g.namn, elevIds: g.elevIds, automatisk: 'riskzon' }); kor(() => r.s, `${g.namn} i ${k.namn} tar nu med eleverna i Riskzon automatiskt.`); }}>
-                        {' '}➕ ta med Riskzon automatiskt</button>
-                    )}</td>
+                  <td><b>{g.namn}</b></td>
                   <td>{GRUPP_NIVA_PRICK[gruppensNiva(g)]} {GRUPP_NIVA_NAMN[gruppensNiva(g)]}</td>
-                  <td>{elever.length === 0 ? <span className="muted">{g.automatisk === 'riskzon' ? 'ingen i Riskzon just nu' : '—'}</span> : `${elevOrd(elever.length)}: ${elever.map((e) => e.namn).join(', ')}`}</td>
+                  <td>{elever.length === 0 ? <span className="muted">—</span> : `${elevOrd(elever.length)}: ${elever.map((e) => { const f = elevensFarg(s, e.id); return f.farg === 'gron' && gruppensNiva(g) === 'stod' ? `${e.namn} (${f.etikett})` : e.namn; }).join(', ')}`}</td>
                   <td>{gruppensResultatgrupper(s, g).text || '—'}</td>
                 </tr>
               );
@@ -103,6 +96,7 @@ export function ElevgruppMeny({ s, skolarId, klassId: klassIn, amneId: amneIn, i
             {amnen.map((a) => <option key={a.id} value={a.id}>{a.namn}</option>)}
           </select></label>
       </div>
+      {valdKlass !== '' && <FargGrupper s={s} klassId={valdKlass} {...(valtAmne !== undefined ? { amneId: valtAmne.id } : {})} idag={idag} kor={kor} />}
       {valtAmne === undefined
         ? <p className="muted small">Klassen har inga ämnen än.</p>
         : <PlaneringsGrupper s={s} amneId={valtAmne.id} idag={idag} kor={kor} bok={s.bocker.find((b) => b.id === valtAmne.bokId)} meddela={(m) => meddela?.(m)} />}
