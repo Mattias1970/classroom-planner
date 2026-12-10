@@ -1451,6 +1451,8 @@ tr.bam-nu td { background: #f0fdf4; font-weight: 600; }
 .st-vecko-rad { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 30px; }
 .st-vecko-vaxla { background: none; border: 0; padding: 2px 4px; font: inherit; cursor: pointer; color: inherit; }
 .st-vecko-vaxla:hover b { text-decoration: underline; }
+/* Del 323 · Röd prick: det finns något att se i det stängda larmet */
+.st-vecko-prick { display: inline-block; width: 9px; height: 9px; margin-left: 6px; border-radius: 50%; background: #d32f2f; box-shadow: 0 0 0 2px #fff; vertical-align: middle; }
 .st-vecko-summa { display: flex; gap: 6px; flex-wrap: wrap; }
 .st-vecko-bricka { background: #fdeeb5; border: 1px solid #ecc94b; border-radius: 999px; padding: 0 9px; font-size: 12px; line-height: 20px; white-space: nowrap; }
 .st-vecko-del { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #e0c36a; }

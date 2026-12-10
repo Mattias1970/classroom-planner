@@ -12,7 +12,7 @@ import {
   arVeckorapportAmne, sattVeckorapportTodo, skapaVeckorapport, svenskTid, taBortVeckorapport, veckaFor, veckaText, veckorapportLarm, veckorapportText, veckorapporter, VECKORAPPORT_TID,
   type Struktur, type Tidpunkt, type Vecka, type Veckorapport,
 } from '@planner/kernel';
-import { lasInstallning, lasStruktur, sparaInstallning } from './store.js';
+import { lasStruktur } from './store.js';
 
 type Kor = (fn: () => Struktur, m: string) => void;
 
@@ -62,8 +62,16 @@ function skapa(kor: Kor, v: Vecka, nu: Tidpunkt): void {
   kor(() => skapaVeckorapport(lasStruktur(), v, nu).s, `Veckorapport ${veckaText(v)} skapad — bocka av att-göra-listan.`);
 }
 
-const LARM_OPPET = 'cp.veckolarm.oppen';
 const kortVecka = (v: Vecka): string => veckaText(v).replace(/^v\.\d+\s*\(/, '').replace(/\s*\d{4}\)$/, '');
+
+/** Del 323 · Larmets enda rad: "Veckorapport för v.2 ska skapas och skickas" (fler än tre veckor skrivs som ett spann). */
+export function saknadeText(saknade: Vecka[]): string {
+  if (saknade.length === 1) return `Veckorapport för v.${saknade[0].vecka} ska skapas och skickas`;
+  const veckor = saknade.length <= 3
+    ? `${saknade.slice(0, -1).map((v) => `v.${v.vecka}`).join(', ')} och v.${saknade[saknade.length - 1].vecka}`
+    : `v.${saknade[0].vecka}–v.${saknade[saknade.length - 1].vecka} (${saknade.length} veckor)`;
+  return `Veckorapporter för ${veckor} ska skapas och skickas`;
+}
 
 /**
  * Larmet: veckor som är dags (fredag 16:00) utan rapport, och rapporter med obockade punkter.
@@ -71,14 +79,16 @@ const kortVecka = (v: Vecka): string => veckaText(v).replace(/^v\.\d+\s*\(/, '')
  *
  * Del 247 · Larmet är en rad som fälls ut: raden säger hur mycket som återstår, och utfälld visar den
  * rapporterna att skapa som knappar på en rad och att-göra-punkterna som en tabell — en rad per vecka, en
- * kolumn per punkt. Valet utfälld/hopfälld sparas. `utfalld` tvingar den öppen (sidan Veckorapporter).
+ * kolumn per punkt. `utfalld` öppnar den från början (tester).
+ * Del 323 · Larmet är alltid stängt när appen öppnas; raden säger vilka veckor som ska skapas och skickas.
  */
 export function VeckorapportLarm({ s, kor, nu, onOppna, utfalld }: { s: Struktur; kor: Kor; nu?: Tidpunkt; onOppna?: () => void; utfalld?: boolean }) {
   const tid = nu ?? nuSvensk();
   const larm = veckorapportLarm(s, tid);
-  const [oppen, setOppen] = useState<boolean>(() => utfalld ?? lasInstallning<boolean>(LARM_OPPET, false));
+  // Del 323: larmet är alltid stängt när appen öppnas — en röd prick visar att det finns något att se
+  const [oppen, setOppen] = useState<boolean>(utfalld ?? false);
   if (larm.saknade.length === 0 && larm.oklara.length === 0) return null;
-  const vaxla = () => { const ny = !oppen; setOppen(ny); if (utfalld === undefined) sparaInstallning(LARM_OPPET, ny); };
+  const vaxla = () => setOppen(!oppen);
   const kvar = larm.oklara.reduce((n, r) => n + r.todo.filter((t) => !t.klar).length, 0);
   // Kolumnerna: att-göra-punkterna i den ordning de först förekommer (normalt Teams, Magma, Socrative)
   const punkter = [...new Set(larm.oklara.flatMap((r) => r.todo.map((t) => t.text)))];
@@ -90,9 +100,10 @@ export function VeckorapportLarm({ s, kor, nu, onOppna, utfalld }: { s: Struktur
       <div className="st-vecko-rad">
         <button className="st-vecko-vaxla" aria-expanded={oppen} aria-label={oppen ? 'Fäll ihop veckorapport-larmet' : 'Fäll ut veckorapport-larmet'} onClick={vaxla}>
           <span aria-hidden="true">{oppen ? '▾' : '▸'}</span> <b>🔔 Veckorapport</b>
+          <span className="st-vecko-prick" title="Det finns veckorapporter att skapa eller punkter att bocka av" aria-label="Det finns saker att se" />
         </button>
         <span className="st-vecko-summa">
-          {larm.saknade.length > 0 && <span className="st-vecko-bricka">{larm.saknade.length} {larm.saknade.length === 1 ? 'rapport' : 'rapporter'} att skapa</span>}
+          {larm.saknade.length > 0 && <span className="st-vecko-bricka">{saknadeText(larm.saknade)}</span>}
           {kvar > 0 && <span className="st-vecko-bricka">{kvar} att göra{larm.oklara.length > 1 ? ` · ${larm.oklara.length} veckor` : ` · v.${larm.oklara[0].vecka}`}</span>}
         </span>
         <span className="spacer" />
@@ -155,7 +166,7 @@ export function Veckorapporter({ s, kor, nu, onTillbaka }: { s: Struktur; kor: K
         <h3 style={{ margin: 0 }}>📅 Veckorapporter</h3>
         <small className="muted">en rapport per vecka för NO och matematik — vad vi gjort, läxförhör, exit tickets och inlämningar i Teams; skapas fredag {VECKORAPPORT_TID}, texten fryses när rapporten skapas</small>
       </div>
-      <VeckorapportLarm s={s} kor={kor} nu={tid} utfalld />
+      <VeckorapportLarm s={s} kor={kor} nu={tid} />
       {larm.saknade.length === 0 && (
         <p className="muted small" style={{ margin: '6px 0' }}>
           Inget är dags. <button className="v3-lank" onClick={() => setForhand(!forhand)}>{forhand ? 'Dölj' : 'Visa'} hur veckans text ser ut just nu</button>

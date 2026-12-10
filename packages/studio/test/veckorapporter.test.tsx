@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { bokFromImport, importeraResultat, laggTillAmne, laggTillElev, laggTillKlass, laggTillSkolar, laggTillTjanst, registreraPlanering, resetIdRaknare, sparaBok, tomStruktur, type Struktur } from '@planner/kernel';
-import { VeckorapportLarm, Veckorapporter } from '../src/Veckorapporter';
+import { saknadeText, VeckorapportLarm, Veckorapporter } from '../src/Veckorapporter';
 import { sparaStruktur } from '../src/store';
 
 function bygg(): Struktur {
@@ -39,8 +39,12 @@ describe('Del 194 · Veckorapporter', () => {
     expect(div.textContent).toContain('Inga veckorapporter än');
     nu = { datum: '2026-08-21', tid: '16:00' }; rendera();
     const larm = () => div.querySelector('[role="alert"]');
-    // Del 247: på sidan Veckorapporter är larmet utfällt — rapporten att skapa är en knapp, att-göra en tabell
-    expect(larm()!.textContent).toContain('1 rapport att skapa');
+    // Del 323: larmet är stängt även på sidan Veckorapporter — en röd prick visar att det finns något att se
+    expect(larm()!.textContent).toContain('Veckorapport för v.34 ska skapas och skickas');
+    expect(larm()!.querySelector('.st-vecko-prick')).not.toBeNull();
+    expect(larm()!.querySelector('[aria-label="Rapporter att skapa"]')).toBeNull();
+    await act(async () => { (larm()!.querySelector('button.st-vecko-vaxla') as HTMLButtonElement).click(); });
+    // Del 247: utfällt — rapporten att skapa är en knapp, att-göra en tabell
     expect(larm()!.querySelector('[aria-label="Rapporter att skapa"]')!.textContent).toContain('dags fredag 16:00');
     const skapaKnapp = larm()!.querySelector('button[aria-label="Skapa veckorapport v.34 (17–21 augusti 2026)"]') as HTMLButtonElement;
     expect(skapaKnapp.textContent).toBe('✍ v.34 17–21 augusti');
@@ -89,7 +93,7 @@ describe('Del 247 · larmet är en rad som fälls ut', () => {
   it('hopfälld från början: en rad med hur mycket som återstår — inga knappar per vecka, inga kryssrutor', () => {
     const { larm, vaxla, stang } = starta();
     expect(vaxla().getAttribute('aria-expanded')).toBe('false');
-    expect([...larm().querySelectorAll('.st-vecko-bricka')].map((b) => b.textContent)).toEqual(['3 rapporter att skapa']);
+    expect([...larm().querySelectorAll('.st-vecko-bricka')].map((b) => b.textContent)).toEqual(['Veckorapporter för v.34, v.35 och v.36 ska skapas och skickas']);
     expect(larm().querySelector('[aria-label="Rapporter att skapa"]')).toBeNull();
     expect(larm().querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
     expect([...larm().querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['▸ 🔔 Veckorapport', '📅 Veckorapporter']);
@@ -125,15 +129,23 @@ describe('Del 247 · larmet är en rad som fälls ut', () => {
     stang();
   });
 
-  it('valet utfälld/hopfälld sparas till nästa gång', async () => {
+  it('Del 323: raden säger vilka veckor som ska skapas och skickas — många veckor blir ett spann', () => {
+    const v = (vecka: number) => ({ ar: 2027, vecka, fran: '2027-01-11', till: '2027-01-15' });
+    expect(saknadeText([v(2)])).toBe('Veckorapport för v.2 ska skapas och skickas');
+    expect(saknadeText([v(2), v(3)])).toBe('Veckorapporter för v.2 och v.3 ska skapas och skickas');
+    expect(saknadeText([v(2), v(3), v(4), v(5), v(6)])).toBe('Veckorapporter för v.2–v.6 (5 veckor) ska skapas och skickas');
+  });
+
+  it('Del 323: larmet är alltid stängt när appen öppnas igen, med röd prick', async () => {
     const forsta = starta();
+    expect(forsta.larm().querySelector('.st-vecko-prick')).not.toBeNull();
     await act(async () => { forsta.vaxla().click(); });
+    expect(forsta.vaxla().getAttribute('aria-expanded')).toBe('true');
     forsta.stang();
     const andra = starta();
-    expect(andra.vaxla().getAttribute('aria-expanded')).toBe('true');
-    expect(andra.larm().querySelector('[aria-label="Rapporter att skapa"]')).not.toBeNull();
-    await act(async () => { andra.vaxla().click(); });
+    expect(andra.vaxla().getAttribute('aria-expanded')).toBe('false');
+    expect(andra.larm().querySelector('[aria-label="Rapporter att skapa"]')).toBeNull();
+    expect(andra.larm().querySelector('.st-vecko-prick')).not.toBeNull();
     andra.stang();
-    expect(starta().vaxla().getAttribute('aria-expanded')).toBe('false');
   });
 });
