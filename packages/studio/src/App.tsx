@@ -78,6 +78,7 @@ import { VikarieKnapp } from './VikariePlanering.js';
 import { BamMeny } from './BamMeny.js';
 import { ElevgruppMeny } from './ElevgruppMeny.js';
 import { StartuppgiftPaLektion } from './Startuppgift.js';
+import { FacitMeny } from './Facit.js';
 import { korMedKort } from './kortfolj.js';
 import { GrupperPaLektion, PlaneringsGrupper } from './PlaneringsGrupper.js';
 import { RadAndring, type NyttMoment } from './RadAndring.js';
@@ -1795,6 +1796,8 @@ function AmnePanel({ s, id, kor, setVald, hopp, oppnaPaKortrad }: { s: Struktur;
   // Del 133: detaljplaneringen öppnar på dagens/nästa lektion, inte lektion 1
   const [detaljIdx, setDetaljIdx] = useState(() => aktuellLektionsIndex(plan, idag));
   const detaljIdxRef = useRef(0); detaljIdxRef.current = detaljIdx;
+  // Del 324 · facit-menyn fäller ut kapitlet klassen arbetar med
+  const aktuelltFacitKapitel: number | undefined = plan[aktuellLektionsIndex(plan, idag)]?.kapitel;
   /** Öppnar en lektion i detaljplaneringen — används av alla flikars klickbara lektioner. */
   const oppnaLektion = (i: number) => { setDetaljIdx(i); setFlik('detalj'); };
   useEffect(() => { if (hopp != null && hopp.amneId === id) { setDetaljIdx(hopp.i); setFlik('detalj'); } }, [hopp?.n]);   // kalenderklick → lektionssidan
@@ -1958,6 +1961,7 @@ function AmnePanel({ s, id, kor, setVald, hopp, oppnaPaKortrad }: { s: Struktur;
           title="Visa eller dölj planeringsverktygen: bok och ny planeringsversion, egna rader (prov, diagnoser och övningar), följ en annan klass planering, tidigare planeringsversioner, kursernas ordning, ladda kapitel, schemabrytande aktiviteter och var ett kapitel börjar och slutar"
           onClick={() => setVerktyg(!verktyg)}>🧰 Planeringsverktyg {verktyg ? '▾' : '▸'}</button>
       )}
+      {bok && !arStodAmne(a.namn) && <FacitMeny bok={bok} amnesNamn={a.namn} meddela={(m) => kor(() => lasStruktur(), m)} {...(aktuelltFacitKapitel !== undefined ? { aktuelltKapitel: aktuelltFacitKapitel } : {})} />}
       {(verktyg || !harPlanering) && (<div className="planeringsverktyg" role="region" aria-label="Planeringsverktyg">
       {!arStodAmne(a.namn) && <label>Bok:{' '}
         <select aria-label="Bok för ämnet" title="Välj vilken bok ämnets planering bygger på" value={a.bokId ?? ''}

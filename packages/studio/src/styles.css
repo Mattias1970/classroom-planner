@@ -1737,6 +1737,15 @@ table.plan tr.kopierad > td:first-child { box-shadow: inset 5px 0 0 #2f6fd0; }
 .amne-huvud.fast .flikar { margin-bottom: 4px; }
 .planeringsverktyg-knapp { margin: 0 0 8px; }
 .planeringsverktyg { margin: 0 0 8px; }
+/* Del 324 · Facit per kurs: knappen står bredvid planeringsverktygen, kapitlen är hopfällda */
+.planeringsverktyg-knapp + .planeringsverktyg-knapp { margin-left: 6px; }
+.facit-meny { border: 1px solid #d8dee9; border-radius: 8px; padding: 8px 10px; background: #fafbfd; }
+.facit-kapitel { margin: 4px 0; }
+.facit-kapitel summary { cursor: pointer; padding: 2px 0; }
+.facit-tabell { margin: 4px 0 8px; width: auto; }
+.facit-tabell th[scope="row"] { font-weight: 500; text-align: left; }
+.facit-tabell td, .facit-tabell th { vertical-align: middle; }
+.facit-ok { color: #1b5e20; font-weight: 600; margin-right: 4px; }
 @media print { .amne-huvud { position: static; } }
 
 /* Del 285 · Stöd i studion under 👥 Grupper */

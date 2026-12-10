@@ -69,6 +69,7 @@ export * from './domain/planeringsgrupp.js';
 export * from './domain/individplan.js';
 export * from './domain/forberedelser.js';
 export * from './domain/startuppgift.js';
+export * from './domain/facit.js';
 export * from './domain/differentiering.js';
 export * from './domain/anonymt.js';
 export * from './domain/mobil.js';
